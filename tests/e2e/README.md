@@ -22,7 +22,7 @@ backend (Firebase + the `https://api.avalon.onl/api` REST server).
 
 ```sh
 # build the optimized bundle
-eval $(opam env --switch=5.2.0+ox)
+eval $(opam env --switch=5.4.0+ox)
 dune build --profile release bin/main.bc.js
 
 # 1. start the static server

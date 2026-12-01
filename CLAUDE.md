@@ -14,7 +14,7 @@ REST server at `https://api.avalon.onl/api`.
 Every dune command needs the OxCaml switch in the environment first:
 
 ```sh
-eval $(opam env --switch=5.2.0+ox)
+eval $(opam env --switch=5.4.0+ox)
 
 dune build                                              # everything
 dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~1.7 MB vs ~70 MB dev)

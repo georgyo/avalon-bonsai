@@ -32,7 +32,7 @@ web/
 
 ## Prerequisites
 
-- opam switch `5.2.0+ox` (the OxCaml compiler) with `bonsai_web` installed:
+- opam switch `5.4.0+ox` (the OxCaml compiler) with `bonsai_web` installed:
   ```
   opam install bonsai_web
   ```
@@ -40,7 +40,7 @@ web/
 ## Build
 
 ```
-eval $(opam env --switch=5.2.0+ox)
+eval $(opam env --switch=5.4.0+ox)
 dune build                 # everything, or:
 dune build bin/main.bc.js  # just the client bundle
 ```

@@ -1,6 +1,6 @@
 # Dune package management (OxCaml) — status
 
-This project is built with an **opam switch** (`5.2.0+ox`), not dune's package
+This project is built with an **opam switch** (`5.4.0+ox`), not dune's package
 management. I attempted to add a dune-workspace per the official tutorial
 ([dune-package-management/oxcaml](https://dune.readthedocs.io/en/latest/tutorials/dune-package-management/oxcaml.html))
 but `dune pkg lock` cannot resolve this project's dependencies. The attempted config
@@ -9,8 +9,8 @@ is preserved in [`dune-workspace.oxcaml-pkg.example`](../dune-workspace.oxcaml-p
 ## How to build today (works)
 
 ```sh
-opam switch 5.2.0+ox            # repos: ox-dev, ox, default
-eval $(opam env --switch=5.2.0+ox)
+opam switch 5.4.0+ox            # repos: ox-dev, ox, default
+eval $(opam env --switch=5.4.0+ox)
 dune build                      # app (bin/main.bc.js)
 dune runtest                    # offline unit tests (test/)
 dune build --profile release bin/main.bc.js

@@ -1,7 +1,7 @@
 {
   description = "avalon-bonsai — OxCaml Bonsai web client (hermetic opam-nix build)";
 
-  # OxCaml (ocaml-variants.5.2.0+ox) and the Jane Street Bonsai preview packages are not in
+  # OxCaml (ocaml-variants.5.4.0+ox) and the Jane Street Bonsai preview packages are not in
   # nixpkgs — they live only in github.com/oxcaml/opam-repository. So we build hermetically
   # with opam-nix, resolving against those opam repos (opam's real solver handles the
   # `{post}` patch-guard disjunctions that defeat dune's own package manager). The compiler
@@ -21,7 +21,7 @@
     };
     flake-utils.url = "github:numtide/flake-utils";
 
-    # The opam repositories the local 5.2.0+ox switch uses, pinned as flake inputs so the
+    # The opam repositories the local 5.4.0+ox switch uses, pinned as flake inputs so the
     # resolution is reproducible. Order = search priority: oxcaml first, then upstream
     # opam-repository (oxcaml is an overlay, not a full fork — leaf packages come from
     # upstream). package-defs.json records this list, in order, and the build checks it —
@@ -84,7 +84,12 @@
         # The OxCaml compiler plus every library the dune files reference. "*" lets opam pick
         # the matching preview versions from the oxcaml repos.
         query = {
-          ocaml-variants = "5.2.0+ox";
+          ocaml-variants = "5.4.0+ox";
+          # `latest` is the oxcaml repo's marker for the current OxCaml release (it pins
+          # `oxcaml-compiler` to it); older compilers resolve it to `archived`, against which
+          # the repo's +ox package patches are no longer kept compatible. Requiring it turns
+          # the next compiler move into a solver error instead of a broken package build.
+          oxcaml = "latest";
           # Not "*": the oxcaml repo now allows upstream dune >= 3.24.2, but dune 3.24
           # expands `%{deps}` with a leading `./` (ocaml/dune#15156), which ppx_css's
           # css_inliner turns into `include ./app__generated` and breaks bonsai_web.
