@@ -491,6 +491,49 @@
       "   let extra_types =",
       ""
     ],
+    "16e5ab930d-backoff.patch": [
+      "--- a/src/backoff.ml",
+      "+++ b/src/backoff.ml",
+      "@@ -19,7 +19,19 @@",
+      "",
+      " type t = int",
+      "",
+      "-let single_mask = Bool.to_int (Domain.recommended_domain_count () = 1) - 1",
+      "+external is_runtime5 : unit -> bool = \"%runtime5\"",
+      "+",
+      "+let cpu_relax =",
+      "+  if is_runtime5 ()",
+      "+  then Domain.cpu_relax",
+      "+  else fun () -> ()",
+      "+",
+      "+let recommended_domain_count =",
+      "+  if is_runtime5 ()",
+      "+  then Domain.recommended_domain_count",
+      "+  else fun () -> 1",
+      "+",
+      "+let single_mask = Bool.to_int (recommended_domain_count () = 1) - 1",
+      " let bits = 5",
+      " let max_wait_log = 30 (* [Random.bits] returns 30 random bits. *)",
+      " let mask = (1 lsl bits) - 1",
+      "@@ -52,7 +64,7 @@ let[@inline never] once backoff =",
+      "      not allocate with native compiler. *)",
+      "   let t = ref (t land wait_mask land single_mask) in",
+      "   while 0 <= !t do",
+      "-    Domain.cpu_relax ();",
+      "+    cpu_relax ();",
+      "     t := !t - 1",
+      "   done;",
+      "   let upper_wait_log = get_upper_wait_log backoff in",
+      "--- a/src/backoff.mli",
+      "+++ b/src/backoff.mli",
+      "@@ -1,3 +1,5 @@",
+      "+@@ portable",
+      "+",
+      " (*",
+      "  * Copyright (c) 2015, Théo Laurent <theo.laurent@ens.fr>",
+      "  * Copyright (c) 2015, KC Sivaramakrishnan <sk826@cl.cam.ac.uk>",
+      ""
+    ],
     "198af5e249-zarith+src+q.ml.patch": [
       "--- a/q.ml",
       "+++ b/q.ml",
@@ -35967,6 +36010,20 @@
       " val type_declaration : Format.formatter -> Parsetree.type_declaration -> unit",
       ""
     ],
+    "fc2d9f0af9-bigarray.patch": [
+      "--- a/src/ctypes/ctypes_memory.ml",
+      "+++ b/src/ctypes/ctypes_memory.ml",
+      "@@ -310,7 +310,7 @@",
+      "     ba_repr: f;",
+      "     bigarray: b;",
+      "     carray: c;",
+      "-    dims: d > bigarray_class -> b -> (a, f) Bigarray.kind =",
+      "+    dims: d > bigarray_class -> b @ immutable -> (a, f) Bigarray.kind =",
+      "   function",
+      "   | Genarray -> Genarray.kind",
+      "   | Array1 -> Array1.kind",
+      ""
+    ],
     "fc728f6670-ppxlib+astlib+astlib.ml.patch": [
       "--- a/astlib/astlib.ml",
       "+++ b/astlib/astlib.ml",
@@ -36142,8 +36199,8 @@
     ".#update-package-defs"
   ],
   "__opam_nix_repos": [
-    "ddbq3p8qh3df3in96jpbrpfjr3xjwa61-source",
-    "b84f4nhcabas3hf72vfn959fhfj7az5p-source"
+    "fnick9ja1gjg7gxicr7w76sy70z2s3xb-source",
+    "y0wzsw5ks4nd58i7yipwhfw22gw4zvzw-source"
   ],
   "abstract_algebra": {
     "authors": [
@@ -36434,6 +36491,9 @@
               },
               {
                 "geq": "0.8.1"
+              },
+              {
+                "lt": "1.10.0"
               }
             ]
           }
@@ -37723,6 +37783,141 @@
       "(latest)"
     ]
   },
+  "backoff": {
+    "authors": "KC Sivaramakrishnan <kc@tarides.com>",
+    "bug-reports": "https://github.com/ocaml-multicore/backoff/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "3.3"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "4.12"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "geq": "1.7.0"
+              },
+              {
+                "id": "with-test"
+              }
+            ]
+          }
+        ],
+        "val": "alcotest"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "geq": "0.1.0"
+              },
+              {
+                "id": "with-test"
+              }
+            ]
+          }
+        ],
+        "val": "domain_shims"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "odoc"
+      }
+    ],
+    "dev-repo": "git+https://github.com/ocaml-multicore/backoff.git",
+    "extra-files": [
+      [
+        "backoff.patch",
+        "sha256=16e5ab930d11f8cd64650e8021723ea79b74ff2dbda3d00382cd9c262b2d2637"
+      ]
+    ],
+    "files-contents": {
+      "backoff.patch": {
+        "ref": "16e5ab930d-backoff.patch"
+      }
+    },
+    "homepage": "https://github.com/ocaml-multicore/backoff",
+    "isLocal": false,
+    "license": "ISC",
+    "maintainer": "Carine Morel <carine@tarides.com>",
+    "name": "backoff",
+    "opam-version": "2.0",
+    "patches": [
+      "backoff.patch"
+    ],
+    "synopsis": "Exponential backoff mechanism for OCaml",
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=00bea311b227b1bc0a55879da4dce38b1fd8447b4e4e2cf193a6953737ac9f03",
+          "sha512=c9c06632c49598831b600eba63a2070fc406c7554a0c8f60807d243b7cd3d996a8bfc9c4d90428c5b1765a2b61ddc26403dc9cdb2b8a6686249f1fdafcec81cb"
+        ],
+        "src": "https://github.com/ocaml-multicore/backoff/releases/download/0.1.1/backoff-0.1.1.tbz"
+      }
+    },
+    "version": "0.1.1+ox",
+    "x-commit-hash": "dc7ebbbeb38107891f005004cbb8de28dc880fc1"
+  },
   "base": {
     "authors": [
       "Jane Street Group, LLC"
@@ -37902,6 +38097,36 @@
     "name": "base-bigarray",
     "opam-version": "2.0",
     "version": "base"
+  },
+  "base-bytes": {
+    "authors": " ",
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.02.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.5.3"
+          }
+        ],
+        "val": "ocamlfind"
+      }
+    ],
+    "files-contents": {},
+    "homepage": " ",
+    "isLocal": false,
+    "maintainer": " ",
+    "name": "base-bytes",
+    "opam-version": "2.0",
+    "synopsis": "Bytes library distributed with the OCaml compiler",
+    "version": "base",
+    "x-maintained": true
   },
   "base-domains": {
     "depends": [
@@ -38743,7 +38968,14 @@
       {
         "conditions": [
           {
-            "geq": "1.11"
+            "and": [
+              {
+                "geq": "1.11"
+              },
+              {
+                "neq": "1.14+ox"
+              }
+            ]
           }
         ],
         "val": "zarith"
@@ -41366,11 +41598,11 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=cdc338ae2e56a72b7c75dae9564c57cca4e1fbfac454aabbf8303fcb612346284aede5984dfde7e8a7a496cc870bbd57ddf28cab3a38667279b31657f85c15dd",
-        "src": "https://erratique.ch/software/cmdliner/releases/cmdliner-2.1.1.tbz"
+        "checksum": "sha512=6cc3c116d748d3f97f9a0b2f06ee645df9c09d2042b73d8f8114a5cb030ce99a2149acda6cc0886e0a3f7776152b50f49337fdf5603a387acb2b6a85b8c5bccf",
+        "src": "https://erratique.ch/software/cmdliner/releases/cmdliner-2.1.2.tbz"
       }
     },
-    "version": "2.1.1",
+    "version": "2.1.2",
     "x-maintenance-intent": [
       "(latest)"
     ]
@@ -42255,6 +42487,1426 @@
     "name": "conf-gmp",
     "opam-version": "2.0",
     "synopsis": "Virtual package relying on a GMP lib system installation",
+    "version": "5"
+  },
+  "conf-libffi": {
+    "authors": [
+      "Anthony Green"
+    ],
+    "bug-reports": "https://github.com/ocaml/opam-repository/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "neq",
+                "rhs": "cygwinports"
+              }
+            ]
+          }
+        ],
+        "val": "pkgconf"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "neq",
+                "rhs": "cygwinports"
+              },
+              {
+                "id": "host-arch-x86_32:installed"
+              }
+            ]
+          }
+        ],
+        "val": "--personality=i686-w64-mingw32"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "neq",
+                "rhs": "cygwinports"
+              },
+              {
+                "id": "host-arch-x86_64:installed"
+              }
+            ]
+          }
+        ],
+        "val": "--personality=x86_64-w64-mingw32"
+      },
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "neq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "cygwinports"
+              }
+            ]
+          }
+        ],
+        "val": "pkg-config"
+      },
+      "libffi"
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "id": "build"
+          }
+        ],
+        "val": "conf-pkg-config"
+      },
+      {
+        "group": [
+          {
+            "or": [
+              {
+                "and": [
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "neq",
+                            "rhs": "cygwinports"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "host-arch-x86_64"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "neq",
+                            "rhs": "cygwinports"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-libffi-x86_64"
+                  }
+                ]
+              },
+              {
+                "and": [
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "neq",
+                            "rhs": "cygwinports"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "host-arch-x86_32"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "neq",
+                            "rhs": "cygwinports"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-libffi-i686"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "depexts": [
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "macos"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "homebrew"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "libffi"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "macos"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "macports"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "libffi"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "alpine"
+          }
+        ],
+        "val": [
+          "libffi-dev"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-family"
+            },
+            "relop": "eq",
+            "rhs": "debian"
+          }
+        ],
+        "val": [
+          "libffi-dev"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-family"
+            },
+            "relop": "eq",
+            "rhs": "ubuntu"
+          }
+        ],
+        "val": [
+          "libffi-dev"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "centos"
+          }
+        ],
+        "val": [
+          "libffi-devel"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-family"
+            },
+            "relop": "eq",
+            "rhs": "fedora"
+          }
+        ],
+        "val": [
+          "libffi-devel"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "mageia"
+          }
+        ],
+        "val": [
+          "libffi-devel"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "ol"
+          }
+        ],
+        "val": [
+          "libffi-devel"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "lhs": {
+                  "id": "os-family"
+                },
+                "relop": "eq",
+                "rhs": "suse"
+              },
+              {
+                "lhs": {
+                  "id": "os-family"
+                },
+                "relop": "eq",
+                "rhs": "opensuse"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "libffi-devel"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os"
+            },
+            "relop": "eq",
+            "rhs": "freebsd"
+          }
+        ],
+        "val": [
+          "libffi"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "cygwinports"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "libffi"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "nixos"
+          }
+        ],
+        "val": [
+          "libffi"
+        ]
+      }
+    ],
+    "description": "This package can only install if libffi is installed on the system.",
+    "files-contents": {},
+    "flags": {
+      "id": "conf"
+    },
+    "homepage": "http://sourceware.org/libffi/",
+    "isLocal": false,
+    "license": "MIT",
+    "maintainer": "blue-prawn",
+    "name": "conf-libffi",
+    "opam-version": "2.0",
+    "synopsis": "Virtual package relying on libffi system installation",
+    "version": "2.0.0"
+  },
+  "conf-pkg-config": {
+    "authors": [
+      "James Henstridge",
+      "Tim Janik",
+      "Havoc Pennington",
+      "Scott Remnant"
+    ],
+    "bug-reports": "https://github.com/ocaml/opam-repository/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "neq",
+                "rhs": "win32"
+              },
+              {
+                "not": {
+                  "group": [
+                    {
+                      "and": [
+                        {
+                          "lhs": {
+                            "id": "os"
+                          },
+                          "relop": "eq",
+                          "rhs": "macos"
+                        },
+                        {
+                          "lhs": {
+                            "id": "os-distribution"
+                          },
+                          "relop": "eq",
+                          "rhs": "homebrew"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkg-config",
+          "--help"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "group": [
+                  {
+                    "and": [
+                      {
+                        "lhs": {
+                          "id": "os"
+                        },
+                        "relop": "eq",
+                        "rhs": "win32"
+                      },
+                      {
+                        "lhs": {
+                          "id": "os-distribution"
+                        },
+                        "relop": "neq",
+                        "rhs": "msys2"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": [
+                  {
+                    "and": [
+                      {
+                        "lhs": {
+                          "id": "os"
+                        },
+                        "relop": "eq",
+                        "rhs": "macos"
+                      },
+                      {
+                        "lhs": {
+                          "id": "os-distribution"
+                        },
+                        "relop": "eq",
+                        "rhs": "homebrew"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconf",
+          "--version"
+        ]
+      },
+      [
+        "sh",
+        "./write-config.sh",
+        {
+          "id": "name"
+        },
+        "-v",
+        "command:list",
+        "EOL",
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "neq",
+                  "rhs": "win32"
+                },
+                {
+                  "not": {
+                    "group": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "macos"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "eq",
+                            "rhs": "homebrew"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "val": "pkg-config"
+        },
+        {
+          "conditions": [
+            {
+              "or": [
+                {
+                  "group": [
+                    {
+                      "and": [
+                        {
+                          "lhs": {
+                            "id": "os"
+                          },
+                          "relop": "eq",
+                          "rhs": "win32"
+                        },
+                        {
+                          "lhs": {
+                            "id": "os-distribution"
+                          },
+                          "relop": "neq",
+                          "rhs": "msys2"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "group": [
+                    {
+                      "and": [
+                        {
+                          "lhs": {
+                            "id": "os"
+                          },
+                          "relop": "eq",
+                          "rhs": "macos"
+                        },
+                        {
+                          "lhs": {
+                            "id": "os-distribution"
+                          },
+                          "relop": "eq",
+                          "rhs": "homebrew"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "val": "pkgconf"
+        },
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "eq",
+                  "rhs": "win32"
+                },
+                {
+                  "lhs": {
+                    "id": "os-distribution"
+                  },
+                  "relop": "eq",
+                  "rhs": "msys2"
+                },
+                {
+                  "id": "host-arch-x86_32:installed"
+                }
+              ]
+            }
+          ],
+          "val": "i686-w64-mingw32-pkgconf"
+        },
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "eq",
+                  "rhs": "win32"
+                },
+                {
+                  "lhs": {
+                    "id": "os-distribution"
+                  },
+                  "relop": "eq",
+                  "rhs": "cygwin"
+                },
+                {
+                  "id": "host-arch-x86_32:installed"
+                }
+              ]
+            }
+          ],
+          "val": "--personality=i686-w64-mingw32"
+        },
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "eq",
+                  "rhs": "win32"
+                },
+                {
+                  "lhs": {
+                    "id": "os-distribution"
+                  },
+                  "relop": "eq",
+                  "rhs": "msys2"
+                },
+                {
+                  "id": "host-arch-x86_64:installed"
+                }
+              ]
+            }
+          ],
+          "val": "x86_64-w64-mingw32-pkgconf"
+        },
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "eq",
+                  "rhs": "win32"
+                },
+                {
+                  "lhs": {
+                    "id": "os-distribution"
+                  },
+                  "relop": "eq",
+                  "rhs": "cygwin"
+                },
+                {
+                  "id": "host-arch-x86_64:installed"
+                }
+              ]
+            }
+          ],
+          "val": "--personality=x86_64-w64-mingw32"
+        },
+        "EOL"
+      ],
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "cygwin"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "sh",
+          "./install-shim.sh",
+          {
+            "id": "name"
+          },
+          "pkgconf",
+          {
+            "id": "bin"
+          }
+        ]
+      }
+    ],
+    "conflicts": {
+      "conditions": [
+        {
+          "lt": "1.0.0"
+        }
+      ],
+      "val": "mingw-w64-shims"
+    },
+    "depends": [
+      {
+        "group": [
+          {
+            "or": [
+              {
+                "and": [
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "group": [
+                              {
+                                "or": [
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "cygwin"
+                                  },
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "msys2"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "host-arch-x86_64"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "group": [
+                              {
+                                "or": [
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "cygwin"
+                                  },
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "msys2"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-gcc-x86_64"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "eq",
+                            "rhs": "msys2"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-pkgconf-x86_64"
+                  }
+                ]
+              },
+              {
+                "and": [
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "group": [
+                              {
+                                "or": [
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "cygwin"
+                                  },
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "msys2"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "host-arch-x86_32"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "group": [
+                              {
+                                "or": [
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "cygwin"
+                                  },
+                                  {
+                                    "lhs": {
+                                      "id": "os-distribution"
+                                    },
+                                    "relop": "eq",
+                                    "rhs": "msys2"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-gcc-i686"
+                  },
+                  {
+                    "conditions": [
+                      {
+                        "and": [
+                          {
+                            "lhs": {
+                              "id": "os"
+                            },
+                            "relop": "eq",
+                            "rhs": "win32"
+                          },
+                          {
+                            "lhs": {
+                              "id": "os-distribution"
+                            },
+                            "relop": "eq",
+                            "rhs": "msys2"
+                          }
+                        ]
+                      }
+                    ],
+                    "val": "conf-mingw-w64-pkgconf-i686"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "depexts": [
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "lhs": {
+                  "id": "os-family"
+                },
+                "relop": "eq",
+                "rhs": "debian"
+              },
+              {
+                "lhs": {
+                  "id": "os-family"
+                },
+                "relop": "eq",
+                "rhs": "ubuntu"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "arch"
+          }
+        ],
+        "val": [
+          "pkgconf"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-family"
+            },
+            "relop": "eq",
+            "rhs": "fedora"
+          }
+        ],
+        "val": [
+          "pkgconf-pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "centos"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "leq",
+                "rhs": "7"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconfig"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "mageia"
+          }
+        ],
+        "val": [
+          "pkgconf-pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "rhel"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "leq",
+                "rhs": "7"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconfig"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "ol"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "leq",
+                "rhs": "7"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconfig"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "alpine"
+          }
+        ],
+        "val": [
+          "pkgconf"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "nixos"
+          }
+        ],
+        "val": [
+          "pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "macos"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "homebrew"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconf"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "macos"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "macports"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconfig"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os"
+            },
+            "relop": "eq",
+            "rhs": "freebsd"
+          }
+        ],
+        "val": [
+          "pkgconf"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "rhel"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "geq",
+                "rhs": "8"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconf-pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "centos"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "geq",
+                "rhs": "8"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconf-pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "ol"
+              },
+              {
+                "lhs": {
+                  "id": "os-version"
+                },
+                "relop": "geq",
+                "rhs": "8"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "pkgconf-pkg-config"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "eq",
+                "rhs": "win32"
+              },
+              {
+                "lhs": {
+                  "id": "os-distribution"
+                },
+                "relop": "eq",
+                "rhs": "cygwinports"
+              }
+            ]
+          }
+        ],
+        "val": [
+          "system:pkgconf"
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "os-distribution"
+            },
+            "relop": "eq",
+            "rhs": "cygwin"
+          }
+        ],
+        "val": [
+          "pkgconf"
+        ]
+      }
+    ],
+    "description": "\nThis package can only install if the pkg-config package is installed\non the system.",
+    "dev-repo": "git+https://github.com/dra27/mingw-w64-shims.git",
+    "extra-source": {
+      "section": {
+        "install-shim.sh": {
+          "checksum": [
+            "sha256=9f99322c38b0889f5b1dafbb35ab31dc012ae98c4f98b0f740a89f943142d961",
+            "sha512=0b76a529454b00027b5768fa6ead1b8dda6bc3adab55f4288a702f4cc5d7b280be938cced6841b1556e8cf98f56ecc95b7b22006859d7a91f0ef852aea74e88c"
+          ],
+          "src": "https://raw.githubusercontent.com/dra27/mingw-w64-shims/refs/tags/1.0.1/install-shim.sh"
+        },
+        "write-config.sh": {
+          "checksum": [
+            "sha256=b6cc5f98c2cfc23a7bc7774038621a2e7e7b94ed3d3080db40bc455a2575fc7a",
+            "sha512=00c4e7c605e46c8fb4d24c40da0a9317e31e3ec723a7aac59546b1cfb180024cc76dbd27c2aca8d223047ad4b0a4bcd047443fc64a6e218a21931aaa672c3e71"
+          ],
+          "src": "https://raw.githubusercontent.com/dra27/mingw-w64-shims/refs/tags/1.0.1/write-config.sh"
+        }
+      }
+    },
+    "files-contents": {},
+    "homepage": "http://www.freedesktop.org/wiki/Software/pkg-config/",
+    "isLocal": false,
+    "license": "GPL-2.0-or-later",
+    "maintainer": "David Allsopp <dra27@dra27.uk>",
+    "name": "conf-pkg-config",
+    "opam-version": "2.0",
+    "synopsis": "Check if pkg-config is installed and create an opam switch local pkgconfig folder",
     "version": "5"
   },
   "conf-which": {
@@ -43618,6 +45270,386 @@
     "x-maintenance-intent": [
       "(latest)"
     ]
+  },
+  "ctypes": {
+    "authors": [
+      "Jeremy Yallop"
+    ],
+    "bug-reports": "https://github.com/yallop/ocaml-ctypes/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "--promote-install-files=false",
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ],
+      [
+        "dune",
+        "install",
+        "-p",
+        {
+          "id": "name"
+        },
+        "--create-install-files",
+        {
+          "id": "name"
+        }
+      ]
+    ],
+    "conflicts": [
+      "host-system-msvc"
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "3.9"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "4.07.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      "integers",
+      "dune-configurator",
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": "ounit2"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "neq",
+                "rhs": "win32"
+              }
+            ]
+          }
+        ],
+        "val": "conf-fts"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": "conf-pkg-config"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "odoc"
+      }
+    ],
+    "description": "\n\nctypes is a library for binding to C libraries using pure OCaml. The primary\naim is to make writing C extensions as straightforward as possible.\nThe core of ctypes is a set of combinators for describing the structure of C\ntypes -- numeric types, arrays, pointers, structs, unions and functions. You\ncan use these combinators to describe the types of the functions that you want\nto call, then bind directly to those functions -- all without writing or\ngenerating any C!\n\nTo install the optional `ctypes-foreign` interface (which uses `libffi` to\nprovide dynamic access to foreign libraries), you will need to also install\nthe `ctypes-foreign` package.\n\n    opam install ctypes-foreign\n\nThis will make the `ctypes-foreign` ocamlfind subpackage available.",
+    "dev-repo": "git+https://github.com/yallop/ocaml-ctypes.git",
+    "doc": "https://yallop.github.io/ocaml-ctypes/",
+    "extra-files": [
+      [
+        "bigarray.patch",
+        "sha256=fc2d9f0af9d5cf924759158114636b13b054d4066ac43cac7ee0548be0cc6a9c"
+      ]
+    ],
+    "files-contents": {
+      "bigarray.patch": {
+        "ref": "fc2d9f0af9-bigarray.patch"
+      }
+    },
+    "homepage": "https://github.com/yallop/ocaml-ctypes",
+    "isLocal": false,
+    "license": "MIT",
+    "maintainer": [
+      "Jeremy Yallop <yallop@gmail.com>"
+    ],
+    "name": "ctypes",
+    "opam-version": "2.0",
+    "patches": [
+      "bigarray.patch"
+    ],
+    "synopsis": "Combinators for binding to C libraries without writing any C",
+    "tags": [
+      "org:mirage"
+    ],
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=249c5604c8554659761a7282db4ad200aa8c0fdc408cdb53102bd70feeb51955",
+          "md5=064316aaf508a9db203f114bb8401dee"
+        ],
+        "src": "https://github.com/yallop/ocaml-ctypes/archive/refs/tags/0.24.0.tar.gz"
+      }
+    },
+    "version": "0.24.0+ox",
+    "x-maintenance-intent": [
+      "(any).(any).(latest)"
+    ]
+  },
+  "ctypes-foreign": {
+    "authors": [
+      "Jeremy Yallop"
+    ],
+    "bug-reports": "https://github.com/yallop/ocaml-ctypes/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "--promote-install-files=false",
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ],
+      [
+        "dune",
+        "install",
+        "-p",
+        {
+          "id": "name"
+        },
+        "--create-install-files",
+        {
+          "id": "name"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "3.9"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "4.07.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "geq": "0.2.2"
+              }
+            ]
+          }
+        ],
+        "val": "integers"
+      },
+      {
+        "conditions": [
+          {
+            "eq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "ctypes"
+      },
+      "dune-configurator",
+      "conf-pkg-config",
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "geq": "2.4.7"
+              }
+            ]
+          }
+        ],
+        "val": "lwt"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": "ounit2"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": "conf-ncurses"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "lhs": {
+                  "id": "os"
+                },
+                "relop": "neq",
+                "rhs": "win32"
+              }
+            ]
+          }
+        ],
+        "val": "conf-fts"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "2.0.0"
+          }
+        ],
+        "val": "conf-libffi"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "odoc"
+      }
+    ],
+    "description": "\n\nThis installs the `ctypes-foreign` interface which\nuses `libffi` to provide dynamic access to foreign libraries.",
+    "dev-repo": "git+https://github.com/yallop/ocaml-ctypes.git",
+    "doc": "https://yallop.github.io/ocaml-ctypes/",
+    "extra-files": [
+      [
+        "bigarray.patch",
+        "sha256=fc2d9f0af9d5cf924759158114636b13b054d4066ac43cac7ee0548be0cc6a9c"
+      ]
+    ],
+    "files-contents": {
+      "bigarray.patch": {
+        "ref": "fc2d9f0af9-bigarray.patch"
+      }
+    },
+    "homepage": "https://github.com/yallop/ocaml-ctypes",
+    "isLocal": false,
+    "license": "MIT",
+    "maintainer": [
+      "Jeremy Yallop <yallop@gmail.com>"
+    ],
+    "name": "ctypes-foreign",
+    "opam-version": "2.0",
+    "patches": [
+      "bigarray.patch"
+    ],
+    "synopsis": "Dynamic access to foreign C libraries using Ctypes",
+    "tags": [
+      "org:mirage"
+    ],
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=249c5604c8554659761a7282db4ad200aa8c0fdc408cdb53102bd70feeb51955",
+          "md5=064316aaf508a9db203f114bb8401dee"
+        ],
+        "src": "https://github.com/yallop/ocaml-ctypes/archive/refs/tags/0.24.0.tar.gz"
+      }
+    },
+    "version": "0.24.0+ox"
   },
   "dedent": {
     "authors": [
@@ -46778,6 +48810,98 @@
     "x-maintenance-intent": [
       "(latest)"
     ]
+  },
+  "integers": {
+    "authors": [
+      "Jeremy Yallop",
+      "Demi Obenour",
+      "Stephane Glondu",
+      "Andreas Hauptmann"
+    ],
+    "bug-reports": "https://github.com/yallop/ocaml-integers/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        }
+      ],
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": [
+          "dune",
+          "runtest",
+          "-p",
+          {
+            "id": "name"
+          },
+          "-j",
+          {
+            "id": "jobs"
+          }
+        ]
+      }
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.03"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.0"
+          }
+        ],
+        "val": "dune"
+      },
+      "stdlib-shims"
+    ],
+    "dev-repo": "git+https://github.com/yallop/ocaml-integers.git",
+    "doc": "http://yallop.github.io/ocaml-integers/api.docdir/",
+    "files-contents": {},
+    "homepage": "https://github.com/yallop/ocaml-integers",
+    "isLocal": false,
+    "license": "MIT",
+    "maintainer": "yallop@gmail.com",
+    "name": "integers",
+    "opam-version": "2.0",
+    "synopsis": "Various signed and unsigned integer types for OCaml",
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=04a1a6d5cc1ecfd3f354a83caed27e59995bb26adec64d88193ccc36268929fa",
+          "md5=5155b252a1143ebe7f895003a7103f5e"
+        ],
+        "src": "https://github.com/yallop/ocaml-integers/archive/0.8.0.tar.gz"
+      }
+    },
+    "version": "0.8.0"
   },
   "jane-street-headers": {
     "authors": [
@@ -50737,6 +52861,94 @@
     "version": "2.0.0",
     "x-commit-hash": "f97d342db06ccdbc11354303b5f225ae433f7ef3"
   },
+  "ocplib-endian": {
+    "authors": "Pierre Chambart",
+    "bug-reports": "https://github.com/OCamlPro/ocplib-endian/issues",
+    "build": [
+      "dune",
+      "build",
+      "-p",
+      {
+        "id": "name"
+      },
+      "-j",
+      {
+        "id": "jobs"
+      },
+      "@install",
+      {
+        "conditions": [
+          {
+            "id": "with-test"
+          }
+        ],
+        "val": "@runtest"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "@doc"
+      }
+    ],
+    "depends": [
+      "base-bytes",
+      {
+        "conditions": [
+          {
+            "geq": "4.03.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "geq": "1.1.0"
+              },
+              {
+                "id": "build"
+              }
+            ]
+          }
+        ],
+        "val": "cppo"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.0"
+          }
+        ],
+        "val": "dune"
+      }
+    ],
+    "description": "The library implements three modules:\n* [EndianString](https://github.com/OCamlPro/ocplib-endian/blob/master/src/endianString.mli) works directly on strings, and provides submodules BigEndian and LittleEndian, with their unsafe counter-parts;\n* [EndianBytes](https://github.com/OCamlPro/ocplib-endian/blob/master/src/endianBytes.mli) works directly on bytes, and provides submodules BigEndian and LittleEndian, with their unsafe counter-parts;\n* [EndianBigstring](https://github.com/OCamlPro/ocplib-endian/blob/master/src/endianBigstring.mli) works on bigstrings (Bigarrays of chars), and provides submodules BigEndian and LittleEndian, with their unsafe counter-parts.",
+    "dev-repo": "git+https://github.com/OCamlPro/ocplib-endian.git",
+    "doc": "https://ocamlpro.github.io/ocplib-endian/ocplib-endian/",
+    "files-contents": {},
+    "homepage": "https://github.com/OCamlPro/ocplib-endian",
+    "isLocal": false,
+    "license": "LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception",
+    "maintainer": "pierre.chambart@ocamlpro.com",
+    "name": "ocplib-endian",
+    "opam-version": "2.0",
+    "synopsis": "Optimised functions to read and write int16/32/64 from strings and bigarrays",
+    "url": {
+      "section": {
+        "checksum": [
+          "md5=8d5492eeb7c6815ade72a7415ea30949",
+          "sha512=2e70be5f3d6e377485c60664a0e235c3b9b24a8d6b6a03895d092c6e40d53810bfe1f292ee69e5181ce6daa8a582bfe3d59f3af889f417134f658812be5b8b85"
+        ],
+        "src": "https://github.com/OCamlPro/ocplib-endian/archive/refs/tags/1.2.tar.gz"
+      }
+    },
+    "version": "1.2"
+  },
   "odoc-parser": {
     "authors": [
       "Anton Bachin <antonbachin@yahoo.com>"
@@ -51206,13 +53418,10 @@
     "synopsis": "OxCaml patched alcotest (not installed)",
     "version": "guard"
   },
-  "oxcaml-backoff": {
+  "oxcaml-backoff-patches": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": [
-      "oxcaml-backoff-patches",
-      "backoff"
-    ],
+    "conflicts": "oxcaml-backoff",
     "depends": [
       {
         "group": [
@@ -51245,9 +53454,28 @@
           }
         ],
         "val": "oxcaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "group": [
+                  {
+                    "eq": "0.1.1+ox"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "backoff"
       }
     ],
-    "description": "OxCaml meta-package indicating this package is not installed",
+    "description": "OxCaml meta-package indicating this library is installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -51267,10 +53495,10 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-backoff",
+    "name": "oxcaml-backoff-patches",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched backoff (not installed)",
-    "version": "guard"
+    "synopsis": "OxCaml patched backoff",
+    "version": "enabled"
   },
   "oxcaml-chrome-trace": {
     "authors": "David Allsopp",
@@ -51756,79 +53984,10 @@
     },
     "version": "5.2.0minus39"
   },
-  "oxcaml-ctypes": {
+  "oxcaml-ctypes-foreign-patches": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": [
-      "oxcaml-ctypes-patches",
-      "ctypes"
-    ],
-    "depends": [
-      {
-        "group": [
-          {
-            "or": [
-              {
-                "conditions": [
-                  {
-                    "id": "post"
-                  }
-                ],
-                "val": "oxcaml-ctypes-foreign"
-              },
-              {
-                "conditions": [
-                  {
-                    "id": "post"
-                  }
-                ],
-                "val": "oxcaml-ctypes-foreign-patches"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "id": "post"
-          }
-        ],
-        "val": "oxcaml"
-      }
-    ],
-    "description": "OxCaml meta-package indicating this package is not installed",
-    "files-contents": {},
-    "homepage": "https://oxcaml.org",
-    "isLocal": false,
-    "license": "CC0-1.0+",
-    "maintainer": "David Allsopp <dallsopp@janestreet.com>",
-    "messages": [
-      {
-        "conditions": [
-          {
-            "lhs": {
-              "id": "oxcaml:version"
-            },
-            "relop": "eq",
-            "rhs": "archived"
-          }
-        ],
-        "val": "WARNING! An older version of OxCaml is being installed"
-      }
-    ],
-    "name": "oxcaml-ctypes",
-    "opam-version": "2.0",
-    "synopsis": "OxCaml patched ctypes (not installed)",
-    "version": "guard"
-  },
-  "oxcaml-ctypes-foreign": {
-    "authors": "David Allsopp",
-    "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": [
-      "oxcaml-ctypes-foreign-patches",
-      "ctypes-foreign"
-    ],
+    "conflicts": "oxcaml-ctypes-foreign",
     "depends": [
       {
         "group": [
@@ -51861,9 +54020,35 @@
           }
         ],
         "val": "oxcaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "group": [
+                  {
+                    "or": [
+                      {
+                        "eq": "0.23.0+ox"
+                      },
+                      {
+                        "eq": "0.24.0+ox"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "ctypes-foreign"
       }
     ],
-    "description": "OxCaml meta-package indicating this package is not installed",
+    "description": "OxCaml meta-package indicating this library is installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -51883,10 +54068,99 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-ctypes-foreign",
+    "name": "oxcaml-ctypes-foreign-patches",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched ctypes-foreign (not installed)",
-    "version": "guard"
+    "synopsis": "OxCaml patched ctypes-foreign",
+    "version": "enabled"
+  },
+  "oxcaml-ctypes-patches": {
+    "authors": "David Allsopp",
+    "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
+    "conflicts": "oxcaml-ctypes",
+    "depends": [
+      {
+        "group": [
+          {
+            "or": [
+              {
+                "conditions": [
+                  {
+                    "id": "post"
+                  }
+                ],
+                "val": "oxcaml-ctypes-foreign"
+              },
+              {
+                "conditions": [
+                  {
+                    "id": "post"
+                  }
+                ],
+                "val": "oxcaml-ctypes-foreign-patches"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "id": "post"
+          }
+        ],
+        "val": "oxcaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "group": [
+                  {
+                    "or": [
+                      {
+                        "eq": "0.23.0+ox"
+                      },
+                      {
+                        "eq": "0.24.0+ox"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "ctypes"
+      }
+    ],
+    "description": "OxCaml meta-package indicating this library is installed",
+    "files-contents": {},
+    "homepage": "https://oxcaml.org",
+    "isLocal": false,
+    "license": "CC0-1.0+",
+    "maintainer": "David Allsopp <dallsopp@janestreet.com>",
+    "messages": [
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "oxcaml:version"
+            },
+            "relop": "eq",
+            "rhs": "archived"
+          }
+        ],
+        "val": "WARNING! An older version of OxCaml is being installed"
+      }
+    ],
+    "name": "oxcaml-ctypes-patches",
+    "opam-version": "2.0",
+    "synopsis": "OxCaml patched ctypes",
+    "version": "enabled"
   },
   "oxcaml-dot-merlin-reader": {
     "authors": "David Allsopp",
@@ -71623,6 +73897,166 @@
       "(latest)"
     ]
   },
+  "uunf": {
+    "authors": "The uunf programmers",
+    "bug-reports": "https://github.com/dbuenzli/uunf/issues",
+    "build": [
+      "ocaml",
+      "pkg/pkg.ml",
+      "build",
+      "--dev-pkg",
+      "%{dev}%",
+      "--with-uutf",
+      "%{uutf:installed}%",
+      "--with-cmdliner",
+      "%{cmdliner:installed}%"
+    ],
+    "conflicts": [
+      {
+        "conditions": [
+          {
+            "lt": "1.0.0"
+          }
+        ],
+        "val": "uutf"
+      },
+      {
+        "conditions": [
+          {
+            "lt": "1.1.0"
+          }
+        ],
+        "val": "cmdliner"
+      }
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.14.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "id": "build"
+          }
+        ],
+        "val": "ocamlfind"
+      },
+      {
+        "conditions": [
+          {
+            "id": "build"
+          }
+        ],
+        "val": "ocamlbuild"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "geq": "1.1.0"
+              }
+            ]
+          }
+        ],
+        "val": "topkg"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "dev"
+              },
+              {
+                "geq": "18.0.0"
+              },
+              {
+                "lt": "19.0.0"
+              }
+            ]
+          }
+        ],
+        "val": "uucd"
+      }
+    ],
+    "depopts": [
+      "uutf",
+      "cmdliner"
+    ],
+    "description": "Uunf is an OCaml library for normalizing Unicode text. It supports all\nUnicode [normalization forms]. The library is independent from any IO\nmechanism or Unicode text data structure and it can process text\nwithout a complete in-memory representation.\n\nUunf is distributed under the ISC license. It has no dependency.\n\n[normalization forms]: http://www.unicode.org/reports/tr15/\n\nHomepage: <http://erratique.ch/software/uunf>",
+    "dev-repo": "git+https://erratique.ch/repos/uunf.git",
+    "doc": "https://erratique.ch/software/uunf/doc/Uunf",
+    "files-contents": {},
+    "homepage": "https://erratique.ch/software/uunf",
+    "isLocal": false,
+    "license": "ISC",
+    "maintainer": "Daniel Bünzli <daniel.buenzl i@erratique.ch>",
+    "name": "uunf",
+    "opam-version": "2.0",
+    "post-messages": {
+      "conditions": [
+        {
+          "and": [
+            {
+              "id": "failure"
+            },
+            {
+              "group": [
+                {
+                  "or": [
+                    {
+                      "lhs": {
+                        "id": "arch"
+                      },
+                      "relop": "eq",
+                      "rhs": "ppc64"
+                    },
+                    {
+                      "lhs": {
+                        "id": "arch"
+                      },
+                      "relop": "eq",
+                      "rhs": "arm64"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "val": "If the build fails with \"ocamlopt.opt got signal and exited\", issue 'ulimit -s unlimited' and retry."
+    },
+    "synopsis": "Unicode text normalization for OCaml",
+    "tags": [
+      "unicode",
+      "text",
+      "normalization",
+      "org:erratique"
+    ],
+    "url": {
+      "section": {
+        "checksum": "sha512=739434317d84fb2f60f195d5645093fce5cfeb8ebb7e491345c80799528768a255cc39be05d12f873f028a302bbe0716b0591b8f47c6fe04fe309c6e6c93069c",
+        "src": "https://erratique.ch/software/uunf/releases/uunf-18.0.0.tbz"
+      }
+    },
+    "version": "18.0.0",
+    "x-ci-accept-failures": [
+      "debian-13"
+    ],
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
+  },
   "uutf": {
     "authors": "The uutf programmers",
     "bug-reports": "https://github.com/dbuenzli/uutf/issues",
@@ -72536,6 +74970,7 @@
       "install"
     ],
     "isLocal": false,
+    "license": "LGPL-2.0-only WITH OCaml-LGPL-linking-exception",
     "maintainer": "Xavier Leroy <xavier.leroy@inria.fr>",
     "name": "zarith",
     "opam-version": "2.0",
