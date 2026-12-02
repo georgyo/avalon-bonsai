@@ -275,24 +275,8 @@ let%test_unit "By the skin of our teeth: empty player list and unknown proposer"
 
 (* ----- no_evil_players_on_missions ----- *)
 
-(* A game evil won by five rejections on mission 2, after the given mission 1. *)
-let stuck_on_mission_2 m1 =
-  analyze
-    { Fixtures.five_rejection_loss with
-      missions =
-        [ m1
-        ; Fixtures.make_mission
-            ~state:M_pending
-            ~size:3
-            ~team:[]
-            ~proposals:(Fixtures.five_rejections ~size:3 ~first:"BOB")
-            ()
-        ; Fixtures.pending_mission ~size:2
-        ; Fixtures.pending_mission ~size:3
-        ; Fixtures.pending_mission ~size:3
-        ]
-    }
-;;
+(* A game evil won by five rejections in a row, after the given completed missions. *)
+let lost_to_rejections completed = analyze (Fixtures.rejection_loss_after completed)
 
 (* Lockdown must be about missions that actually ran. The original JS also counted the
    PENDING ones (empty team), so a game lost to five rejections claimed "no evil players
@@ -303,9 +287,9 @@ let%test_unit "Lockdown is not awarded for missions that never ran" =
   let m1 team = Fixtures.success ~size:2 ~team ~proposer:"ALICE" in
   [%test_result: string]
     (lines
-       [ find_body (analyze Fixtures.five_rejection_loss) "Lockdown"
-       ; find_body (stuck_on_mission_2 (m1 [ "ALICE"; "DAVE" ])) "Lockdown"
-       ; find_body (stuck_on_mission_2 (m1 [ "ALICE"; "BOB" ])) "Lockdown"
+       [ find_body (lost_to_rejections []) "Lockdown"
+       ; find_body (lost_to_rejections [ m1 [ "ALICE"; "DAVE" ] ]) "Lockdown"
+       ; find_body (lost_to_rejections [ m1 [ "ALICE"; "BOB" ] ]) "Lockdown"
        ])
     ~expect:(lines [ "<absent>"; "<absent>"; "No evil players went on any missions" ])
 ;;
@@ -898,4 +882,515 @@ let%test_unit "Last stand: 2-2 after four missions with a completed finale" =
   [%test_result: string]
     (pos_neg pos neg "Last stand")
     ~expect:(lines [ "The score was 2-2 going into the final mission"; "<absent>" ])
+;;
+
+(* ===== detectors and guards the tests above do not reach ===== *)
+
+(* [bodies t titles] renders the badge body (or "<absent>") for each title, one per line. *)
+let bodies t titles = lines (List.map titles ~f:(find_body t))
+
+(* A one-proposal mission of the 7-player table, approved by its own team. *)
+let seven_m ?(fails_required = 1) ?(num_fails = 0) ~state team =
+  Fixtures.make_mission
+    ~state
+    ~fails_required
+    ~num_fails
+    ~size:(List.length team)
+    ~team
+    ~proposals:[ Fixtures.approved_by team "ALICE" team ]
+    ()
+;;
+
+(* ----- oberon_gambit / oberon_saboteur ----- *)
+
+(* The 7-player table with GREG playing OBERON instead of MORDRED. *)
+let oberon_game missions =
+  let oberon role = if String.equal role "MORDRED" then "OBERON" else role in
+  let g = Fixtures.seven_game ~missions ~outcome_state:Good_win in
+  analyze
+    { g with
+      roles = List.map g.roles ~f:oberon
+    ; outcome =
+        Option.map g.outcome ~f:(fun o ->
+          { o with
+            roles = List.map o.roles ~f:(fun ra -> { ra with role = oberon ra.role })
+          })
+    }
+;;
+
+(* "Oberon's gambit" needs Oberon on a mission with another evil player; "Who did that?"
+   additionally needs that mission to fail. Oberon alone earns neither, and without an
+   Oberon in the game (GREG as Mordred) the same missions earn neither. *)
+let%test_unit "Oberon badges: with allies, alone, on a success, and without Oberon" =
+  let with_ally = [ "ALICE"; "DAVE"; "GREG" ] in
+  let failed team = [ seven_m ~state:Fail ~num_fails:1 team ] in
+  let titles = [ "Oberon's gambit"; "Who did that?" ] in
+  [%test_result: string]
+    (lines
+       [ bodies (oberon_game (failed with_ally)) titles
+       ; bodies (oberon_game (failed [ "ALICE"; "BOB"; "GREG" ])) titles
+       ; bodies (oberon_game [ seven_m ~state:Success with_ally ]) titles
+       ; bodies
+           (analyze
+              (Fixtures.seven_game ~missions:(failed with_ally) ~outcome_state:Good_win))
+           titles
+       ])
+    ~expect:
+      (lines
+         [ "Oberon went on mission 1 with evil allies who couldn't see them"
+         ; "Oberon failed mission 1 alongside evil allies who didn't know they were there"
+         ; "<absent>"
+         ; "<absent>"
+         ; "Oberon went on mission 1 with evil allies who couldn't see them"
+         ; "<absent>"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;
+
+(* ----- forces_of_evil / big_team_betrayal / all_aboard ----- *)
+
+(* [seven_two_fail] sends all three evil players on mission 4, the largest mission, and
+   fails it; every player goes on some mission. "With our powers combined" needs three or
+   more evil players: both evil players of a 5-player game going together is not enough. *)
+let%test_unit "With our powers combined, Et tu, Brute? and All aboard on the 7-player \
+               game"
+  =
+  let seven = analyze Fixtures.seven_two_fail in
+  let five =
+    five_with [ Fixtures.fail ~team:[ "ALICE"; "DAVE"; "EVE" ] ~proposer:"ALICE" ]
+  in
+  let good_win = analyze Fixtures.good_win in
+  [%test_result: string]
+    (lines
+       [ bodies seven [ "With our powers combined"; "Et tu, Brute?"; "All aboard" ]
+       ; find_body five "With our powers combined"
+       ; bodies good_win [ "Et tu, Brute?"; "All aboard" ]
+       ])
+    ~expect:
+      (lines
+         [ "All evil players went on mission 4 together"
+         ; "The largest mission (4 players) on mission 4 was failed"
+         ; "Every player went on at least one mission"
+         ; "<absent>"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;
+
+(* Both need three completed missions. Positive: S,F,S,S with everyone aboard and the
+   3-player mission 2 failed. Negative: the same first two missions, then the game is lost
+   to five rejections on mission 3. *)
+let%test_unit "All aboard and Et tu, Brute? need three completed missions" =
+  let m1 = Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"ALICE" in
+  let m2 = Fixtures.fail ~team:[ "CARL"; "DAVE"; "EVE" ] ~proposer:"BOB" in
+  let pos =
+    five_with
+      [ m1
+      ; m2
+      ; Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"CARL"
+      ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"DAVE"
+      ; Fixtures.pending_mission ~size:3
+      ]
+  in
+  let neg = lost_to_rejections [ m1; m2 ] in
+  let titles = [ "All aboard"; "Et tu, Brute?" ] in
+  [%test_result: string]
+    (lines [ bodies pos titles; bodies neg titles ])
+    ~expect:
+      (lines
+         [ "Every player went on at least one mission"
+         ; "The largest mission (3 players) on mission 2 was failed"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;
+
+(* ----- assassination_analysis / perfect_assassin ----- *)
+
+(* The good-win fixture with each possible assassination target. Hitting a fellow evil
+   player (DAVE) or Percival (BOB) earns a badge; a loyal follower (CARL) earns none.
+   "Bullseye" needs both Merlin as the target and an evil win: neither a good win naming
+   Merlin nor an evil win naming Percival may award it. *)
+let%test_unit "assassination badges by target and outcome" =
+  let with_target ?(state = Types.Good_win) target =
+    analyze
+      { Fixtures.good_win with
+        outcome =
+          Option.map Fixtures.good_win.outcome ~f:(fun o ->
+            { o with state; assassinated = Some target })
+      }
+  in
+  let row t =
+    String.concat
+      ~sep:" | "
+      (List.map
+         [ "Stabbed in the back"; "Taking a bullet for you"; "Bullseye" ]
+         ~f:(find_body t))
+  in
+  [%test_result: string]
+    (lines
+       [ row (with_target "DAVE")
+       ; row (with_target "BOB")
+       ; row (with_target "CARL")
+       ; row (with_target "ALICE")
+       ; row (with_target ~state:Evil_win "ALICE")
+       ; row (with_target ~state:Evil_win "BOB")
+       ])
+    ~expect:
+      (lines
+         [ "Evil player got assassinated | <absent> | <absent>"
+         ; "<absent> | Percival got assassinated | <absent>"
+         ; "<absent> | <absent> | <absent>"
+         ; "<absent> | <absent> | <absent>"
+         ; "<absent> | <absent> | The assassin correctly identified and killed Merlin"
+         ; "<absent> | Percival got assassinated | <absent>"
+         ])
+;;
+
+(* ----- running_scared ----- *)
+
+(* Positive: both evil players ride a mission and nobody fails it. Negatives: one of them
+   did fail it; a lone evil player has nobody to defer to. *)
+let%test_unit "No, you do it: two evil players on a mission nobody failed" =
+  let game ?(num_fails = 0) ~state team =
+    five_with
+      [ Fixtures.make_mission
+          ~state
+          ~num_fails
+          ~size:(List.length team)
+          ~team
+          ~proposals:[ Fixtures.approved "ALICE" team ]
+          ()
+      ]
+  in
+  let title = "No, you do it" in
+  [%test_result: string]
+    (lines
+       [ find_body (game ~state:Success [ "ALICE"; "DAVE"; "EVE" ]) title
+       ; find_body (game ~state:Fail ~num_fails:1 [ "ALICE"; "DAVE"; "EVE" ]) title
+       ; find_body (game ~state:Success [ "ALICE"; "BOB"; "DAVE" ]) title
+       ])
+    ~expect:
+      (lines
+         [ "DAVE and EVE went on mission 1 together and nobody failed"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;
+
+(* ----- player_doesnt_go_on_missions ----- *)
+
+(* The detector takes the first-seated player who missed every mission but the last (here
+   DAVE) and looks at the last mission: aboard gives "Here to save the day", absent gives
+   "Put me in, coach!". *)
+let%test_unit "Here to save the day vs Put me in, coach!" =
+  let game last_team =
+    five_with
+      [ Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"ALICE"
+      ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"BOB"
+      ; Fixtures.success ~size:2 ~team:last_team ~proposer:"CARL"
+      ; Fixtures.pending_mission ~size:3
+      ; Fixtures.pending_mission ~size:3
+      ]
+  in
+  let titles = [ "Here to save the day"; "Put me in, coach!" ] in
+  [%test_result: string]
+    (lines
+       [ bodies (game [ "CARL"; "DAVE" ]) titles; bodies (game [ "CARL"; "EVE" ]) titles ])
+    ~expect:
+      (lines
+         [ "DAVE did not go on any mission except the last one"
+         ; "<absent>"
+         ; "<absent>"
+         ; "DAVE did not go on a single mission"
+         ])
+;;
+
+(* ----- contrarian ----- *)
+
+(* EVE never approves a team that gets approved. That takes two approved non-hammer
+   proposals: one is not enough, and an approval on the 5th (hammer) proposal does not
+   count towards the two. *)
+let%test_unit "Contrarian: two approved non-hammer proposals without the player's vote" =
+  let team = [ "ALICE"; "BOB" ] in
+  let without_eve = Fixtures.approved_by [ "ALICE"; "BOB"; "CARL"; "DAVE" ] in
+  let mission proposals =
+    Fixtures.make_mission ~state:Success ~size:2 ~team ~proposals ()
+  in
+  let plain = mission [ without_eve "ALICE" team ] in
+  let on_hammer =
+    mission
+      (List.init 4 ~f:(fun _ -> Fixtures.rejected_by [ "EVE" ] "ALICE" team)
+       @ [ without_eve "ALICE" team ])
+  in
+  [%test_result: string]
+    (lines
+       [ find_body (five_with [ plain; plain ]) "Contrarian"
+       ; find_body (five_with [ plain ]) "Contrarian"
+       ; find_body (five_with [ plain; on_hammer ]) "Contrarian"
+       ])
+    ~expect:
+      (lines [ "EVE rejected every proposal that got approved"; "<absent>"; "<absent>" ])
+;;
+
+(* ----- evil_everywhere / evil_ghost ----- *)
+
+(* Both need three completed missions. DAVE rides every mission and EVE none: three
+   missions earn both badges; two missions followed by a loss to five rejections earn
+   neither. With an evil-free third mission only the Ghost remains. *)
+let%test_unit "Omnipresent evil and Ghost need three completed missions" =
+  let with_dave proposer = Fixtures.success ~size:2 ~team:[ "ALICE"; "DAVE" ] ~proposer in
+  let titles = [ "Omnipresent evil"; "Ghost" ] in
+  let three third =
+    five_with
+      [ with_dave "ALICE"
+      ; with_dave "BOB"
+      ; third
+      ; Fixtures.pending_mission ~size:3
+      ; Fixtures.pending_mission ~size:3
+      ]
+  in
+  [%test_result: string]
+    (lines
+       [ bodies (three (with_dave "CARL")) titles
+       ; bodies (lost_to_rejections [ with_dave "ALICE"; with_dave "BOB" ]) titles
+       ; bodies
+           (three (Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"CARL"))
+           titles
+       ])
+    ~expect:
+      (lines
+         [ "Every mission had at least one evil player"
+         ; "EVE was evil but never went on a single mission"
+         ; "<absent>"
+         ; "<absent>"
+         ; "<absent>"
+         ; "EVE was evil but never went on a single mission"
+         ])
+;;
+
+(* ----- the hammer proposal does not count: trusting_bunch / loyal_to_a_fault /
+   role_approves_role ----- *)
+
+(* ALICE (Merlin) approves every rejected proposal of mission 1 but not the one that
+   finally passes; DAVE (Morgana) approves only that last one, a team with ALICE on it.
+   When it passes on the 5th (hammer) proposal, the forced vote is ignored everywhere: the
+   mission was not approved "within" any number of tries, ALICE still approved every
+   proposal that counts, and Morgana's vote is not trust in Merlin. When it passes on the
+   4th proposal instead, all three flip. *)
+let%test_unit "hammer approvals count for nothing: trusting bunch, Yes-man, Cover blown" =
+  let team = [ "ALICE"; "BOB" ] in
+  let rejected = Fixtures.rejected_by [ "ALICE" ] "BOB" [ "BOB"; "CARL" ] in
+  let passed = Fixtures.approved_by [ "BOB"; "CARL"; "DAVE" ] "EVE" team in
+  let game rejections =
+    five_with
+      [ Fixtures.make_mission
+          ~state:Success
+          ~size:2
+          ~team
+          ~proposals:(List.init rejections ~f:(fun _ -> rejected) @ [ passed ])
+          ()
+      ]
+  in
+  let titles = [ "What a trusting bunch"; "Yes-man"; "Cover blown" ] in
+  [%test_result: string]
+    (lines [ bodies (game 4) titles; bodies (game 3) titles ])
+    ~expect:
+      (lines
+         [ "<absent>"
+         ; "ALICE approved every single proposal"
+         ; "<absent>"
+         ; "First mission got approved within 4 tries"
+         ; "<absent>"
+         ; "Morgana approved a team with Merlin"
+         ])
+;;
+
+(* Yes-man also needs at least three proposals to have approved. *)
+let%test_unit "Yes-man needs three non-hammer proposals" =
+  let m = Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"ALICE" in
+  [%test_result: string]
+    (pos_neg (five_with [ m; m; m ]) (five_with [ m; m ]) "Yes-man")
+    ~expect:(lines [ "ALICE approved every single proposal"; "<absent>" ])
+;;
+
+(* ----- failure_to_coordinate on a one-fail mission ----- *)
+
+(* DAVE and EVE both fail a mission that needed one fail. It only counts as a failure to
+   coordinate if the game went on afterwards: not when the over-failed mission was the
+   last one played (third fail of an evil win), and not on mission 5. *)
+let%test_unit "Failure to coordinate needs a later mission to have been played" =
+  let over =
+    Fixtures.make_mission
+      ~state:Fail
+      ~num_fails:2
+      ~size:3
+      ~team:[ "ALICE"; "DAVE"; "EVE" ]
+      ~proposals:[ Fixtures.approved "ALICE" [ "ALICE"; "DAVE"; "EVE" ] ]
+      ()
+  in
+  let s = Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"BOB" in
+  let f = Fixtures.fail ~team:[ "BOB"; "DAVE" ] ~proposer:"CARL" in
+  let p = Fixtures.pending_mission ~size:3 in
+  let evil_win missions = analyze { Fixtures.evil_win with missions } in
+  let title = "Failure to coordinate" in
+  [%test_result: string]
+    (lines
+       [ find_body (five_with [ over; s; s; s; p ]) title
+       ; find_body (evil_win [ f; f; over; p; p ]) title
+       ; find_body (evil_win [ s; f; s; f; over ]) title
+       ])
+    ~expect:
+      (lines [ "DAVE and EVE had 2 failure votes on mission 1"; "<absent>"; "<absent>" ])
+;;
+
+(* ----- trust_you / unanimous_rejection ignore an unvoted proposal ----- *)
+
+(* A PENDING proposal has no team and no votes yet. It is neither a team "that did not
+   include" its proposer nor one "rejected by everyone". *)
+let%test_unit "a pending proposal earns neither I trust you guys nor Hard pass" =
+  let s = Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"ALICE" in
+  let open_mission =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:3
+      ~team:[]
+      ~proposals:[ Fixtures.pending "DAVE" ]
+      ()
+  in
+  let t = five_with [ s; s; s; open_mission; Fixtures.pending_mission ~size:3 ] in
+  [%test_result: string]
+    (bodies t [ "I trust you guys"; "Hard pass" ])
+    ~expect:(lines [ "<absent>"; "<absent>" ])
+;;
+
+(* ----- close_call ----- *)
+
+(* On the 7-player two-fail mission a single fail vote does not sink the mission, but the
+   team did not dodge anything either: the badge needs zero fail votes. *)
+let%test_unit "Dodged a bullet needs a successful mission without any fail vote" =
+  let game num_fails =
+    analyze
+      (Fixtures.seven_game
+         ~outcome_state:Good_win
+         ~missions:
+           [ seven_m
+               ~state:Success
+               ~fails_required:2
+               ~num_fails
+               [ "ALICE"; "BOB"; "CARL"; "DAVE" ]
+           ])
+  in
+  [%test_result: string]
+    (pos_neg (game 0) (game 1) "Dodged a bullet")
+    ~expect:(lines [ "Mission 1 succeeded despite DAVE being on the team"; "<absent>" ])
+;;
+
+(* ----- good-win-only badges ----- *)
+
+(* F,F,S,S,S with mission 3 approved on its 2nd proposal under BOB (the hammer would have
+   been EVE). As a good win this is both a reversal of fortune and a near miss; the very
+   same missions under an evil-win outcome must award neither. *)
+let%test_unit "Reversal of fortune and By the skin of our teeth need a good win" =
+  let missions =
+    [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"ALICE"
+    ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"BOB"
+    ; Fixtures.make_mission
+        ~state:Success
+        ~size:2
+        ~team:[ "ALICE"; "BOB" ]
+        ~proposals:
+          [ Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
+          ; Fixtures.approved "BOB" [ "ALICE"; "BOB" ]
+          ]
+        ()
+    ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"DAVE"
+    ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"EVE"
+    ]
+  in
+  let titles = [ "Reversal of fortune"; "By the skin of our teeth" ] in
+  [%test_result: string]
+    (lines
+       [ bodies (five_with missions) titles
+       ; bodies (analyze { Fixtures.evil_win with missions }) titles
+       ])
+    ~expect:
+      (lines
+         [ "Good won the game despite losing first two missions"
+         ; "Good came close to losing on mission 3 when evil team had hammer"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;
+
+(* ----- remaining thresholds and guards ----- *)
+
+(* "Advanced Merlin" needs Merlin's own approval of the evil team he proposed; proposing
+   it and then voting against it (only DAVE approves) does not count. *)
+let%test_unit "Advanced Merlin needs Merlin to approve his own proposal" =
+  let game votes =
+    five_with
+      [ Fixtures.make_mission
+          ~state:Success
+          ~size:2
+          ~team:[ "ALICE"; "BOB" ]
+          ~proposals:
+            [ Fixtures.rejected_by votes "ALICE" [ "ALICE"; "DAVE" ]
+            ; Fixtures.approved "BOB" [ "ALICE"; "BOB" ]
+            ]
+          ()
+      ]
+  in
+  [%test_result: string]
+    (pos_neg (game [ "ALICE"; "DAVE" ]) (game [ "DAVE" ]) "Advanced Merlin")
+    ~expect:(lines [ "Merlin proposed and approved a team with DAVE"; "<absent>" ])
+;;
+
+(* "Cursed proposer" needs three rejected proposals by the same player; two are not
+   enough. *)
+let%test_unit "Cursed proposer needs three rejections" =
+  let game rejections =
+    five_with
+      [ Fixtures.make_mission
+          ~state:Success
+          ~size:2
+          ~team:[ "ALICE"; "BOB" ]
+          ~proposals:
+            (List.init rejections ~f:(fun _ ->
+               Fixtures.rejected_by [ "DAVE"; "EVE" ] "DAVE" [ "DAVE"; "EVE" ])
+             @ [ Fixtures.approved "ALICE" [ "ALICE"; "BOB" ] ])
+          ()
+      ]
+  in
+  [%test_result: string]
+    (pos_neg (game 3) (game 2) "Cursed proposer")
+    ~expect:(lines [ "DAVE had 3 proposals rejected"; "<absent>" ])
+;;
+
+(* "One-man army" is about several failed missions; a single failed mission with a lone
+   evil player is only a "Lone wolf". *)
+let%test_unit "One-man army needs two failed missions" =
+  let t = five_with [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"ALICE" ] in
+  [%test_result: string]
+    (bodies t [ "Lone wolf"; "One-man army" ])
+    ~expect:(lines [ "DAVE single-handedly failed mission 1"; "<absent>" ])
+;;
+
+(* "Biding my time" is for an evil player who only ever went on successful missions. DAVE
+   rides a successful mission 1; if he is also on the failed mission 2 he was not biding
+   his time. *)
+let%test_unit "Biding my time: not for an evil player who also went on a failed mission" =
+  let game failed_team =
+    five_with
+      [ Fixtures.success ~size:2 ~team:[ "ALICE"; "DAVE" ] ~proposer:"ALICE"
+      ; Fixtures.fail ~team:failed_team ~proposer:"BOB"
+      ]
+  in
+  [%test_result: string]
+    (pos_neg
+       (game [ "BOB"; "CARL"; "EVE" ])
+       (game [ "BOB"; "CARL"; "DAVE" ])
+       "Biding my time")
+    ~expect:(lines [ "DAVE was evil, but only went on successful missions"; "<absent>" ])
 ;;
