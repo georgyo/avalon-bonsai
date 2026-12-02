@@ -523,6 +523,13 @@ let almost_lost t =
         result)))
 ;;
 
+(* one proposer's tally of good and bad proposals, built by [psychic_powers] *)
+type proposer_stats =
+  { name : string
+  ; mutable good_proposals : int
+  ; mutable bad_proposals : int
+  }
+
 let psychic_powers t =
   let players = String.Table.create () in
   List.iter t.game.players ~f:(fun name ->

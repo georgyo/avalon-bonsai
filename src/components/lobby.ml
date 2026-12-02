@@ -178,7 +178,8 @@ let lobby_select (local_ graph) =
           ~autocomplete:"nickname"
           ~value:name
           ~on_input:set_name
-          ~attrs:[ A.create "maxlength" "20"; autofocus ]
+          ~attrs:
+            [ A.create "maxlength" (Int.to_string Avalonlib.max_name_length); autofocus ]
           ()
       ; error_text (shown_error (if String.is_empty name then None else name_error))
       ; div

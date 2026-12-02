@@ -165,9 +165,3 @@ type role_doc =
   ; assassin : bool
   }
 [@@deriving sexp, equal]
-
-type proposer_stats =
-  { name : string
-  ; mutable good_proposals : int
-  ; mutable bad_proposals : int
-  }
