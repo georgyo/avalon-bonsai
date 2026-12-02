@@ -218,18 +218,18 @@ let run (e : unit Effect.t) : unit = Effect.Expert.handle_non_dom_event_exn e
 let eff f = Effect.of_thunk f
 let textf fmt = Printf.ksprintf N.text fmt
 
+(* On keydown, not keyup: an Enter whose keydown activated a button that then mounts and
+   focuses a field (the Email tab, Try Again, Join Lobby) lets its keyup land on that
+   field, which must not count as a submission. Auto-repeat keydowns (Enter held through
+   the focus move) and the Enter that commits an IME composition (isComposing, or Safari's
+   keyCode 229) are ignored too. *)
 let on_enter e =
-  A.on_keyup (fun ev ->
+  A.on_keydown (fun ev ->
     if Float.equal (Js_of_ocaml.Js.float_of_number ev##.keyCode) 13.
+       && (not (Js_of_ocaml.Js.to_bool ev##.isComposing))
+       && not (Js_of_ocaml.Js.to_bool ev##.repeat)
     then e
     else Effect.return ())
-;;
-
-let swap_at (l : 'a list) i =
-  match List.nth l i, List.nth l (i + 1) with
-  | Some a, Some b ->
-    List.mapi l ~f:(fun j x -> if j = i then b else if j = i + 1 then a else x)
-  | _ -> l
 ;;
 
 (* ---- building blocks, rendered with ppx_html + the Style module ---- *)

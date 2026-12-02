@@ -28,6 +28,9 @@ module Model : sig
     ; problems : Session.Problem.set
     (** What stands between the player and a live screen; see {!Derived.problem}. *)
     ; confirming_email_error : string option
+    ; ignored_email_link : string option
+    (** The email of a sign-in link that was opened while somebody else was signed in, and
+        so not used. *)
     ; user : user_data option
     ; lobby : lobby option
     ; global_stats : stats option
@@ -121,11 +124,28 @@ val propose_team
 val do_mission : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit
 val assassinate : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val logout : unit -> unit
-val sign_in_anonymously : ?on_err:(string -> unit) -> unit -> unit
+
+val sign_in_anonymously
+  :  ?on_ok:(unit -> unit)
+  -> ?on_err:(string -> unit)
+  -> unit
+  -> unit
+
+(** Take down the error of a refused sign-in link (see [Model.confirming_email_error]), as
+    a new sign-in attempt starts. *)
+val clear_confirming_email_error : unit -> unit
+
+(** Take down the notice of a sign-in link left unused (see [Model.ignored_email_link]). *)
+val dismiss_ignored_email_link : unit -> unit
+
 val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit
 val set_player_list : string list -> unit
+
+(** Swap the player [name] with their neighbour in the seating order (see
+    {!Avalon_core.Util.move_adjacent}); nothing if they are no longer seated. *)
+val move_player : name:string -> dir:[ `Up | `Down ] -> unit
 
 (** Test-only seam for the offline scene harness ([harness/], see tests/e2e/README.md),
     which mounts the real UI on fabricated models instead of Firebase snapshots. Nothing

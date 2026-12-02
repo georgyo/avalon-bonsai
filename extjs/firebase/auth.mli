@@ -78,11 +78,11 @@ val on_auth_state_changed : t -> (User.t option -> unit) -> unit -> unit
 
 (** [signInAnonymously(auth)] — "Asynchronously signs in as an anonymous user. If there is
     already an anonymous user signed in, that user will be returned; otherwise, a new
-    anonymous user identity will be created and returned." Success is observed via
-    {!on_auth_state_changed}; only failure is reported here.
+    anonymous user identity will be created and returned." The new user is observed via
+    {!on_auth_state_changed}; [on_ok] only says that the call has settled successfully.
 
     Reference: {:https://firebase.google.com/docs/reference/js/auth#signinanonymously} *)
-val sign_in_anonymously : t -> on_err:(Error.t -> unit) -> unit
+val sign_in_anonymously : t -> on_ok:(unit -> unit) -> on_err:(Error.t -> unit) -> unit
 
 (** [signInWithEmailLink(auth, email, emailLink)] — "Asynchronously signs in using an
     email and sign-in email link." "Fails with an error if the email address is invalid or

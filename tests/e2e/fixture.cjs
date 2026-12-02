@@ -89,6 +89,10 @@ class View {
   }
   async fill(selector, value) { await this.page.locator(selector).fill(value, { timeout: TIMEOUT }); }
   async key(name) { await this.page.keyboard.press(name); }
+  // Enter as a person presses it: held for a moment, so its keyup comes after whatever
+  // its keydown set off (a button that mounts and focuses a field) has happened.
+  // [keyboard.press] is too quick to show that.
+  async holdEnter() { await this.page.keyboard.down('Enter'); await sleep(120); await this.page.keyboard.up('Enter'); }
   // Script the fake backend: [handler] runs in the page for each call the UI attempts
   // (see harness/fake_backend.js).
   async respond(handler) { await this.page.evaluate(`__harness.respond = ${handler.toString()}`); }
@@ -130,6 +134,10 @@ class View {
       got = await tablist.getByRole('tab').evaluateAll(tabs => tabs.map(t => [t.getAttribute('aria-label') || t.textContent.trim(), t.getAttribute('aria-selected')]));
       return JSON.stringify(got) === JSON.stringify(names.map(n => [n, String(n === selected)]));
     }, TIMEOUT).catch(() => { throw new Error(`expected the tabs ${JSON.stringify(names)} of ${list} with ${selected} selected, got ${JSON.stringify(got)}`); });
+  }
+  // The keyboard focus is on the element [selector] matches.
+  async focused(selector, what) {
+    await until(`the focus on ${what}`, () => this.page.evaluate(selector => document.activeElement === document.querySelector(selector), selector), TIMEOUT);
   }
   async enabled(locator, what) { await until(`${what} to be enabled`, () => locator.first().isEnabled(), TIMEOUT); }
   async disabled(locator, what) { await until(`${what} to be disabled`, () => locator.first().isDisabled(), TIMEOUT); }
@@ -276,6 +284,7 @@ const VIEWS = [
       await v.shown(v.page.getByLabel('Email Address', { exact: true }).and(v.page.locator('[autocomplete="email"]')), 'the email field, by its label');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.lacks('Please try logging in again');
+      await v.focused('input[type="email"]', 'the email field');   // ready to type
       // the keyboard focus ring has a band that reads on the light card (navy) and one
       // that reads on the indigo page (white)
       await v.page.locator('input[type="email"]').focus();
@@ -324,12 +333,93 @@ const VIEWS = [
       await v.gone(v.page.locator('input[type="email"]'), 'the email field');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Anonymous');
+    },
+    then: async v => {
+      await v.press(v.exact('Email'));
+      await v.focused('input[type="email"]', 'the email field');
+    } },
+  { name: 'login-errors-per-tab', scene: 'login',
+    check: async v => {
+      // an error stays with the tab it came from, and typing clears the email one
+      await v.fill('input[type="email"]', 'not-an-email');
+      await v.press(v.exact('Login'));
+      await v.sees('Not a valid email address');
+      await v.press(v.exact('Anonymous'));
+      await v.shown(v.exact('Login'), 'the anonymous Login button');
+      await v.count(v.inlineError, 0, 'inline errors on the Anonymous tab');
+      await v.press(v.exact('Login'));
+      await v.shown(v.inlineError, 'the anonymous sign-in error');
+      await v.press(v.exact('Email'));
+      await v.sees('Not a valid email address');
+      await v.count(v.inlineError, 1, 'inline errors on the Email tab');
+    },
+    then: async v => {
+      await v.page.locator('input[type="email"]').press('m');
+      await v.count(v.inlineError, 0, 'inline errors once typing');
+    } },
+  { name: 'login-in-flight', scene: 'login',
+    check: async v => {
+      // a sign-in that is under way is not started again, not even from Enter in the
+      // field (which stays enabled)
+      await v.respond(() => new Promise(() => {}));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await sleep(100);
+      await v.key('Enter');
+      await v.disabled(v.exact('Login'), 'the Login button');
+      await v.key('Enter');
+      await sleep(300);
+      await v.called('sendSignInLinkToEmail');
+      await v.press(v.exact('Anonymous'));
+      await v.press(v.exact('Login'));
+      await v.disabled(v.exact('Login'), 'the anonymous Login button');
+      await v.shown(v.spinner, 'its spinner');
+      await v.called('signInAnonymously');
+    } },
+  { name: 'login-keyboard', scene: 'login',
+    check: async v => {
+      // the Enter that chose a button is not also an Enter in the field it focuses: the
+      // Email tab picked from the keyboard neither sends nor checks the address
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Anonymous'));
+      await v.gone(v.page.locator('input[type="email"]'), 'the email field');
+      await v.page.getByRole('tab', { name: 'Email', exact: true }).focus();
+      await v.holdEnter();
+      await v.focused('input[type="email"]', 'the email field');
+      await sleep(300);
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.notCalled('sendSignInLinkToEmail');
+    },
+    then: async v => {
+      // nor does Try Again from the keyboard send a second link before the address can
+      // be edited
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.called('sendSignInLinkToEmail');
+      await v.button('Try Again').focus();
+      await v.holdEnter();
+      await v.focused('input[type="email"]', 'the email field');
+      await sleep(300);
+      await v.called('sendSignInLinkToEmail');
+      await v.lacks('Check your email for the verification link');
+    } },
+  { name: 'login-anonymous-settled', scene: 'login',
+    check: async v => {
+      // the spinner goes once the sign-in has settled: the login card outlives it, and a
+      // later logout must not find the button stuck
+      await v.respond(call => (call.name === 'signInAnonymously' ? {} : undefined));
+      await v.press(v.exact('Anonymous'));
+      await v.press(v.exact('Login'));
+      await v.called('signInAnonymously');
+      await v.enabled(v.exact('Login'), 'the anonymous Login button');
+      await v.count(v.inlineError, 0, 'inline errors');
     } },
   { name: 'login-anonymous-error', scene: 'login',
     check: async v => {
       await v.press(v.exact('Anonymous'));
       await v.press(v.exact('Login'));
       await v.shown(v.inlineError, 'an inline error');
+      await v.enabled(v.exact('Login'), 'the Login button');   // free to try again
     },
     then: async v => { await v.called('signInAnonymously'); } },
   { name: 'login-link-error', scene: 'login-link-error',
@@ -337,6 +427,14 @@ const VIEWS = [
       await v.sees('Please try logging in again.');
       await v.shown(v.page.getByRole('alert').filter({ hasText: 'Please try logging in again.' }), 'the banner, as an alert');
       await v.shown(v.exact('Login'), 'the Login button');
+    },
+    then: async v => {
+      // asking for a new link takes the old one's error down
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.lacks('Please try logging in again.');
     } },
 
   // -- choosing a lobby --
@@ -344,6 +442,7 @@ const VIEWS = [
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
       await v.value('input[placeholder="Your Name"]', 'ALICE');   // pre-filled from the user document
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
       await v.enabled(v.button('Create Lobby'), 'Create Lobby');
       await v.enabled(v.button('Join Lobby'), 'Join Lobby');
     },
@@ -362,6 +461,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('Join Lobby'));
       await v.shown(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      await v.focused('input[placeholder="Lobby"]', 'the lobby code field');   // the focus follows
       await v.shown(v.page.getByLabel('Lobby code', { exact: true }), 'the lobby code field, by its label');
       await v.shown(v.button('Cancel'), 'Cancel');
       await v.disabled(v.button('Join Lobby'), 'Join Lobby');
@@ -374,6 +474,26 @@ const VIEWS = [
       await v.shown(v.inlineError, 'an inline error');
       await v.press(v.button('Cancel'));
       await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
+    } },
+  { name: 'lobby-select-join-keyboard', scene: 'lobby-select',
+    check: async v => {
+      // Join Lobby from the keyboard opens the code field; the same Enter does not send
+      // the code left in it from before Cancel
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', LOBBY);
+      await v.press(v.button('Cancel'));
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
+      await v.button('Join Lobby').focus();
+      await v.holdEnter();
+      await v.focused('input[placeholder="Lobby"]', 'the lobby code field');
+      await sleep(300);
+      await v.notCalled('joinLobby');
+    },
+    then: async v => {
+      // a real Enter in the field still joins
+      await v.key('Enter');
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
     } },
   { name: 'lobby-select-new', scene: 'lobby-select-new',
     check: async v => {
@@ -424,6 +544,99 @@ const VIEWS = [
       await v.press(v.button('Create Lobby'));
       await v.called('createLobby', { name: 'ALXYBOB' });
     } },
+  { name: 'lobby-select-name-rules', scene: 'lobby-select-new',
+    check: async v => {
+      // the server's name rules are checked before asking it, and said in words
+      const name = 'input[placeholder="Your Name"]';
+      for (const [typed, rule] of [['bob2', 'Name must contain only letters (A-Z)'], ['mary ann', 'Name must contain only letters (A-Z)'], ['merlin', 'Name cannot be a role name']]) {
+        await v.fill(name, typed);
+        await v.shown(v.page.getByRole('alert').filter({ hasText: rule }), `the rule "${rule}" for ${typed}`);
+        await v.disabled(v.button('Create Lobby'), `Create Lobby for ${typed}`);
+        await v.disabled(v.button('Join Lobby'), `Join Lobby for ${typed}`);
+      }
+    },
+    then: async v => {
+      // the space a phone keyboard leaves after a suggested word is not sent
+      await v.fill('input[placeholder="Your Name"]', 'zoe ');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.press(v.button('Create Lobby'));
+      await v.called('createLobby', { name: 'ZOE' });
+    } },
+  { name: 'lobby-select-join-in-flight', scene: 'lobby-select',
+    check: async v => {
+      // a join that is under way is not sent again by Enter in the code field
+      await v.respond(call => (call.name === 'joinLobby' ? new Promise(() => {}) : undefined));
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', LOBBY);
+      await sleep(100);
+      await v.key('Enter');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby');
+      await v.disabled(v.button('Cancel'), 'Cancel');
+      await v.key('Enter');
+      await sleep(300);
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
+    } },
+  { name: 'lobby-select-display-name', scene: 'lobby-select-display-name',
+    check: async v => {
+      // a name the server would refuse is not put in the field to look like a valid one
+      await v.value('input[placeholder="Your Name"]', '');
+      await v.disabled(v.button('Create Lobby'), 'Create Lobby');
+      await v.count(v.inlineError, 0, 'inline errors');
+    } },
+  { name: 'lobby-select-account-switch', scene: 'lobby-select-new',
+    check: async v => {
+      // the picker is one component for whoever signs in: when another account takes
+      // over without a reload, the form starts over with that player's name
+      await v.fill('input[placeholder="Your Name"]', 'zoe');
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', 'x1');
+      await v.sees('Lobby code is 3 letters (A-Z)');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.value('input[placeholder="Your Name"]', 'ALICE');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.enabled(v.button('Create Lobby'), 'Create Lobby');
+    },
+    then: async v => {
+      await v.page.evaluate(() => __scene('lobby-select-new'));
+      await v.value('input[placeholder="Your Name"]', '');
+      await v.disabled(v.button('Create Lobby'), 'Create Lobby');
+    } },
+  { name: 'lobby-select-link-ignored', scene: 'lobby-select-link-ignored',
+    check: async v => {
+      // a sign-in link the session left unused is not left unsaid
+      const notice = 'This browser was already signed in as a guest, so the sign-in link for zoe@example.com was not used.';
+      await v.shown(v.page.getByRole('alert').filter({ hasText: notice }), 'the notice');
+      await v.sees('log out and open the link again');
+      await v.shown(v.button('Create Lobby'), 'the lobby picker');
+    },
+    then: async v => {
+      await v.press(v.button('Dismiss'));
+      await v.lacks('was not used');
+    } },
+  { name: 'lobby-select-code-rules', scene: 'lobby-select',
+    check: async v => {
+      await v.press(v.button('Join Lobby'));
+      const code = 'input[placeholder="Lobby"]';
+      // a code on its way is no error, one that cannot become a code is
+      await v.fill(code, 'xk');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby for XK');
+      await v.key('Enter');
+      await v.fill(code, 'x1');
+      await v.sees('Lobby code is 3 letters (A-Z)');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby for X1');
+      await v.key('Enter');
+      await sleep(300);
+      await v.notCalled('joinLobby');
+    },
+    then: async v => {
+      // a pasted code with spaces around it is sent without them, also from the keyboard
+      await v.fill('input[placeholder="Lobby"]', ` ${LOBBY.toLowerCase()} `);
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.enabled(v.button('Join Lobby'), 'Join Lobby');
+      await v.key('Enter');
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
+    } },
 
   // -- the lobby --
   { name: 'lobby-admin-1', scene: 'lobby-admin-1',
@@ -433,6 +646,8 @@ const VIEWS = [
       await v.shown(v.page.locator('.lobby-name', { hasText: LOBBY }), 'the toolbar lobby name');
       await v.lacks('Special Roles Available');
       await v.count(v.button('Start Game'), 0, 'Start Game button');
+      // the start option can be set while the lobby fills
+      await v.count(v.checkbox('In-game log'), 1, 'the In-game log option');
     } },
   { name: 'lobby-admin-5', scene: 'lobby-admin-5',
     check: async v => {
@@ -454,14 +669,119 @@ const VIEWS = [
       await v.press(v.button('Move BOB up'));
       await until('BOB in the first seat', async () => /BOB/.test(await v.page.locator('.v-list-item').first().innerText()), TIMEOUT);
       await v.press(v.checkbox('MORDRED'));
+      await v.press(v.checkbox('In-game log'));
       await v.press(v.button('Start Game'));
       await v.called('startGame', {
         lobby: LOBBY,
         playerList: ['BOB', 'ALICE', 'CARL', 'DAVE', 'EVE'],
         roles: ['MERLIN', 'PERCIVAL', 'MORGANA', 'MORDRED'],
-        options: { inGameLog: false },
+        options: { inGameLog: true },
       });
       await v.enabled(v.button('Start Game'), 'Start Game');   // the offline failure released it
+    } },
+  { name: 'lobby-roles-overflow', scene: 'lobby-admin-5',
+    check: async v => {
+      // more special evil roles than evil seats: the admin is told which the server will
+      // leave out (the last in the catalog, ASSASSIN first), and may start anyway
+      await v.press(v.checkbox('MORDRED'));
+      await v.lacks('will be left out');   // MORGANA and MORDRED: two for two seats
+      await v.press(v.checkbox('ASSASSIN'));
+      const warning = 'ASSASSIN will be left out: a 5-player game has only 2 evil seats.';
+      await v.shown(v.page.getByRole('alert').filter({ hasText: warning }), 'the warning');
+      await v.press(v.checkbox('OBERON'));
+      await v.sees('OBERON and ASSASSIN will be left out');
+      await v.enabled(v.button('Start Game'), 'Start Game');
+    },
+    then: async v => {
+      await v.press(v.checkbox('OBERON'));
+      await v.press(v.checkbox('MORDRED'));
+      await v.lacks('will be left out');
+    } },
+  { name: 'lobby-seat-keyboard', scene: 'lobby-admin-5',
+    check: async v => {
+      // the focus stays with the player being moved: pressing on walks them down the
+      // table, and at the end it passes to their other arrow
+      const order = () => v.page.locator('.v-list').first().locator('.v-list-item').evaluateAll(rows => rows.map(r => r.innerText.trim()).join(','));
+      const expect = async (seats, focus) => {
+        let got;
+        await until(`seating ${seats} with the focus on ${focus}`, async () => {
+          got = [await order(), await v.page.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label'))];
+          return got[0] === seats && got[1] === focus;
+        }, TIMEOUT).catch(() => { throw new Error(`expected seating ${seats} with the focus on ${focus}, got ${JSON.stringify(got)}`); });
+      };
+      await v.page.getByRole('button', { name: 'Move BOB down' }).focus();
+      await v.key('Enter');
+      await expect('ALICE,CARL,BOB,DAVE,EVE', 'Move BOB down');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,BOB,EVE', 'Move BOB down');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,EVE,BOB', 'Move BOB up');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,BOB,EVE', 'Move BOB up');
+      await v.page.getByRole('button', { name: 'Move CARL up' }).focus();
+      await v.key('Enter');
+      await expect('CARL,ALICE,DAVE,BOB,EVE', 'Move CARL down');
+    } },
+  { name: 'lobby-seat-drag', scene: 'lobby-admin-5',
+    check: async v => {
+      // dragging BOB's handle onto DAVE's row seats BOB there, with a mouse and with a
+      // finger, and leaves no drag ghost behind
+      const rows = v.page.locator('.v-list').first().locator('.v-list-item');
+      const order = () => rows.evaluateAll(rs => rs.map(r => r.innerText.trim()).join(','));
+      const handle = v.page.locator('[class*="drag_handle"]').nth(1);
+      // the icon fonts are stubbed here, so give the grip icons the size of their glyph
+      await v.page.locator('[class*="drag_handle"] i').evaluateAll(icons => icons.forEach(i => Object.assign(i.style, { display: 'inline-block', width: '16px', height: '16px' })));
+      const from = await handle.boundingBox(), to = await rows.nth(3).boundingBox();
+      const [x0, y0, y1] = [from.x + from.width / 2, from.y + from.height / 2, to.y + to.height / 2];
+      const engine = v.page.context().browser().browserType().name();
+      if (!v.touch) {
+        await v.page.mouse.move(x0, y0);
+        await v.page.mouse.down();
+        for (let i = 1; i <= 8; i++) await v.page.mouse.move(x0, y0 + (y1 - y0) * i / 8);
+        await v.page.mouse.up();
+      } else {
+        // a touch that starts on the handle is the drag's, not the page's to pan
+        const action = await handle.evaluate(h => getComputedStyle(h).touchAction);
+        if (action !== 'none') throw new Error(`the drag handle has touch-action ${action}`);
+        // and the handle takes a finger anywhere up and down its row
+        const hit = await v.page.evaluate(([x, y]) => [-10, 10].every(dy => { const e = document.elementFromPoint(x, y + dy); return e && e.closest('[class*="drag_handle"]'); }), [x0, y0]);
+        if (!hit) throw new Error('the drag handle does not take a touch just above or below it');
+        if (engine !== 'chromium') {
+          // Playwright can only tap on this engine: a tap leaves the seats as they are
+          await v.page.touchscreen.tap(x0, y0);
+          await sleep(300);
+          await v.count(v.page.locator('[class*="drag_ghost"]'), 0, 'drag ghosts after a tap');
+          if (await order() !== 'ALICE,BOB,CARL,DAVE,EVE') throw new Error(`a tap on the handle reseated: ${await order()}`);
+          return;
+        }
+        const cdp = await v.page.context().newCDPSession(v.page);
+        const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x0, y, id: 1 }] });
+        await touch('touchStart', y0);
+        for (let i = 1; i <= 8; i++) { await touch('touchMove', y0 + (y1 - y0) * i / 8); await sleep(20); }
+        await touch('touchEnd');
+      }
+      let got;
+      await until('BOB in DAVE\'s seat', async () => (got = await order()) === 'ALICE,CARL,DAVE,BOB,EVE', TIMEOUT)
+        .catch(() => { throw new Error(`expected the seating ALICE,CARL,DAVE,BOB,EVE, got ${got}`); });
+      await v.count(v.page.locator('[class*="drag_ghost"]'), 0, 'drag ghosts');
+    } },
+  { name: 'lobby-seat-arrow-race', scene: 'lobby-admin-5',
+    check: async v => {
+      // a seat arrow pressed before the page has caught up with a join moves the seat in
+      // the lobby as it now is, without dropping the newcomer
+      await v.page.evaluate(() => {
+        __scene('lobby-admin-10');   // the five, and five more who have joined
+        document.querySelector('[aria-label="Move BOB down"]').click();
+      });
+      await v.count(v.page.locator('.v-list').first().locator('.v-list-item'), 10, 'player rows');
+      await v.sees('10 players: 6 good, 4 evil');
+      await v.press(v.button('Start Game'));
+      await v.called('startGame', {
+        lobby: LOBBY,
+        playerList: ['ALICE', 'CARL', 'BOB', 'DAVE', 'EVE', 'FRANK', 'GRACE', 'HEIDI', 'IVAN', 'JUDY'],
+        roles: ['MERLIN', 'PERCIVAL', 'MORGANA'],
+        options: { inGameLog: false },
+      });
     } },
   { name: 'lobby-kick-dialog', scene: 'lobby-admin-5',
     check: async v => {
@@ -478,6 +798,43 @@ const VIEWS = [
       await v.press(v.button('Kick CARL', v.dialog));
       await v.called('kickPlayer', { lobby: LOBBY, name: 'CARL' });
       await v.gone(v.dialog, 'the kick dialog');
+      // the offline failure is told, and CARL can be kicked again
+      await v.shown(v.page.locator('.toast.toast-error'), 'the error toast');
+      await v.enabled(v.button('Kick CARL'), 'Kick CARL');
+    } },
+  { name: 'lobby-kick-follows-roster', scene: 'lobby-admin-10',
+    check: async v => {
+      // the confirmation stays up while others come and go...
+      await v.press(v.button('Kick BOB'));
+      await v.dialogNamed('Kick BOB?');
+      await v.page.evaluate(() => __scene('lobby-admin-5'));
+      await sleep(300);
+      await v.sees('Do you wish to kick BOB from the lobby?', v.dialog);
+      await v.press(v.button('Cancel', v.dialog));
+      await v.gone(v.dialog, 'the kick dialog');
+      // ... and goes once its player has left
+      await v.page.evaluate(() => __scene('lobby-admin-10'));
+      await v.press(v.button('Kick FRANK'));
+      await v.dialogNamed('Kick FRANK?');
+      await v.page.evaluate(() => __scene('lobby-admin-5'));
+      await v.gone(v.dialog, 'the kick dialog');
+      // and does not come back with the name
+      await v.page.evaluate(() => __scene('lobby-admin-10'));
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
+      await v.notCalled('kickPlayer');
+    } },
+  { name: 'lobby-kick-in-flight', scene: 'lobby-admin-5',
+    check: async v => {
+      // a kick under way cannot be sent again (the second would fail: "No such user")
+      await v.respond(call => (call.name === 'kickPlayer' ? new Promise(() => {}) : undefined));
+      await v.press(v.button('Kick CARL'));
+      await v.press(v.button('Kick CARL', v.dialog));
+      await v.gone(v.dialog, 'the kick dialog');
+      await v.disabled(v.button('Kick CARL'), 'Kick CARL');
+      await v.shown(v.page.locator('button[aria-busy="true"][aria-label="Kick CARL"]'), 'Kick CARL, busy');
+      await v.enabled(v.button('Kick BOB'), 'Kick BOB');
+      await v.called('kickPlayer', { lobby: LOBBY, name: 'CARL' });
     } },
   { name: 'lobby-role-info-dialog', scene: 'lobby-admin-5',
     check: async v => {
@@ -647,6 +1004,7 @@ const VIEWS = [
       await v.sees(['Players', 'Special Roles Available', '5 players: 3 good, 2 evil', 'Waiting for ALICE to start game...']);
       await v.count(v.button(/^(Start Game|Kick |Move )/), 0, 'admin-only buttons');
       await v.count(v.checkbox('MERLIN'), 0, 'role checkboxes');
+      await v.count(v.checkbox('In-game log'), 0, 'the In-game log option (a start option)');
       await v.count(v.button(/^About /), 6, 'role info buttons');
     } },
   { name: 'lobby-member-10', scene: 'lobby-member-10',

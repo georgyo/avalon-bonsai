@@ -299,6 +299,16 @@ let all =
       "a first-time anonymous user choosing a lobby: no name, no stats"
       { (signed_in new_user) with global_stats = None }
   ; scene
+      "lobby-select-display-name"
+      "a first-time user whose sign-in carries a name the server would refuse (no user \
+       document yet, so the name comes from the Firebase display name)"
+      { (signed_in { new_user with name = "John Smith" }) with global_stats = None }
+  ; scene
+      "lobby-select-link-ignored"
+      "a guest who opened another account's email sign-in link, which their session left \
+       unused"
+      { (signed_in new_user) with ignored_email_link = Some "zoe@example.com" }
+  ; scene
       "lobby-admin-1"
       "the admin alone in a new lobby, with the code to share"
       (lobby [ "ALICE" ] ~me:"ALICE")

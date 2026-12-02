@@ -142,3 +142,139 @@ let%test_unit "selectable roles and the default selection" =
     (names (List.filter Avalonlib.roles ~f:(fun r -> r.default_selected)))
     ~expect:[ "MERLIN"; "PERCIVAL"; "MORGANA" ]
 ;;
+
+(* The server's validateName: /^[A-Z]+$/, at most 20 characters, and no role name. *)
+let%test_unit "name_error mirrors the server's name rule" =
+  let actual =
+    lines
+      (List.map
+         [ ""
+         ; "ALICE"
+         ; "ALICE "
+         ; " ALICE"
+         ; "BOB2"
+         ; "MARY-ANN"
+         ; "alice"
+         ; "JOS\xc3\x89"
+         ; "LOYAL FOLLOWER"
+         ; String.make 20 'A'
+         ; String.make 21 'A'
+         ; "MERLIN"
+         ; "OBERON"
+         ; "ASSASSIN"
+         ; "MERLINA"
+         ; "__PROTO__"
+         ]
+         ~f:(fun name ->
+           sprintf
+             "%S -> %s"
+             name
+             (Option.value (Avalonlib.name_error name) ~default:"ok")))
+  in
+  [%test_result: string]
+    actual
+    ~expect:
+      (lines
+         [ {|"" -> Name is required|}
+         ; {|"ALICE" -> ok|}
+         ; {|"ALICE " -> Name must contain only letters (A-Z)|}
+         ; {|" ALICE" -> Name must contain only letters (A-Z)|}
+         ; {|"BOB2" -> Name must contain only letters (A-Z)|}
+         ; {|"MARY-ANN" -> Name must contain only letters (A-Z)|}
+         ; {|"alice" -> Name must contain only letters (A-Z)|}
+         ; {|"JOS\195\137" -> Name must contain only letters (A-Z)|}
+         ; {|"LOYAL FOLLOWER" -> Name must contain only letters (A-Z)|}
+         ; {|"AAAAAAAAAAAAAAAAAAAA" -> ok|}
+         ; {|"AAAAAAAAAAAAAAAAAAAAA" -> Name must be 20 characters or fewer|}
+         ; {|"MERLIN" -> Name cannot be a role name|}
+         ; {|"OBERON" -> Name cannot be a role name|}
+         ; {|"ASSASSIN" -> Name cannot be a role name|}
+         ; {|"MERLINA" -> ok|}
+         ; {|"__PROTO__" -> Name must contain only letters (A-Z)|}
+         ])
+;;
+
+(* The server's validateLobbyId: /^[A-Z]{3}$/. A code on its way there is no error. *)
+let%test_unit "lobby codes are three capital letters" =
+  let actual =
+    lines
+      (List.map
+         [ "XKQ"; ""; "X"; "XK"; "XKQA"; " XK"; "xkq"; "X1Q"; "XK " ]
+         ~f:(fun code ->
+           sprintf
+             "%S -> %b %s"
+             code
+             (Avalonlib.is_lobby_code code)
+             (Option.value (Avalonlib.lobby_code_error code) ~default:"-")))
+  in
+  [%test_result: string]
+    actual
+    ~expect:
+      (lines
+         [ {|"XKQ" -> true -|}
+         ; {|"" -> false -|}
+         ; {|"X" -> false -|}
+         ; {|"XK" -> false -|}
+         ; {|"XKQA" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|" XK" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"xkq" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"X1Q" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"XK " -> false Lobby code is 3 letters (A-Z)|}
+         ])
+;;
+
+(* The server's makeTeam: per team, the selected roles in catalog order, up to the seats. *)
+let%test_unit "dropped_roles names the roles the server will leave out" =
+  let defaults = [ "MERLIN"; "PERCIVAL"; "MORGANA" ] in
+  let all_evil = [ "MORGANA"; "MORDRED"; "OBERON"; "ASSASSIN" ] in
+  let dropped num_players selected =
+    sprintf
+      "%2d %s -> %s"
+      num_players
+      (String.concat ~sep:"," selected)
+      (String.concat ~sep:"," (Avalonlib.dropped_roles ~num_players ~selected))
+  in
+  [%test_result: string]
+    (lines
+       [ dropped 5 (List.map Avalonlib.selectable_roles ~f:(fun r -> r.name))
+       ; dropped 6 (defaults @ [ "MORDRED"; "ASSASSIN" ])
+       ; dropped 7 all_evil
+       ; dropped 9 all_evil
+       ; dropped 10 all_evil
+       ; dropped 5 defaults
+       ; dropped 10 defaults
+       ; dropped 4 all_evil
+       ; dropped 11 all_evil
+       ; (* a filler the client still sends takes its seat, but is not reported *)
+         dropped 5 [ "MORGANA"; "EVIL MINION"; "ASSASSIN" ]
+       ; dropped 5 [ "MORGANA"; "MORDRED"; "EVIL MINION" ]
+       ])
+    ~expect:
+      (lines
+         [ " 5 MERLIN,PERCIVAL,MORGANA,MORDRED,OBERON,ASSASSIN -> OBERON,ASSASSIN"
+         ; " 6 MERLIN,PERCIVAL,MORGANA,MORDRED,ASSASSIN -> ASSASSIN"
+         ; " 7 MORGANA,MORDRED,OBERON,ASSASSIN -> ASSASSIN"
+         ; " 9 MORGANA,MORDRED,OBERON,ASSASSIN -> ASSASSIN"
+         ; "10 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; " 5 MERLIN,PERCIVAL,MORGANA -> "
+         ; "10 MERLIN,PERCIVAL,MORGANA -> "
+         ; " 4 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; "11 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; " 5 MORGANA,EVIL MINION,ASSASSIN -> ASSASSIN"
+         ; " 5 MORGANA,MORDRED,EVIL MINION -> "
+         ])
+;;
+
+(* The lobby's warning speaks of evil seats only: the good team always has more seats than
+   there are good roles to choose. *)
+let%test_unit "only evil roles can be left out" =
+  let selectable = List.map Avalonlib.selectable_roles ~f:(fun r -> r.name) in
+  let teams =
+    List.concat_map (List.range 5 11) ~f:(fun num_players ->
+      List.map (Avalonlib.dropped_roles ~num_players ~selected:selectable) ~f:(fun name ->
+        Types.team_to_string (Map.find_exn Avalonlib.role_map name).team))
+  in
+  [%test_result: string list]
+    (List.dedup_and_sort teams ~compare:String.compare)
+    ~expect:[ "evil" ]
+;;

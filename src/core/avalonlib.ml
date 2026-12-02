@@ -117,3 +117,43 @@ let get_num_evil_for_game_size (num_players : int) : int option =
   | 10 -> Some 4
   | _ -> None
 ;;
+
+(* ---- names and lobby codes: validateName and validateLobbyId in the server ---- *)
+
+let max_name_length = 20
+let is_letters s = String.for_all s ~f:(fun c -> Char.( >= ) c 'A' && Char.( <= ) c 'Z')
+
+let name_error (name : string) : string option =
+  if String.is_empty name
+  then Some "Name is required"
+  else if not (is_letters name)
+  then Some "Name must contain only letters (A-Z)"
+  else if String.length name > max_name_length
+  then Some "Name must be 20 characters or fewer"
+  else if Map.mem role_map name
+  then Some "Name cannot be a role name"
+  else None
+;;
+
+let is_lobby_code (code : string) : bool = String.length code = 3 && is_letters code
+
+let lobby_code_error (code : string) : string option =
+  if String.length code <= 3 && is_letters code
+  then None
+  else Some "Lobby code is 3 letters (A-Z)"
+;;
+
+(* ---- what the server deals (makeTeam in server/avalon-server.ts) ---- *)
+
+let dropped_roles ~num_players ~(selected : string list) : string list =
+  match get_num_evil_for_game_size num_players with
+  | None -> []
+  | Some num_evil ->
+    let overflow team ~seats =
+      List.filter roles ~f:(fun r ->
+        equal_team r.team team && List.mem selected r.name ~equal:String.equal)
+      |> Fn.flip List.drop seats
+      |> List.filter_map ~f:(fun r -> if r.filler then None else Some r.name)
+    in
+    overflow Evil ~seats:num_evil @ overflow Good ~seats:(num_players - num_evil)
+;;

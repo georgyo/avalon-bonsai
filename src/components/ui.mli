@@ -11,7 +11,6 @@ val run : unit Effect.t -> unit
 val eff : (unit -> unit) -> unit Effect.t
 val textf : ('a, unit, string, Vdom.Node.t) format4 -> 'a
 val on_enter : unit Effect.t -> Vdom.Attr.t
-val swap_at : 'a list -> int -> 'a list
 
 (* ---- node builders ---- *)
 val div : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
