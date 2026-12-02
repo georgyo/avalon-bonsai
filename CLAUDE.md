@@ -20,6 +20,7 @@ dune build                                              # everything
 dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.1 MB vs ~55 MB dev)
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
+node tests/smoke/bundle.cjs _build/default/bin/main.bc.js   # network-free bundle smoke test
 ```
 
 Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
@@ -51,7 +52,11 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   directory and commit the result (comment-only `entry.mjs` changes are a no-op — esbuild
   strips comments — but rebuild anyway to be sure). Embedded bundles must stay
   generator-free ES5 (the build pipelines handle this); jsoo's embedded-JS printer mangles
-  ES2015 generators.
+  ES2015 generators. It can also print other post-ES5 syntax into invalid JavaScript and
+  still exit 0, so the Nix build runs `node --check` and `tests/smoke/bundle.cjs` on the
+  installed bundle: it must parse and both shims must publish their globals. That script
+  hardcodes the `globalThis.__fb` export names — update it when `entry.mjs` gains or
+  loses an export.
 - `dune fmt` reflows files via promotion — accept its output. It skips
   `src/components/ui.mli` (pre-existing ocamlformat warning 50); that's known.
 

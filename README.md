@@ -101,6 +101,16 @@ The pure game logic (`avalon_core`) is covered by inline tests:
 dune runtest test     # or `dune runtest` for everything
 ```
 
+A network-free smoke test loads a built bundle in Node far enough to prove that it parses
+and that both embedded shims (Firebase, Temporal) ran — js_of_ocaml can print an embedded
+shim into invalid JavaScript without failing the build. The Nix build runs it on the
+bundle CI deploys:
+
+```
+node --check _build/default/bin/main.bc.js
+node tests/smoke/bundle.cjs _build/default/bin/main.bc.js
+```
+
 ## Run
 
 The client is fully static and calls the Avalon REST server directly at

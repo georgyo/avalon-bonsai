@@ -347,6 +347,20 @@
             cp -r web/. $out/
             runHook postInstall
           '';
+
+          # Nothing above parses or loads the bundle, and js_of_ocaml can print an
+          # embedded shim into invalid JavaScript while exiting 0 — the page is then
+          # blank. So syntax-check the installed file (the exact one CI deploys) and
+          # load it in Node far enough to see both embedded shims run; see
+          # tests/smoke/bundle.cjs. Needs no network.
+          doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.nodejs ];
+          installCheckPhase = ''
+            runHook preInstallCheck
+            node --check $out/main.bc.js
+            node tests/smoke/bundle.cjs $out/main.bc.js
+            runHook postInstallCheck
+          '';
         };
       in
       {
@@ -391,8 +405,8 @@
           };
         };
 
-        # `nix flake check` builds the bundle, runs the unit tests and type-checks every
-        # library and executable in the dev profile.
+        # `nix flake check` builds the bundle, runs the unit tests, type-checks every
+        # library and executable in the dev profile, and smoke-loads the bundle in Node.
         checks.default = avalon-bonsai;
 
         devShells.default = pkgs.mkShell {
