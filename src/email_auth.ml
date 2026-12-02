@@ -11,6 +11,13 @@ let noop_err (_ : string) = ()
 (* How long to wait for the optional mailcheck.ai screen before going ahead without it. *)
 let mailcheck_timeout_ms = 5_000.
 
+let error_message (e : Firebase.Error.t) : string =
+  let code = Firebase.Error.code e in
+  let message = Firebase.Error.message e in
+  Console.console##warn (Js.string (sprintf "Firebase Auth error [%s]: %s" code message));
+  Avalon_core.Auth_error.friendly ~code ~message
+;;
+
 let send_sign_in_link ~auth ~email ~on_ok ~on_err =
   let hostname = Ffi.window_origin () ^ "/" in
   (* Percent-encode only the email value: [encodeURI] leaves [+] alone, and the URL param
@@ -20,7 +27,7 @@ let send_sign_in_link ~auth ~email ~on_ok ~on_err =
   let url = hostname ^ "?confirmEmail=" ^ encoded_email in
   let settings = { Firebase.Auth.url; handle_code_in_app = true } in
   Firebase.Auth.send_sign_in_link_to_email auth ~email ~settings ~on_ok ~on_err:(fun e ->
-    on_err (Firebase.Error.message e))
+    on_err (error_message e))
 ;;
 
 let submit_email_addr ?(on_ok = noop_ok) ?(on_err = noop_err) ~auth email =

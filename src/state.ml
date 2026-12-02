@@ -500,11 +500,9 @@ let on_auth_state_changed (user : Auth.User.t option) =
            update ~f:(fun m -> { m with confirming_email_error = None });
            Ffi.replace_state_to_pathname ())
          ~on_err:(fun e ->
+           let message = Email_auth.error_message e in
            update ~f:(fun m ->
-             { m with
-               confirming_email_error = Some (Firebase.Error.message e)
-             ; auth_initialized = true
-             });
+             { m with confirming_email_error = Some message; auth_initialized = true });
            Ffi.replace_state_to_pathname ())
      | None -> update ~f:(fun m -> { m with auth_initialized = true }));
     unsubscribe_user_doc ();
@@ -702,12 +700,13 @@ let assassinate ?(on_ok = noop_ok) ?(on_err = toast_err) target =
 
 let logout () =
   Auth.sign_out
-    ~on_error:(fun e -> Toast.show ("Logout failed: " ^ Firebase.Error.message e))
+    ~on_error:(fun e -> Toast.show ("Logout failed: " ^ Email_auth.error_message e))
     (auth ())
 ;;
 
 let sign_in_anonymously ?(on_err = noop_err) () =
-  Auth.sign_in_anonymously (auth ()) ~on_err:(fun e -> on_err (Firebase.Error.message e))
+  Auth.sign_in_anonymously (auth ()) ~on_err:(fun e ->
+    on_err (Email_auth.error_message e))
 ;;
 
 (* ---- UI-only state setters ---- *)
