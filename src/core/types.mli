@@ -110,6 +110,11 @@ type game_data =
   ; missions : mission list
   ; outcome : game_outcome option
   ; in_game_log : bool
+  ; time_created : string option
+  (** [game.timeCreated], as ["<seconds>.<nanoseconds>"]. The server stamps it in
+      [startGame] and carries it through every later write of that game, so it is the one
+      thing that tells a game from the next one in the same lobby. [None] before the first
+      game, or when it cannot be read. *)
   }
 [@@deriving sexp, equal]
 
@@ -125,9 +130,10 @@ type admin =
   }
 [@@deriving sexp, equal]
 
+(** The lobby document. Its name (the lobby code) is not in it: that is the document's id,
+    kept in [State.Model.lobby.name]. *)
 type lobby_data =
-  { name : string
-  ; admin : admin
+  { admin : admin
   ; users : (string * lobby_user) list
   ; game : game_data
   }
@@ -138,7 +144,7 @@ type stats =
   ; good : int
   ; wins : int
   ; good_wins : int
-  ; playtime_seconds : int
+  ; playtime_seconds : float
   }
 [@@deriving sexp, equal]
 

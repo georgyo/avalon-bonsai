@@ -45,18 +45,35 @@ let outcome (v : Ffi.any) : game_outcome =
   }
 ;;
 
+(* [game.timeCreated] is a Firestore [Timestamp], whose public fields are the numbers
+   [seconds] and [nanoseconds]. It is only ever compared for equality, to tell one game
+   from the next, so it is kept as text. Unlike the other readers this one never raises: a
+   stamp of an unexpected shape is [None] ("which game this is, is not known"), which
+   costs the restart detection and nothing else — not worth failing the lobby parse for. *)
+let time_created (game : Ffi.any) : string option =
+  let stamp = Ffi.get game "timeCreated" in
+  if Ffi.is_nullish stamp
+  then None
+  else (
+    let number key = Ffi.field_float stamp key ~default:Float.nan in
+    match number "seconds", number "nanoseconds" with
+    | seconds, nanoseconds when Float.is_finite seconds && Float.is_finite nanoseconds ->
+      Some (sprintf "%.0f.%09.0f" seconds nanoseconds)
+    | _ | (exception _) -> None)
+;;
+
 let game_data (v : Ffi.any) : game_data =
   let outcome_v = Ffi.get v "outcome" in
   let options_v = Ffi.get v "options" in
   { state = game_state_of_string (Ffi.field_string v "state")
   ; phase = phase_of_string (Ffi.field_string v "phase")
   ; players = Ffi.field_str_list v "players"
-  ; roles =
-      (if Ffi.is_nullish (Ffi.get v "roles") then [] else Ffi.field_str_list v "roles")
+  ; roles = Ffi.field_str_list v "roles"
   ; missions = Ffi.to_list (Ffi.get v "missions") |> List.map ~f:mission
   ; outcome = (if Ffi.is_nullish outcome_v then None else Some (outcome outcome_v))
   ; in_game_log =
       (if Ffi.is_nullish options_v then false else Ffi.field_bool options_v "inGameLog")
+  ; time_created = time_created v
   }
 ;;
 
@@ -73,11 +90,7 @@ let lobby_data (v : Ffi.any) : lobby_data =
   let users =
     Ffi.keys users_v |> List.map ~f:(fun k -> k, lobby_user (Ffi.get users_v k))
   in
-  { name = Ffi.field_string v "name"
-  ; admin = admin (Ffi.get v "admin")
-  ; users
-  ; game = game_data (Ffi.get v "game")
-  }
+  { admin = admin (Ffi.get v "admin"); users; game = game_data (Ffi.get v "game") }
 ;;
 
 let stats (v : Ffi.any) : stats =
@@ -85,7 +98,7 @@ let stats (v : Ffi.any) : stats =
   ; good = Ffi.field_int v "good"
   ; wins = Ffi.field_int v "wins"
   ; good_wins = Ffi.field_int v "good_wins"
-  ; playtime_seconds = Ffi.field_int v "playtimeSeconds"
+  ; playtime_seconds = Ffi.field_float v "playtimeSeconds"
   }
 ;;
 
@@ -111,8 +124,7 @@ let role_doc (v : Ffi.any) : role_doc option =
     | Some role ->
       Some
         { role
-        ; sees =
-            (if Ffi.is_nullish (Ffi.get v "sees") then [] else Ffi.field_str_list v "sees")
+        ; sees = Ffi.field_str_list v "sees"
         ; assassin = Ffi.field_bool v "assassin"
         })
 ;;

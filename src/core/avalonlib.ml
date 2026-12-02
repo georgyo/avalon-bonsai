@@ -95,6 +95,11 @@ let role_map : role String.Map.t =
 
 let selectable_roles : role list = List.filter roles ~f:(fun r -> r.selectable)
 
+let selected_role_names (selected : String.Set.t) : string list =
+  List.filter_map selectable_roles ~f:(fun r ->
+    if Set.mem selected r.name then Some r.name else None)
+;;
+
 (** Index of a role name in the canonical [roles] order (for stable sorting). *)
 let role_index (name : string) : int =
   match List.findi roles ~f:(fun _ r -> String.equal r.name name) with

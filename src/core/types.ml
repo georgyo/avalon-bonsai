@@ -135,6 +135,7 @@ type game_data =
   ; missions : mission list
   ; outcome : game_outcome option
   ; in_game_log : bool
+  ; time_created : string option
   }
 [@@deriving sexp, equal]
 
@@ -150,9 +151,10 @@ type admin =
   }
 [@@deriving sexp, equal]
 
+(* The lobby document. Its name (the lobby code) is not in it: that is the document's id,
+   kept in [State.Model.lobby.name]. *)
 type lobby_data =
-  { name : string
-  ; admin : admin
+  { admin : admin
   ; (* preserves Firestore key order *)
     users : (string * lobby_user) list
   ; game : game_data
@@ -164,11 +166,11 @@ type stats =
   ; good : int
   ; wins : int
   ; good_wins : int
-  ; playtime_seconds : int
+  ; playtime_seconds : float
   }
 [@@deriving sexp, equal]
 
-let empty_stats = { games = 0; good = 0; wins = 0; good_wins = 0; playtime_seconds = 0 }
+let empty_stats = { games = 0; good = 0; wins = 0; good_wins = 0; playtime_seconds = 0. }
 
 type user_data =
   { uid : string

@@ -25,11 +25,7 @@ let stats_display (stats : stats option) (global : stats option) =
   and good_wins = s.good_wins in
   let evil = games - good in
   let evil_wins = wins - good_wins in
-  let pct n d =
-    if d > 0
-    then sprintf "%d%%" (Float.to_int (100. *. Float.of_int n /. Float.of_int d))
-    else "\u{2014}"
-  in
+  let pct n d = Option.value (Stats_format.percent n d) ~default:"\u{2014}" in
   let row label a b c =
     N.tr
       [ N.td ~attrs:[ Ui.fw ] [ N.text label ]
@@ -38,15 +34,7 @@ let stats_display (stats : stats option) (global : stats option) =
       ; N.td [ N.text c ]
       ]
   in
-  let playtime =
-    let secs = s.playtime_seconds in
-    let hours = Float.of_int secs /. 60. /. 60. in
-    if Float.(hours > 1.)
-    then sprintf "%.1f hours" hours
-    else if secs > 60
-    then sprintf "%d minutes" (secs / 60)
-    else "Less than a minute"
-  in
+  let playtime = Stats_format.playtime s.playtime_seconds in
   let global_rows =
     match global with
     | Some g when g.games > 0 ->

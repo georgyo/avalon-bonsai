@@ -5,7 +5,8 @@ open Types
 (** The application store: an immutable {!Model.t} snapshot in a single
     [Bonsai.Expert.Var], updated imperatively by the Firebase listeners, plus the derived
     predicates and the UI-invoked actions. Internals (the Var, the Firebase subscription
-    bookkeeping, the transition logic) are private. *)
+    bookkeeping) are private; what a new lobby snapshot means for the players is decided
+    by the pure {!Avalon_core.Transition}, which this module only acts on. *)
 
 module Model : sig
   type modal =
@@ -24,7 +25,8 @@ module Model : sig
 
   type t =
     { auth_initialized : bool
-    ; connection_error : string option
+    ; problems : Session.Problem.set
+    (** What stands between the player and a live screen; see {!Derived.problem}. *)
     ; confirming_email_error : string option
     ; user : user_data option
     ; lobby : lobby option
@@ -41,6 +43,10 @@ module Derived : sig
   open Model
 
   val user_name : t -> string
+
+  (** The connection problem to show instead of the app, if one stands. *)
+  val problem : t -> Session.Problem.t option
+
   val is_in_lobby : t -> bool
   val initialized : t -> bool
   val is_logged_in : t -> bool
@@ -49,6 +55,14 @@ module Derived : sig
   val game : t -> Game.t option
   val role : t -> role_doc option
   val is_game_in_progress : t -> bool
+
+  (** The browser-tab title for the screen the model puts up, or [None] to leave the title
+      as it is; see {!Avalon_core.Session.document_title}. *)
+  val document_title : t -> string option
+
+  (** The ways off the connection-problem screen, or else the loading screen, besides
+      reloading; see {!Avalon_core.Session.ways_out}. *)
+  val ways_out : t -> Session.way_out list
 end
 
 (** The current model snapshot. *)
@@ -84,7 +98,9 @@ val join_lobby
   -> unit
   -> unit
 
-val leave_lobby : unit -> unit
+(** Leave [lobby], by default the one subscribed to. *)
+val leave_lobby : ?lobby:string -> unit -> unit
+
 val kick_player : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val cancel_game : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> unit -> unit
 val vote_team : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit

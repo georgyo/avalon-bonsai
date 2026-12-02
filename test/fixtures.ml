@@ -122,6 +122,7 @@ let good_win : game_data =
         ; votes = mission_votes
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -176,6 +177,7 @@ let evil_win : game_data =
             ]
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -275,6 +277,7 @@ let psychic_tie : game_data =
             ]
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -321,6 +324,7 @@ let seven_game ~(missions : mission list) ~(outcome_state : outcome_state) : gam
         ; votes = []
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -476,5 +480,6 @@ let mid_game : game_data =
       :: List.map [ 3; 2; 3; 3 ] ~f:(fun size -> pending_mission ~size)
   ; outcome = None
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
