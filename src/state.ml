@@ -298,10 +298,12 @@ let unsubscribe_from_lobby () =
 ;;
 
 (* Exception barrier for Firebase snapshot/get callbacks: the Parse functions raise on
-   type-malformed remote data — a missing sub-object, or a string, number, array or object
-   field holding some other type (booleans are read by truthiness and never raise) — and
-   an exception escaping into the Firebase observer kills the listener silently. Log it
-   and tell the user instead. *)
+   type-malformed remote data — a missing required sub-object, a string, number or array
+   field holding some other type, or a map read with [Ffi.keys] that is not an object
+   (booleans are read by truthiness and never raise, and a primitive in place of a
+   sub-object reads as one with every field at its default) — and an exception escaping
+   into the Firebase observer kills the listener silently. Log it and tell the user
+   instead. *)
 let on_callback_exn exn =
   Console.console##error (Js.string (Exn.to_string exn));
   Toast.show "Received malformed data from the server"

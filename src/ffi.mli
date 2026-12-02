@@ -14,10 +14,14 @@ val is_nullish : any -> bool
 (* readers *)
 
 (** The readers check the JS type of what they read and raise [Failure] on a mismatch (a
-    number where a string is expected, an object where an array is, ...), so that
-    malformed remote data fails at the parse and not at some later use of the value. The
-    [field_*] variants return their default for a missing, [null] or [undefined] field and
-    check anything else. Only booleans are lenient: {!to_bool} is JS truthiness. *)
+    number where a string is expected, an object where an array is, a non-object handed to
+    {!keys}, ...), so that malformed remote data fails at the parse and not at some later
+    use of the value. The [field_*] variants return their default for a missing, [null] or
+    [undefined] field and check anything else. Booleans are lenient: {!to_bool} is JS
+    truthiness. So is {!get}, which checks nothing: on a string or number it yields
+    [undefined], so a primitive where a sub-object is expected reads as a sub-object with
+    every field missing (each [field_*] gives its default), while on [null] or [undefined]
+    it raises a JS [TypeError]. *)
 
 val get : any -> string -> any
 val to_bool : any -> bool
