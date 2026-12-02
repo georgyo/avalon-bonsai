@@ -118,8 +118,8 @@ run anywhere and as often as you like: they create nothing on the production ser
 dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
 
 export PLAYWRIGHT=$(node -e "console.log(require.resolve('playwright'))")
-node tests/e2e/fixture.cjs      # ~2 min: 90 views x desktop and phone viewports
-node tests/e2e/offline.cjs      # ~75 s: 26 scenarios, 40 s of it waiting out the client's watchdogs
+node tests/e2e/fixture.cjs      # ~2 min: 89 views (plus a check that every scene has one) x desktop and phone viewports
+node tests/e2e/offline.cjs      # ~85 s: 27 scenarios, most of it waiting out the client's watchdogs and timers
 ```
 
 Both exit non-zero on any failure (a violation of `index.html`'s Content-Security-Policy

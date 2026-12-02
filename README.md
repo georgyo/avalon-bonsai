@@ -19,7 +19,9 @@ the first dialog cannot open — although the Vue original ran on them.
 
 ```
 src/core/        avalon_core — pure, JS-free game logic (util, types, avalonlib, game,
-                 analysis): roles, derived state, achievements. This is the unit-tested library.
+                 analysis, session, transition, api_error, auth_error, email,
+                 stats_format, numeric): roles, derived state, achievements, connection
+                 problems, snapshot transitions, error text. This is the unit-tested library.
 src/             avalon — the client runtime (an unwrapped library):
   ffi              low-level js_of_ocaml helpers (fetch, promises, window/location)
   parse            Firestore JS objects -> typed model
@@ -36,7 +38,8 @@ src/components/  avalon_components — all UI as Vdom (replaces the Vuetify comp
 extjs/firebase/  firebase — typed bindings to the Firebase v13 modular SDK
 extjs/temporal/  temporal_shim — vendored Temporal polyfill (core's jsoo timezone loader
                  needs it on browsers without native Temporal, i.e. Safari/iOS)
-test/            avalon_tests — inline_test suites over avalon_core
+test/            avalon_tests — inline_test suites over avalon_core, plus the CSP hash
+                 check of web/index.html
 tests/smoke/     network-free Node smoke test of the built bundle
 tests/e2e/       Playwright tests: against the live backend, and two hermetic suites (the
                  scene harness, the bundle on a mocked network); a static file server
@@ -45,6 +48,7 @@ bin/
 harness/         offline scene harness: the real UI on fabricated models (test-only)
 web/
   index.html       loads the Roboto and FontAwesome fonts, the global CSS, and the bundle
+  favicon.ico      the tab icon (bin/dune copies both next to the bundle)
 ```
 
 ## Prerequisites
@@ -85,7 +89,7 @@ In a git worktree nested under another checkout of this repo (e.g.
 worktree root: dune otherwise takes the outer checkout's `dune-project` as the workspace
 root, prints `Entering directory '<outer checkout>'` and fails.
 
-Outputs to `_build/default/bin/`: `index.html` and `main.bc.js`. The styles are injected
+Outputs to `_build/default/bin/`: `index.html`, `favicon.ico` and `main.bc.js`. The styles are injected
 at runtime by ppx_css (no separate stylesheet) plus the small global block in `index.html`;
 the Firebase SDK is vendored (`extjs/firebase/vendor/firebase-shim.js`, an ES5 bundle built by
 `extjs/firebase/shim/build.sh`) and embedded into `main.bc.js` via the js_of_ocaml
@@ -174,8 +178,8 @@ Two Playwright suites drive every screen in a real browser without leaving the m
 
 ```
 dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
-node tests/e2e/fixture.cjs   # the scene harness: 90 views x desktop and phone, ~2 min
-node tests/e2e/offline.cjs   # the real bundle on a mocked network: 26 scenarios, ~75 s
+node tests/e2e/fixture.cjs   # the scene harness: 89 views (and a check that every scene has one) x desktop and phone, ~2 min
+node tests/e2e/offline.cjs   # the real bundle on a mocked network: 27 scenarios, ~85 s
 ```
 
 ## Run

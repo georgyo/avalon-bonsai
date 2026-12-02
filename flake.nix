@@ -337,8 +337,9 @@
           '';
 
           # The product is the static client bundle: the JS plus everything in web/
-          # (index.html today — bin/index.html is copied from web/index.html by a dune
-          # rule — and any assets added later).
+          # (index.html and favicon.ico, which the rule in bin/dune also copies into
+          # _build/default/bin; a new web/ asset must be added to that rule too, or it
+          # ships on Pages but 404s under tests/e2e/serve.cjs).
           installPhase = ''
             runHook preInstall
             # The dev-profile commands in checkPhase share _build with the release build.

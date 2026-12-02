@@ -19,7 +19,7 @@ eval $(opam env --switch=5.4.0+ox)   # or: nix develop  (one-off: nix develop --
 
 dune build                                              # everything
 dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.1 MB vs ~55 MB dev)
-dune runtest test                                       # unit tests (inline_test over avalon_core)
+dune runtest test                                       # unit tests (avalon_core, and index.html's CSP hashes)
 dune fmt                                                # format (applies via promotion)
 node tests/smoke/bundle.cjs _build/default/bin/main.bc.js   # network-free bundle smoke test
 
@@ -28,7 +28,7 @@ dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js ha
 node tests/e2e/fixture.cjs && node tests/e2e/offline.cjs
 ```
 
-Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
+Output lands in `_build/default/bin/` (`index.html`, `favicon.ico` and `main.bc.js`). The client is fully
 static; serve that directory with anything (`node tests/e2e/serve.cjs` serves it on :8123).
 
 **In a git worktree nested inside another checkout (Claude Code's
@@ -57,9 +57,10 @@ maintenance commands are flake apps, not scripts in the tree: `nix flake show` l
 
 E2E tests (Playwright, see `tests/e2e/README.md`; they need the release bundle):
 `play.cjs` hits the live production backend and creates real lobbies/games;
-`fixture.cjs` (every screen, on the scene harness: 90 views, each on a desktop and a
-phone viewport, about 2 min) and `offline.cjs` (the real bundle on a mocked network,
-Firestore's Listen stream included: 26 scenarios, about 75 s) run fully offline. CI runs
+`fixture.cjs` (every screen, on the scene harness: 89 views, plus a check that every
+scene has one, each on a desktop and a phone viewport, about 2 min) and `offline.cjs`
+(the real bundle on a mocked network, Firestore's Listen stream included: 27 scenarios,
+about 85 s) run fully offline. CI runs
 both in Chromium and WebKit (the `e2e` flake check, `nix build .#checks.x86_64-linux.e2e`).
 
 Deployment: every push to `master` publishes the Nix-built bundle to GitHub Pages at
@@ -123,10 +124,12 @@ Seven dune units, layered bottom-up (plus the `test/` inline-test library):
   executable via the `javascript_files` stanza and exposes its exports on
   `globalThis.__fb`.
 - `src/core/` (`avalon_core`) — pure, JS-free game logic (roles, derived game state,
-  achievements). This is the only unit-tested layer (`test/`), so pure logic the client
-  runtime needs tested lives here too: user-facing error text (`api_error`, `auth_error`),
-  the email shape check (`email`), stats formatting (`stats_format`), the total
-  float-to-int conversion (`numeric`).
+  achievements). This is the only unit-tested library (`test/`, which also checks the CSP
+  hashes in `web/index.html`), so pure logic the client runtime needs tested lives here
+  too: connection problems, the ways off a stuck screen and the document title
+  (`session`), what a lobby snapshot changed (`transition`), user-facing error text
+  (`api_error`, `auth_error`), the email shape check (`email`), stats formatting
+  (`stats_format`), the total float-to-int conversion (`numeric`).
 - `src/` (`avalon`) — the client runtime, **unwrapped** library so components refer to
   `State`, `Api`, etc. by bare name: `ffi` (fetch/promise/window helpers), `parse`
   (Firestore JS objects → typed model), `api` (REST client), `state` (the reactive store),
@@ -152,10 +155,13 @@ Seven dune units, layered bottom-up (plus the `test/` inline-test library):
 
 **Browser floor**: Chrome/Edge 114, Safari/iOS 17.0, Firefox 125. The Temporal polyfill
 above is a Safari workaround; this is a hard requirement. Every dialog, the bottom sheet
-and the tooltips (`Ui.modal`, `Ui.tooltip_text`, the toolbar's `Modal.create`) go through
+and the tooltips (`Ui.modal`, which the toolbar's role sheet and confirmation dialog also
+use, and `Ui.tooltip_text`) go through
 Bonsai's toplayer (`bonsai_web_components.toplayer`), which renders into the browser's top
 layer with the Popover API (`showPopover`, `:popover-open`) and has no fallback, so on an
-older engine the first dialog cannot open. Keep the floor in mind when testing (use a
+older engine the first dialog cannot open. (The toast strip, `src/toast.ml`, is a
+`popover=manual` element raised with `showPopover` too, but it falls back to rendering
+below the dialogs when the API is missing.) Keep the floor in mind when testing (use a
 browser at or above it) and do not describe older browsers as supported.
 
 Data flow: `State.init` initializes Firebase once (the auth/firestore handles live in a
