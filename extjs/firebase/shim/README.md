@@ -11,7 +11,7 @@ runtime `import()`** (`Firebase.on_ready` just snapshots `globalThis.__fb`).
 
 ```sh
 cd extjs/firebase/shim
-npm install
+npm ci               # the pinned toolchain from package-lock.json, as CI uses
 npm run build        # -> ../vendor/firebase-shim.js  (commit the result)
 ```
 
@@ -24,8 +24,17 @@ printer **mangles ES2015 generators** (`function*`/`yield`) into code that throw
 `Unexpected strict mode reserved word` at runtime — the whole bundle then fails to load and the
 page is blank. Firestore's realtime code is full of generators (esbuild also lowers `async` to
 generators at its es2015 floor), so the embedded bundle must be **generator-free ES5**. esbuild
-cannot target ES5, so `build.sh` does: esbuild bundle (es2015) → **babel → ES5** → prepend
-`regenerator-runtime` (defines the global babel's lowered generators call) → esbuild minify.
+cannot lower generators (or classes, or `let`/`const`) to ES5, so `build.sh` does: esbuild
+bundle (es2015) → **babel → ES5** → `esbuild --minify --target=es5`.
+
+Two details keep that true:
+
+- Babel 8 inlines the regenerator helper that its lowered generators call, so the bundle is
+  self-contained. Nothing provides a `regeneratorRuntime` global, and `build.sh` fails if the
+  output mentions one (or still contains a `function*`).
+- The minify step pins `--target=es5`. Left at esbuild's default (esnext), the minifier rewrites
+  babel's ES5 back into newer syntax (`??`, `?.`, `catch {`, template literals); with the target
+  pinned it keeps the output ES5 and errors on anything it cannot lower.
 
 This is the same shape as the Jane Street bindings' pre-babelled `for_ocaml_bindings.js`.
 

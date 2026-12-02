@@ -10,8 +10,7 @@
     "@babel/cli": "^8.1.0",
     "@babel/core": "^8.1.0",
     "@babel/preset-env": "^8.0.7",
-    "esbuild": "^0.28.2",
-    "regenerator-runtime": "^0.14.1"
+    "esbuild": "^0.28.2"
   },
   "scripts": {
     "build": "bash build.sh"
