@@ -2,20 +2,21 @@ open! Core
 open Avalon_core
 
 let lines l = String.concat ~sep:"\n" l
-let create_exn data ~role_map = Option.value_exn (Analysis.create data ~role_map)
+let analyze data = Option.value_exn (Analysis.create data ~role_map:Fixtures.role_map)
+
+let badge_lines t =
+  lines
+    (List.map (Analysis.get_badges t) ~f:(fun (b : Analysis.badge) ->
+       sprintf "- %s: %s" b.title b.body))
+;;
 
 (* A clean good win where evil was never placed on a mission. Locks in the badge engine:
    the exact set here matches what the live e2e game produced (Lockdown / Clean sweep / "I
    trust you guys"), plus the deductions that follow from the fixture's roles. *)
 let%test_unit "badges for a clean good win" =
-  let t = create_exn Fixtures.good_win ~role_map:Fixtures.role_map in
-  let actual =
-    lines
-      (List.map (Analysis.get_badges t) ~f:(fun (b : Analysis.badge) ->
-         sprintf "- %s: %s" b.title b.body))
-  in
+  let t = analyze Fixtures.good_win in
   [%test_result: string]
-    actual
+    (badge_lines t)
     ~expect:
       (lines
          [ "- Lockdown: No evil players went on any missions"
@@ -28,12 +29,6 @@ let%test_unit "badges for a clean good win" =
          ; "- Yes-man: ALICE approved every single proposal"
          ; "- Ghost: DAVE was evil but never went on a single mission"
          ])
-;;
-
-let badge_lines t =
-  lines
-    (List.map (Analysis.get_badges t) ~f:(fun (b : Analysis.badge) ->
-       sprintf "- %s: %s" b.title b.body))
 ;;
 
 let find_body t title =
@@ -49,7 +44,7 @@ let find_body t title =
    badge must name the earliest-seated (ALICE), not whichever a hashtable happens to
    yield. *)
 let%test_unit "Actual Merlin tie-break is deterministic (earliest seat)" =
-  let t = create_exn Fixtures.psychic_tie ~role_map:Fixtures.role_map in
+  let t = analyze Fixtures.psychic_tie in
   [%test_result: string]
     (find_body t "Actual Merlin")
     ~expect:"ALICE proposed 2 perfect teams and no bad teams"
@@ -76,13 +71,11 @@ let%test_unit "Cursed proposer tie-break is deterministic (first rejected)" =
       missions = mission0 :: List.tl_exn Fixtures.good_win.missions
     }
   in
-  let t = create_exn data ~role_map:Fixtures.role_map in
+  let t = analyze data in
   [%test_result: string]
     (find_body t "Cursed proposer")
     ~expect:"ALICE had 3 proposals rejected"
 ;;
-
-let analyze data = create_exn data ~role_map:Fixtures.role_map
 
 (* A 5-player good win with the given missions (outcome / roles from [good_win]). *)
 let five_with missions = analyze { Fixtures.good_win with missions }
@@ -120,22 +113,13 @@ let%test_unit "Universal acclaim: unanimous vs 4-of-5 approvals" =
    rejection away from an evil hammer. Negative: last proposer CARL (seat 2) — the only
    player behind is DAVE (evil), so the badge must not fire. *)
 let%test_unit "By the skin of our teeth: hammer counting wraps around the seats" =
-  let fail_m team proposer =
-    Fixtures.make_mission
-      ~state:Fail
-      ~num_fails:1
-      ~size:(List.length team)
-      ~team
-      ~proposals:[ Fixtures.approved proposer team ]
-      ()
-  in
   let m3 ~proposals =
     Fixtures.make_mission ~state:Success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposals ()
   in
   let game m3_proposals =
     five_with
-      [ fail_m [ "ALICE"; "DAVE" ] "BOB"
-      ; fail_m [ "BOB"; "CARL"; "EVE" ] "CARL"
+      [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"BOB"
+      ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"CARL"
       ; m3 ~proposals:m3_proposals
       ; Fixtures.pending_mission ~size:3
       ; Fixtures.pending_mission ~size:3
@@ -169,22 +153,13 @@ let%test_unit "By the skin of our teeth: hammer counting wraps around the seats"
 (* Degenerate: an empty player list must not raise (the seat modulo would divide by zero);
    the badge is simply skipped, matching the hammer guard in game.ml. *)
 let%test_unit "By the skin of our teeth: empty player list does not raise" =
-  let fail_m team proposer =
-    Fixtures.make_mission
-      ~state:Fail
-      ~num_fails:1
-      ~size:(List.length team)
-      ~team
-      ~proposals:[ Fixtures.approved proposer team ]
-      ()
-  in
   let t =
     analyze
       { Fixtures.good_win with
         players = []
       ; missions =
-          [ fail_m [ "ALICE"; "DAVE" ] "BOB"
-          ; fail_m [ "BOB"; "CARL"; "EVE" ] "CARL"
+          [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"BOB"
+          ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"CARL"
           ; Fixtures.make_mission
               ~state:Success
               ~size:2
@@ -316,14 +291,7 @@ let%test_unit "Nobody likes anyone: rejection streak spans mission boundaries" =
 (* Same shape as [seven_two_fail] except mission 4 got THREE fail votes — one more than
    required — and mission 5 still completed. *)
 let seven_overkill_fails : Types.game_data =
-  let s ~size ~team ~proposer =
-    Fixtures.make_mission
-      ~state:Success
-      ~size
-      ~team
-      ~proposals:[ Fixtures.approved_by team proposer team ]
-      ()
-  in
+  let s = Fixtures.success_by_team in
   Fixtures.seven_game
     ~outcome_state:Good_win
     ~missions:
@@ -374,14 +342,7 @@ let%test_unit "Same wavelength vs Failure to coordinate on the two-fail mission"
    could never have flipped it, so no badge. *)
 let%test_unit "Playing the long con is not awarded on a two-fail mission" =
   let game ~fails_required =
-    let s ~size ~team ~proposer =
-      Fixtures.make_mission
-        ~state:Success
-        ~size
-        ~team
-        ~proposals:[ Fixtures.approved_by team proposer team ]
-        ()
-    in
+    let s = Fixtures.success_by_team in
     Fixtures.seven_game
       ~outcome_state:Good_win
       ~missions:
@@ -589,19 +550,9 @@ let%test_unit "Hammer time: approval on the 5th proposal only" =
 (* Positive: DAVE is the only evil player on a failed mission. Negative: two evil players
    were aboard, so the single fail cannot be pinned on one of them. *)
 let%test_unit "Lone wolf: single evil player fails a mission alone" =
-  let fail_m team =
-    five_with
-      [ Fixtures.make_mission
-          ~state:Fail
-          ~num_fails:1
-          ~size:2
-          ~team
-          ~proposals:[ Fixtures.approved "ALICE" team ]
-          ()
-      ]
-  in
-  let pos = fail_m [ "ALICE"; "DAVE" ] in
-  let neg = fail_m [ "DAVE"; "EVE" ] in
+  let game team = five_with [ Fixtures.fail ~team ~proposer:"ALICE" ] in
+  let pos = game [ "ALICE"; "DAVE" ] in
+  let neg = game [ "DAVE"; "EVE" ] in
   [%test_result: string]
     (pos_neg pos neg "Lone wolf")
     ~expect:(lines [ "DAVE single-handedly failed mission 1"; "<absent>" ])
@@ -612,19 +563,10 @@ let%test_unit "Lone wolf: single evil player fails a mission alone" =
 (* Positive: DAVE is the sole evil player on BOTH failed missions. Negative: the second
    failed mission also carried EVE, so no single player failed them all alone. *)
 let%test_unit "One-man army: same lone evil player on every failed mission" =
-  let fail_m team proposer =
-    Fixtures.make_mission
-      ~state:Fail
-      ~num_fails:1
-      ~size:(List.length team)
-      ~team
-      ~proposals:[ Fixtures.approved proposer team ]
-      ()
-  in
   let game second_team =
     five_with
-      [ fail_m [ "BOB"; "DAVE" ] "BOB"
-      ; fail_m second_team "CARL"
+      [ Fixtures.fail ~team:[ "BOB"; "DAVE" ] ~proposer:"BOB"
+      ; Fixtures.fail ~team:second_team ~proposer:"CARL"
       ; Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"DAVE"
       ; Fixtures.pending_mission ~size:3
       ; Fixtures.pending_mission ~size:3
@@ -641,7 +583,7 @@ let%test_unit "One-man army: same lone evil player on every failed mission" =
 (* Locks in the badge set for an evil win by assassination — exercises the assassination,
    evil-side, and rejection detectors the good-win fixture never reaches. *)
 let%test_unit "badges for an evil win by assassination" =
-  let t = create_exn Fixtures.evil_win ~role_map:Fixtures.role_map in
+  let t = analyze Fixtures.evil_win in
   [%test_result: string]
     (badge_lines t)
     ~expect:
@@ -670,14 +612,7 @@ let%test_unit "badges for an evil win by assassination" =
    on S,S,P,P,P). [create] must return [None] for a canceled outcome so the pure library
    never produces badges for such games. *)
 let%test_unit "create returns None for a canceled game" =
-  let s ~size ~team ~proposer =
-    Fixtures.make_mission
-      ~state:Success
-      ~size
-      ~team
-      ~proposals:[ Fixtures.approved_by team proposer team ]
-      ()
-  in
+  let s = Fixtures.success_by_team in
   let all_pending =
     Fixtures.seven_game
       ~outcome_state:Canceled
@@ -710,16 +645,7 @@ let%test_unit "create returns None for a canceled game" =
 
 (* Shared builders for the pattern tests below. Failed missions carry one real fail vote
    so neighboring num_fails-based detectors see coherent data. *)
-let fail_m ~team ~proposer =
-  Fixtures.make_mission
-    ~state:Fail
-    ~num_fails:1
-    ~size:(List.length team)
-    ~team
-    ~proposals:[ Fixtures.approved proposer team ]
-    ()
-;;
-
+let fail_m = Fixtures.fail
 let success_m ~team ~proposer = Fixtures.success ~size:(List.length team) ~team ~proposer
 
 (* ----- reversal_of_fortune ----- *)

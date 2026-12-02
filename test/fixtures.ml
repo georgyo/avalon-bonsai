@@ -72,10 +72,27 @@ let make_mission ?(fails_required = 1) ?(num_fails = 0) ~state ~size ~team ~prop
   { state; team; team_size = size; fails_required; num_fails; proposals }
 ;;
 
+(* A failed mission (one fail vote) whose first proposal was approved by all five
+   [players]. *)
+let fail ~team ~proposer : mission =
+  make_mission
+    ~state:Fail
+    ~num_fails:1
+    ~size:(List.length team)
+    ~team
+    ~proposals:[ approved proposer team ]
+    ()
+;;
+
+(* Like [success] but approved by exactly the team members, for games whose player list is
+   not the 5-player [players]. *)
+let success_by_team ~size ~team ~proposer : mission =
+  make_mission ~state:Success ~size ~team ~proposals:[ approved_by team proposer team ] ()
+;;
+
 (* A completed good win in which evil was never sent on a mission (good teams only). *)
 let good_win : game_data =
   let mission_votes =
-    let all_true team = String.Map.of_alist_exn (List.map team ~f:(fun n -> n, true)) in
     [ all_true [ "ALICE"; "BOB" ]
     ; all_true [ "ALICE"; "BOB"; "CARL" ]
     ; all_true [ "ALICE"; "BOB" ]

@@ -31,6 +31,9 @@ val make_mission
   -> unit
   -> mission
 
+val fail : team:string list -> proposer:string -> mission
+val success_by_team : size:int -> team:string list -> proposer:string -> mission
+
 (* completed / in-progress games *)
 val good_win : game_data
 val evil_win : game_data

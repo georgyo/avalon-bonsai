@@ -55,14 +55,13 @@ let last_proposer g =
 ;;
 
 let%test_unit "last_proposal: a re-proposal within a mission returns the prior proposal" =
-  let m0 : Types.mission =
-    { state = M_pending
-    ; team = []
-    ; team_size = 2
-    ; fails_required = 1
-    ; num_fails = 0
-    ; proposals = [ Fixtures.rejected "ALICE" [ "ALICE"; "BOB" ]; Fixtures.pending "BOB" ]
-    }
+  let m0 =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:2
+      ~team:[]
+      ~proposals:[ Fixtures.rejected "ALICE" [ "ALICE"; "BOB" ]; Fixtures.pending "BOB" ]
+      ()
   in
   let g =
     Game.create
@@ -82,14 +81,13 @@ let%test_unit "last_proposal: first proposal of mission 2 returns mission 1's ap
                team"
   =
   let m0 = Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"ALICE" in
-  let m1 : Types.mission =
-    { state = M_pending
-    ; team = []
-    ; team_size = 3
-    ; fails_required = 1
-    ; num_fails = 0
-    ; proposals = [ Fixtures.pending "BOB" ]
-    }
+  let m1 =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:3
+      ~team:[]
+      ~proposals:[ Fixtures.pending "BOB" ]
+      ()
   in
   let g =
     Game.create
@@ -106,14 +104,13 @@ let%test_unit "last_proposal: first proposal of mission 2 returns mission 1's ap
 let%test_unit "hammer index wraps around the player list" =
   (* EVE (seat 4) proposes the first proposal of mission 0: hammer = (4 + (4-0)) mod 5 = 3
      = DAVE *)
-  let m0 : Types.mission =
-    { state = M_pending
-    ; team = []
-    ; team_size = 2
-    ; fails_required = 1
-    ; num_fails = 0
-    ; proposals = [ Fixtures.pending "EVE" ]
-    }
+  let m0 =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:2
+      ~team:[]
+      ~proposals:[ Fixtures.pending "EVE" ]
+      ()
   in
   let g =
     Game.create
@@ -132,17 +129,16 @@ let%test_unit "hammer index wraps around the player list" =
    was approved and the team is out voting). The current proposal must fall back to the
    last one, and the hammer is still derived from it. *)
 let%test_unit "no pending proposal (MISSION_VOTE) falls back to the last proposal" =
-  let m0 : Types.mission =
-    { state = M_pending
-    ; team = [ "ALICE"; "BOB" ]
-    ; team_size = 2
-    ; fails_required = 1
-    ; num_fails = 0
-    ; proposals =
+  let m0 =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:2
+      ~team:[ "ALICE"; "BOB" ]
+      ~proposals:
         [ Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
         ; Fixtures.approved "BOB" [ "ALICE"; "BOB" ]
         ]
-    }
+      ()
   in
   let g =
     Game.create
@@ -175,14 +171,13 @@ let%test_unit "degenerate: empty player list yields no hammer and no crash" =
 ;;
 
 let%test_unit "degenerate: proposer not in the player list yields no hammer and no crash" =
-  let m0 : Types.mission =
-    { state = M_pending
-    ; team = []
-    ; team_size = 2
-    ; fails_required = 1
-    ; num_fails = 0
-    ; proposals = [ Fixtures.pending "ZED" ]
-    }
+  let m0 =
+    Fixtures.make_mission
+      ~state:M_pending
+      ~size:2
+      ~team:[]
+      ~proposals:[ Fixtures.pending "ZED" ]
+      ()
   in
   let g =
     Game.create
@@ -199,15 +194,7 @@ let%test_unit "degenerate: proposer not in the player list yields no hammer and 
 
 let%test_unit "all missions resolved derives no current mission/proposer/hammer" =
   let s ~proposer team = Fixtures.success ~size:(List.length team) ~team ~proposer in
-  let f proposer team : Types.mission =
-    { state = Fail
-    ; team
-    ; team_size = List.length team
-    ; fails_required = 1
-    ; num_fails = 1
-    ; proposals = [ Fixtures.approved proposer team ]
-    }
-  in
+  let f proposer team = Fixtures.fail ~team ~proposer in
   let g =
     Game.create
       { Fixtures.good_win with
