@@ -10,7 +10,10 @@ const PORT = process.env.PORT || 8123;
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json' };
 
 const server = http.createServer((req, res) => {
-  let file = req.url === '/' ? '/index.html' : req.url.split('?')[0];
+  // Drop the query string before mapping the root, so "/?confirmEmail=..." (the email-link
+  // return URL) and "/?purchaseSuccess" serve the page too.
+  let file = req.url.split('?')[0];
+  if (file === '/') file = '/index.html';
   try { file = decodeURIComponent(file); } catch { res.writeHead(400); res.end('bad request'); return; }
   // A NUL byte makes fs.readFile throw synchronously (uncaught -> server death).
   if (file.includes('\0')) { res.writeHead(400); res.end('bad request'); return; }
