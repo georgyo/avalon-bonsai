@@ -103,17 +103,19 @@ let game_player_list ~selected ~update_selected (local_ graph) =
     let status_icons name =
       let icons =
         List.filter_opt
-          [ (if was_on_last name
-             then Some (fa ~color:"#629ec1" "far" "fa-circle")
+          [ (* the ring goes around the vote icon, as in the Vue client *)
+            (if was_on_last name
+             then Some (fa ~color:"#629ec1" ~attrs:[ Ui.layer_grow ] "far" "fa-circle")
              else None)
-          ; (if waiting name
-             then Some (fa ~color:"#4c4c4c" "fas" "fa-ellipsis-h")
+          ; (let front = [ Ui.layer_front ] in
+             if waiting name
+             then Some (fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-ellipsis-h")
              else if has_voted name
-             then Some (fa ~color:"#4c4c4c" "fas" "fa-vote-yea")
+             then Some (fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-vote-yea")
              else if approved name
-             then Some (fa ~color:"#2e7d32" "far" "fa-thumbs-up")
+             then Some (fa ~color:"#2e7d32" ~attrs:front "far" "fa-thumbs-up")
              else if rejected name
-             then Some (fa ~color:"#c62828" "far" "fa-thumbs-down")
+             then Some (fa ~color:"#c62828" ~attrs:front "far" "fa-thumbs-down")
              else None)
           ]
       in

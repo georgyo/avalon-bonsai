@@ -37,19 +37,21 @@ let mission_summary_table
   let cell_for player (proposal : proposal) =
     fa_layers
       (List.filter_opt
-         [ (if String.equal proposal.proposer player
-            then Some (fa ~color:"#f9a825" "fas" "fa-circle")
+         [ (* the proposer's disc and the team ring go around the vote, as in Vue *)
+           (if String.equal proposal.proposer player
+            then Some (fa ~color:"#f9a825" ~attrs:[ Ui.layer_grow ] "fas" "fa-circle")
             else None)
          ; (if List.mem proposal.team player ~equal:String.equal
-            then Some (fa ~color:"#629ec1" "far" "fa-circle")
+            then Some (fa ~color:"#629ec1" ~attrs:[ Ui.layer_grow ] "far" "fa-circle")
             else None)
          ; (match proposal.state with
             | Pending -> None
             | _ ->
+              let front = [ Ui.layer_front ] in
               Some
                 (if List.mem proposal.votes player ~equal:String.equal
-                 then fa ~color:"#2e7d32" "far" "fa-thumbs-up"
-                 else fa ~color:"#c62828" "far" "fa-thumbs-down"))
+                 then fa ~color:"#2e7d32" ~attrs:front "far" "fa-thumbs-up"
+                 else fa ~color:"#c62828" ~attrs:front "far" "fa-thumbs-down"))
          ])
   in
   let row player =

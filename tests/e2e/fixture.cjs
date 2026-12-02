@@ -777,6 +777,11 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Mission 2', 'Team Size: 3', 'Team Proposal (2/5)', 'Propose a team of 3']);
       await v.count(v.tickableBoxes, 5, 'selectable players');
+      // the ring around the vote of those on the last team (BOB, DAVE, EVE) is drawn
+      // larger than the vote icon, which stays painted above it
+      const layers = await v.page.locator('.v-list [class*="li_append"] .fa-layers').evaluateAll(ls => ls.map(l => [...l.children].map(i => `${i.classList.contains('fa-circle') ? 'ring' : 'vote'}:${getComputedStyle(i).transform !== 'none' ? 'grown' : getComputedStyle(i).position}`).join(' ')));
+      const expected = ['vote:relative', 'ring:grown vote:relative', 'vote:relative', 'ring:grown vote:relative', 'ring:grown vote:relative'];
+      if (JSON.stringify(layers) !== JSON.stringify(expected)) throw new Error(`status layers ${JSON.stringify(layers)}, expected ${JSON.stringify(expected)}`);
     },
     then: async v => {
       // three ticks before the next frame (a stalled phone, queued taps) all count, and

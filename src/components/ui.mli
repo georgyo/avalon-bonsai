@@ -32,11 +32,13 @@ val btn
     assistive tech ([aria-hidden]), as decoration beside a text label, unless [label] is
     given: then it is an image with that accessible name. An icon-only button needs an
     [aria-label] of its own instead (see [icon_button]). [fixed_width] (default [false])
-    gives every icon the same width, for icons in a column. *)
+    gives every icon the same width, for icons in a column. [attrs] are added to the [<i>]
+    (e.g. [layer_grow]). *)
 val fa
   :  ?color:string
   -> ?fixed_width:bool
   -> ?label:string
+  -> ?attrs:Vdom.Attr.t list
   -> string
   -> string
   -> Vdom.Node.t
@@ -188,5 +190,12 @@ val welcome : Vdom.Attr.t
 val overlay_card : Vdom.Attr.t
 val modal_box : Vdom.Attr.t
 val layers_text : Vdom.Attr.t
+
+(** In a {!fa_layers} stack: [layer_grow] draws an icon (a ring, a disc) around the
+    others, 1.8x their size without changing the layout; the layers that go over it need
+    [layer_front], or it paints above them. *)
+val layer_grow : Vdom.Attr.t
+
+val layer_front : Vdom.Attr.t
 val spinner : Vdom.Attr.t
 val spinner_lg : Vdom.Attr.t
