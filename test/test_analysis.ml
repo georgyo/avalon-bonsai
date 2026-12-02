@@ -105,6 +105,39 @@ let%test_unit "Universal acclaim: unanimous vs 4-of-5 approvals" =
     ~expect:(lines [ "Everyone voted for ALICE's proposal on mission 1"; "<absent>" ])
 ;;
 
+(* Approving the 5th (hammer) proposal is forced, so a unanimous hammer vote is not
+   acclaim. Mission 1 goes 5-0 on its hammer proposal: no badge from that mission, and the
+   scan carries on to mission 2. The 4th proposal is the last one that counts. *)
+let%test_unit "Universal acclaim: a unanimous hammer approval does not count" =
+  let team = [ "ALICE"; "BOB" ] in
+  let rejections =
+    [ Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
+    ; Fixtures.rejected "BOB" [ "BOB"; "CARL" ]
+    ; Fixtures.rejected "CARL" [ "CARL"; "DAVE" ]
+    ; Fixtures.rejected "DAVE" [ "DAVE"; "EVE" ]
+    ]
+  in
+  let m1 proposals = Fixtures.make_mission ~state:Success ~size:2 ~team ~proposals () in
+  let hammer = m1 (rejections @ [ Fixtures.approved "EVE" team ]) in
+  let fourth = m1 (List.take rejections 3 @ [ Fixtures.approved "DAVE" team ]) in
+  let m2 = Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"ALICE" in
+  let acclaim missions = find_body (five_with missions) "Universal acclaim" in
+  [%test_result: string]
+    (lines
+       [ acclaim [ hammer ]
+       ; find_body (five_with [ hammer ]) "Hammer time"
+       ; acclaim [ fourth ]
+       ; acclaim [ hammer; m2 ]
+       ])
+    ~expect:
+      (lines
+         [ "<absent>"
+         ; "Mission 1 went to the 5th proposal (hammer)"
+         ; "Everyone voted for DAVE's proposal on mission 1"
+         ; "Everyone voted for ALICE's proposal on mission 2"
+         ])
+;;
+
 (* ----- almost_lost ----- *)
 
 (* A good win after two failed missions, with the given proposals on mission 3. Seats:

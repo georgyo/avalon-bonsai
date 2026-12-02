@@ -347,11 +347,14 @@ let universal_acclaim t =
   (* Deliberate divergence from the original JS, which only scanned all but the last
      proposal of each mission. A unanimous proposal is always the approved, last one (the
      server appends a new proposal only after a rejection), so the JS badge was dead code.
-     Scan ALL proposals instead. *)
+     Scan the last proposal too — except when it is the 5th (hammer): approving that one
+     is forced (a fifth rejection hands evil the game), so as in [role_approves_role],
+     [loyal_to_a_fault] and [contrarian] hammer approvals don't count. "Hammer time"
+     covers that case. *)
   let num_players = List.length t.game.players in
   List.find_mapi t.missions ~f:(fun idx me ->
-    List.find_map me.m.proposals ~f:(fun p ->
-      if List.length p.votes = num_players
+    List.find_mapi me.m.proposals ~f:(fun pidx p ->
+      if pidx < 4 && List.length p.votes = num_players
       then
         Some
           { title = "Universal acclaim"
