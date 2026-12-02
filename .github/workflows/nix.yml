@@ -78,8 +78,10 @@ jobs:
           nix fmt
           git diff --exit-code
 
-      - name: Build the flake (client bundle + avalon_core unit tests)
-        # doCheck = true in the derivation runs `dune runtest test`, so this builds and tests.
+      - name: Build the flake (client bundle, avalon_core unit tests, dev-profile check)
+        # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
+        # `dune build @check`, so this builds, tests, and holds the JS layers to the
+        # warnings-as-errors a plain `dune build` applies (the release build does not).
         run: nix build --print-build-logs .#default
 
       - name: Stage the client bundle

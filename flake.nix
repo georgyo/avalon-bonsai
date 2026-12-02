@@ -319,6 +319,13 @@
           checkPhase = ''
             runHook preCheck
             dune runtest test
+            # Dev-profile type-check of every library and executable. The release build
+            # above leaves ordinary warnings (unused variables, non-exhaustive matches, …)
+            # non-fatal, while the plain `dune build` developers run makes them errors, so
+            # without this a warning can land on master and break everyone's dev build.
+            # Must stay `@check`: a bare `dune build` here would overwrite
+            # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
+            dune build @check
             runHook postCheck
           '';
 
@@ -327,6 +334,14 @@
           # rule — and any assets added later).
           installPhase = ''
             runHook preInstall
+            # The dev-profile commands in checkPhase share _build with the release build.
+            # They do not rebuild the bundle today; refuse to ship it if that ever changes
+            # (release is ~2 MB, dev is over 50 MB).
+            size=$(stat -c %s _build/default/bin/main.bc.js)
+            if [ "$size" -ge 10000000 ]; then
+              echo "main.bc.js is $size bytes: that is not the release bundle" >&2
+              exit 1
+            fi
             mkdir -p $out
             cp _build/default/bin/main.bc.js $out/main.bc.js
             cp -r web/. $out/
@@ -376,7 +391,8 @@
           };
         };
 
-        # `nix flake check` builds the bundle and runs the unit tests.
+        # `nix flake check` builds the bundle, runs the unit tests and type-checks every
+        # library and executable in the dev profile.
         checks.default = avalon-bonsai;
 
         devShells.default = pkgs.mkShell {
