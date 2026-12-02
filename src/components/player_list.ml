@@ -12,6 +12,16 @@ module A = Vdom.Attr
     per-player vote-status icons) and a tab toggle to the role list. Uses only shared
     {!Ui} styling. *)
 
+module Style =
+  [%css
+  stylesheet
+    {|
+  /* the tick of a player on the team being voted on or sent: a coloured, read-only mark
+     in the checkbox's place (Vue's readonly v-checkbox-btn), the size of a checkbox, where
+     a disabled checkbox drew grey on grey */
+  .team_mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font-size: 18px; line-height: 18px; color: #3949ab; }
+|}]
+
 (* ---- GamePlayerList (private) ---- *)
 let game_player_list ~selected ~update_selected (local_ graph) =
   let%arr m = State.value ()
@@ -155,7 +165,11 @@ let game_player_list ~selected ~update_selected (local_ graph) =
             ()
         else if selected_for_mission name
         then
-          N.input ~attrs:[ A.type_ "checkbox"; A.checked_prop true; A.disabled' true ] ()
+          fa
+            ~label:"On the proposed team"
+            ~attrs:[ Style.team_mark ]
+            "fas"
+            "fa-square-check"
         else N.none
       in
       let marker =

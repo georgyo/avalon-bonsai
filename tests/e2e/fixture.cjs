@@ -809,6 +809,14 @@ const VIEWS = [
       await v.enabled(v.button('Approve'), 'Approve');
       await v.enabled(v.button('Reject'), 'Reject');
       await v.count(v.tickableBoxes, 0, 'selectable players');
+      // the proposed team is ticked with a coloured mark, not a grey disabled checkbox
+      await v.count(v.page.locator('.v-list input[type="checkbox"]'), 0, 'checkboxes');
+      await v.count(v.playerRow('ALICE').getByRole('img', { name: 'On the proposed team' }), 1, 'team mark on ALICE');
+      await v.count(v.playerRow('BOB').getByRole('img', { name: 'On the proposed team' }), 1, 'team mark on BOB');
+      await v.count(v.page.getByRole('img', { name: 'On the proposed team' }), 2, 'team marks');
+      // (the inner height: the last row has no bottom rule)
+      const heights = await v.page.locator('.v-list-item').evaluateAll(rows => rows.map(r => Math.round(r.clientHeight)));
+      if (new Set(heights).size !== 1) throw new Error(`the player rows differ in height: ${heights}`);
     },
     then: async v => {
       await v.press(v.button('Approve'));
