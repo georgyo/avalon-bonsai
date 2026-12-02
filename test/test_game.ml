@@ -269,3 +269,31 @@ let%test_unit "hammer on a 10-player table" =
          ; "mission_idx=0 proposal_idx=0 proposer=IVAN hammer=CARL last=-"
          ])
 ;;
+
+(* The server deals evil first; the Roles tab lists the catalogue order, as Vue does. *)
+let%test_unit "role_infos: catalogue order, data untouched" =
+  let server_order =
+    [ "MORGANA"
+    ; "EVIL MINION"
+    ; "EVIL MINION"
+    ; "MERLIN"
+    ; "PERCIVAL"
+    ; "LOYAL FOLLOWER"
+    ; "NO SUCH ROLE"
+    ; "LOYAL FOLLOWER"
+    ]
+  in
+  let g = Game.create { Fixtures.mid_game with roles = server_order } in
+  [%test_result: string list]
+    (List.map (Game.role_infos g) ~f:(fun (r : Types.role) -> r.name))
+    ~expect:
+      [ "MERLIN"
+      ; "PERCIVAL"
+      ; "LOYAL FOLLOWER"
+      ; "LOYAL FOLLOWER"
+      ; "MORGANA"
+      ; "EVIL MINION"
+      ; "EVIL MINION"
+      ];
+  [%test_result: string list] (Game.roles g) ~expect:server_order
+;;

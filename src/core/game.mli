@@ -22,6 +22,12 @@ val state : t -> game_state
 val phase : t -> phase
 val players : t -> string list
 val roles : t -> string list
+
+(** The catalogue entries of {!roles} in canonical catalogue order (good roles first), as
+    the Vue client's [Game.roleInfos] lists them; the server stores them evil first. Names
+    the catalogue does not know are dropped. *)
+val role_infos : t -> role list
+
 val missions : t -> mission list
 val outcome : t -> game_outcome option
 val last_proposal : t -> proposal option

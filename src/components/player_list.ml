@@ -200,9 +200,7 @@ let game_participants ~selected ~set_selected (local_ graph) =
   match D.game m with
   | None -> N.none
   | Some g ->
-    let role_objs =
-      List.filter_map (Game.roles g) ~f:(fun r -> Map.find Avalonlib.role_map r)
-    in
+    let role_objs = Game.role_infos g in
     let body =
       if String.equal tab "players" then players else Role_list.role_list_view role_objs
     in

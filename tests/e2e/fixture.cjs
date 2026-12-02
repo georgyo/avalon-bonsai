@@ -755,6 +755,11 @@ const VIEWS = [
       await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
       await v.sees(['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION']);
       await v.lacks(['MORDRED', 'OBERON']);
+      // in catalogue order, good first, although the game document lists evil first
+      const order = ['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION'];
+      let rows;
+      await until('the roles in catalogue order', async () => JSON.stringify(rows = await v.page.locator('.v-list-item').evaluateAll(items => items.map(i => i.textContent.trim()))) === JSON.stringify(order), TIMEOUT)
+        .catch(() => { throw new Error(`the Roles tab lists ${JSON.stringify(rows)}, expected ${JSON.stringify(order)}`); });
     },
     then: async v => {
       await v.press(v.exact('Players'));
