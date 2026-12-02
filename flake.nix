@@ -3,8 +3,8 @@
 
   # OxCaml (ocaml-variants.5.4.0+ox) and the Jane Street Bonsai preview packages are not in
   # nixpkgs — they live only in github.com/oxcaml/opam-repository. So we build hermetically
-  # with opam-nix, resolving against those opam repos (opam's real solver handles the
-  # `{post}` patch-guard disjunctions that defeat dune's own package manager). The compiler
+  # with opam-nix, resolving against those opam repos. (dune's own package manager can
+  # resolve them too, from dune 3.25 on — see docs/dune-package-management.md.) The compiler
   # is built from source; expect a slow first build unless a binary cache is configured.
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -90,11 +90,14 @@
           # the repo's +ox package patches are no longer kept compatible. Requiring it turns
           # the next compiler move into a solver error instead of a broken package build.
           oxcaml = "latest";
-          # Unpinned since OxCaml 5.4: the oxcaml repo requires upstream dune >= 3.24.2
-          # (the 5.4 sources declare `(lang dune 3.23)`), and ppx_css 133.03's css_inliner
-          # basenames its input, so dune 3.24's `./`-prefixed `%{deps}` (ocaml/dune#15156)
-          # no longer breaks bonsai_web.
-          dune = "*";
+          # The oxcaml repo requires upstream dune >= 3.24.2 (the 5.4 sources declare
+          # `(lang dune 3.23)`); ppx_css 133.03's css_inliner basenames its input, so dune
+          # 3.24's `./`-prefixed `%{deps}` (ocaml/dune#15156) no longer breaks bonsai_web.
+          # Pinned to >= 3.25 for the dev shell's `dune pkg lock`: dune's solver stands in
+          # for itself as `dune.<lang version>`, and 3.24.x's `3.24` sorts below the
+          # `oxcaml-dune` guard's `dune < 3.24.2` conflict, which makes the whole patch-guard
+          # set unsatisfiable (docs/dune-package-management.md).
+          dune = "3.25.0";
           core = "*";
           bonsai = "*";
           bonsai_web = "*";
