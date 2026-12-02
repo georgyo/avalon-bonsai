@@ -16,7 +16,7 @@
 ; `oxcaml-<pkg> | oxcaml-<pkg>-patches` for every patchable package. opam defers
 ; {post} deps, but dune's solver eagerly selects the `oxcaml-<pkg>` guard ("patched
 ; lib NOT installed"), which then conflicts with the real package our deps require
-; (e.g. bignum -> zarith >= 1.12, fmt -> topkg). The solver does not backtrack to the
+; (e.g. bignum -> zarith >= 1.11, fmt -> topkg). The solver does not backtrack to the
 ; `-patches` side, so it fails on zarith/topkg/uutf/spawn/... The tutorial's hello-world
 ; works only because it never pulls a patched package; bonsai_web + js_of_ocaml always do.
 ; Until dune's solver handles these {post} disjunctions (or the oxcaml repo changes the
