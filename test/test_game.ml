@@ -4,11 +4,7 @@ open Avalon_core
 let lines l = String.concat ~sep:"\n" l
 
 let%test_unit "init game derives no current mission" =
-  let g =
-    Game.create
-      { Fixtures.good_win with state = Init; outcome = None }
-      ~role_map:Fixtures.role_map
-  in
+  let g = Game.create { Fixtures.good_win with state = Init; outcome = None } in
   let actual =
     sprintf
       "num_players=%d mission_idx=%d proposal_idx=%d proposer=%s"
@@ -23,7 +19,7 @@ let%test_unit "init game derives no current mission" =
 ;;
 
 let%test_unit "mid game derives current proposer and hammer" =
-  let g = Game.create Fixtures.mid_game ~role_map:Fixtures.role_map in
+  let g = Game.create Fixtures.mid_game in
   let actual =
     lines
       [ sprintf
@@ -62,7 +58,6 @@ let%test_unit "last_proposal: a re-proposal within a mission returns the prior p
   let g =
     Game.create
       { Fixtures.mid_game with missions = m0 :: List.tl_exn Fixtures.mid_game.missions }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf
@@ -90,7 +85,6 @@ let%test_unit "last_proposal: first proposal of mission 2 returns mission 1's ap
       { Fixtures.mid_game with
         missions = m0 :: m1 :: List.drop Fixtures.mid_game.missions 2
       }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf "mission_idx=%d last=%s" g.current_mission_idx (last_proposer g))
@@ -111,7 +105,6 @@ let%test_unit "hammer index wraps around the player list" =
   let g =
     Game.create
       { Fixtures.mid_game with missions = m0 :: List.tl_exn Fixtures.mid_game.missions }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf
@@ -142,7 +135,6 @@ let%test_unit "no pending proposal (MISSION_VOTE) falls back to the last proposa
         phase = Mission_vote
       ; missions = m0 :: List.tl_exn Fixtures.mid_game.missions
       }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf
@@ -154,9 +146,7 @@ let%test_unit "no pending proposal (MISSION_VOTE) falls back to the last proposa
 ;;
 
 let%test_unit "degenerate: empty player list yields no hammer and no crash" =
-  let g =
-    Game.create { Fixtures.mid_game with players = [] } ~role_map:Fixtures.role_map
-  in
+  let g = Game.create { Fixtures.mid_game with players = [] } in
   [%test_result: string]
     (sprintf
        "num_players=%d proposer=%s hammer=%s"
@@ -178,7 +168,6 @@ let%test_unit "degenerate: proposer not in the player list yields no hammer and 
   let g =
     Game.create
       { Fixtures.mid_game with missions = m0 :: List.tl_exn Fixtures.mid_game.missions }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf
@@ -203,7 +192,6 @@ let%test_unit "all missions resolved derives no current mission/proposer/hammer"
           ; s ~proposer:"EVE" [ "ALICE"; "BOB" ]
           ]
       }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (sprintf
@@ -234,7 +222,7 @@ let derived (g : Game.t) =
    must not raise: every player's board is derived from it while the assassin picks a
    target. The last proposal is the approved team of the mission before. *)
 let%test_unit "assassination phase: pending mission without proposals" =
-  let g = Game.create Fixtures.assassination_phase ~role_map:Fixtures.role_map in
+  let g = Game.create Fixtures.assassination_phase in
   [%test_result: string]
     (derived g)
     ~expect:"mission_idx=3 proposal_idx=-1 proposer=- hammer=- last=CARL";
@@ -245,7 +233,7 @@ let%test_unit "assassination phase: pending mission without proposals" =
    proposals is, so the current proposal falls back to the fifth. EVE proposed it and, it
    being the hammer proposal, also holds the hammer. *)
 let%test_unit "five rejected proposals: falls back to the fifth proposal" =
-  let g = Game.create Fixtures.five_rejection_loss ~role_map:Fixtures.role_map in
+  let g = Game.create Fixtures.five_rejection_loss in
   [%test_result: string]
     (derived g)
     ~expect:"mission_idx=0 proposal_idx=4 proposer=EVE hammer=EVE last=DAVE"
@@ -272,7 +260,6 @@ let%test_unit "hammer on a 10-player table" =
       ; missions
       ; outcome = None
       }
-      ~role_map:Fixtures.role_map
   in
   [%test_result: string]
     (lines [ derived (opened_by "FRAN"); derived (opened_by "IVAN") ])

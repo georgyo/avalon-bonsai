@@ -1,13 +1,12 @@
 open! Core
 open Types
 
-(** Derived game state computed from {!Types.game_data} plus the role map (port of the
-    [Game] class in client/src/avalon.ts; its [numEvil]/[numGood]/[getNumTeam] members,
-    which no component of either client uses, are not ported). *)
+(** Derived game state computed from {!Types.game_data} alone (port of the [Game] class in
+    client/src/avalon.ts; its [numEvil]/[numGood]/[getNumTeam] members, which no component
+    of either client uses, are not ported, and with them the role map they needed). *)
 
 type t =
   { data : game_data
-  ; role_map : role String.Map.t
   ; num_players : int
   ; current_mission_idx : int
   ; current_mission : mission option
@@ -17,7 +16,7 @@ type t =
   ; hammer : string option
   }
 
-val create : game_data -> role_map:role String.Map.t -> t
+val create : game_data -> t
 val data : t -> game_data
 val state : t -> game_state
 val phase : t -> phase
