@@ -145,12 +145,36 @@ jobs:
         with:
           path: dist/
 
+  # The hermetic browser suites (tests/e2e/README.md) against the bundle nix-build made:
+  # fixture.cjs on the scene harness and offline.cjs on the deployed bundle, in Chromium
+  # and in WebKit — the engine that, like Safari, has no native Temporal and so runs the
+  # bundled polyfill. The `e2e` flake check builds the harness and runs both suites in the
+  # build sandbox, which has no network.
+  e2e:
+    needs: nix-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
+      - uses: Mic92/niks3-action@53fc4d8be8e7f3693e1a6be91eede40590b0d1d2 # v1.12.0
+        with:
+          server-url: https://niks3.fu.io
+          # Only to read the binary cache: the bundle nix-build pushed, and the toolchain
+          # the harness build needs. Nothing is pushed, so the job needs no id-token.
+          skip-push: 'true'
+
+      - name: Run the hermetic browser suites
+        run: nix build --print-build-logs .#checks.x86_64-linux.e2e
+
   # Publishes the bundle to GitHub Pages at https://ocaml.avalon.onl (the custom domain
   # is set in the repo's Pages settings, not here; the API allows that origin via CORS —
   # see georgyo/nix-conf hosts/hydra/containers/avalon/default.nix).
   deploy-pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: nix-build
+    needs: [nix-build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
