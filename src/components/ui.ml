@@ -208,7 +208,7 @@ module Style =
     .container { padding: 8px; }
     .welcome { padding: 20px 12px; }
     .li_prepend { min-width: 20px; }
-    .li_mid { width: 26px; }
+    .li_mid { width: 28px; }   /* the crown's box (Player_list) */
     .icon_btn { min-width: 40px; min-height: 40px; }
   }
   /* touch screens of any width (tablets, phones in landscape) keep the 40px tap target

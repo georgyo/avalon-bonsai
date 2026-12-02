@@ -34,6 +34,10 @@ module Style =
   /* blue grey: muted beside the others, but white on it still reads (5.4:1; the 35%
      black it replaces was 2.8:1 on the pending panel) */
   .chip_pending { background: #546e7a; }
+  /* the mission icons, sized as in the Vue client, so that the team size on a pending
+     mission (0.55em of this) reads at a glance: about 14px, 19px on wider screens */
+  .mission_icon { font-size: 1.8em; }
+  @media (min-width: 600px) { .mission_icon { font-size: 2.5em; } }
   /* small red "needs two fails" dot in the upper-right of a mission icon
      (position: absolute opts out of the fa-layers centering grid) */
   .fails_dot { position: absolute; font-size: 0.5em; color: #c62828; left: auto; right: 6%; top: 4%; width: auto; }
@@ -88,7 +92,7 @@ let game_missions (local_ graph) =
         then [ spanc ~attrs:[ Style.fails_dot ] [ fa ~color:"red" "fas" "fa-circle" ] ]
         else []
       in
-      fa_layers (base @ dot)
+      fa_layers ~attrs:[ Style.mission_icon ] (base @ dot)
     in
     let panel idx (mission : mission) =
       let bg =

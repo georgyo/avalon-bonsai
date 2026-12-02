@@ -20,6 +20,13 @@ module Style =
      in the checkbox's place (Vue's readonly v-checkbox-btn), the size of a checkbox, where
      a disabled checkbox drew grey on grey */
   .team_mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font-size: 18px; line-height: 18px; color: #3949ab; }
+  /* the proposer's crown and the proposal number on it, sized up (as the Vue client's
+     were) so the number reads at a glance: 12px type on a 20px crown, in a 28px box that
+     fits the marker column ([Ui.li_mid]) on a phone too. The negative margins keep the
+     box from making the proposer's row taller than the others. Its own numeral class
+     rather than Ui's [layers_text], whose size would compete with it. */
+  .crown { font-size: 1.25em; margin: -3px 0; }
+  .crown_numeral { font-size: 0.6em; font-weight: 700; color: #212121; }
 |}]
 
 (* ---- GamePlayerList (private) ---- *)
@@ -167,16 +174,17 @@ let game_player_list ~selected ~update_selected =
           (* the numeral is which proposal of the mission this is: the name says it *)
           fa_layers
             ~attrs:
-              (Ui.explained
-                 ~label:
-                   (sprintf
-                      "%s is proposing the next team (proposal %d of 5)"
-                      name
-                      (g.current_proposal_idx + 1))
-                 (sprintf "%s is proposing the next team" name))
+              (Style.crown
+               :: Ui.explained
+                    ~label:
+                      (sprintf
+                         "%s is proposing the next team (proposal %d of 5)"
+                         name
+                         (g.current_proposal_idx + 1))
+                    (sprintf "%s is proposing the next team" name))
             [ fa ~color:crown_color "fas" "fa-crown"
             ; spanc
-                ~attrs:[ Ui.layers_text ]
+                ~attrs:[ Style.crown_numeral ]
                 [ N.text (Int.to_string (g.current_proposal_idx + 1)) ]
             ]
         else if Option.value_map g.hammer ~default:false ~f:(String.equal name)

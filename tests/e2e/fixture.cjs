@@ -1256,6 +1256,18 @@ const VIEWS = [
       await v.count(v.missionTabs, 5, 'mission tabs');
       await v.count(v.tickableBoxes, 5, 'selectable players');
       await v.disabled(v.button('Propose Team'), 'Propose Team');
+      // the team sizes on the mission tabs and the proposal number on the crown are read
+      // at a glance: not in 8 px type, and the crown fits its column
+      const sizes = await v.page.evaluate(() => {
+        const crown = document.querySelector('.fa-layers:has(.fa-crown)');
+        return {
+          tabs: [...document.querySelectorAll('button[class*="tab_mission"] .fa-layers > span[class*="layers_text"]')].map(n => parseFloat(getComputedStyle(n).fontSize)),
+          crown: parseFloat(getComputedStyle(crown.querySelector('span')).fontSize),
+          crownBox: crown.getBoundingClientRect().width,
+          column: crown.parentElement.getBoundingClientRect().width,
+        };
+      });
+      if (sizes.tabs.length !== 5 || sizes.tabs.some(f => f < 12) || sizes.crown < 12 || sizes.crownBox > sizes.column + 0.5) throw new Error(`numerals and crown: ${JSON.stringify(sizes)}`);
     },
     then: async v => {
       // each box is named by the player's name alone (not "1 ALICE": the crown's numeral
