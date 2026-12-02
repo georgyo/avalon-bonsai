@@ -29,7 +29,6 @@ module Model = struct
     | Start_game
     | Mission_result
     | End_game
-  [@@deriving equal]
 
   type lobby =
     { name : string
@@ -273,7 +272,7 @@ let lobby_doc_updated snap =
          Toast.show (sprintf "Lobby %s no longer exists" lob.name)
        | Some snap_data ->
          let new_data = Parse.lobby_data snap_data in
-         let game = Game.create new_data.game ~role_map:Avalonlib.role_map in
+         let game = Game.create new_data.game in
          let old_data = lob.data in
          let base =
            { m with

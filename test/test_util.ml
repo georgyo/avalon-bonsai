@@ -20,7 +20,10 @@ let%test_unit "difference keeps order and drops present elements" =
 ;;
 
 (* The Firestore-string -> variant boundary: known tokens map through, everything else
-   falls to the permissive default (Pending / M_pending / Canceled / Init). *)
+   falls to the permissive default (Pending / M_pending / Canceled / Init). The phase has
+   no default: the four server tokens (server/types.ts) each pick an action pane, and any
+   other string, including the empty phase before a game starts, is kept in
+   [Unknown_phase]. *)
 let%test_unit "string parsers map known and unknown tokens" =
   let show f tokens conv = List.map tokens ~f:(fun s -> Sexp.to_string (conv (f s))) in
   let actual =
@@ -34,6 +37,16 @@ let%test_unit "string parsers map known and unknown tokens" =
              [%sexp (v : Types.outcome_state)])
          ; show Types.game_state_of_string [ "ACTIVE"; "ENDED"; "???" ] (fun v ->
              [%sexp (v : Types.game_state)])
+         ; show
+             Types.phase_of_string
+             [ "TEAM_PROPOSAL"
+             ; "PROPOSAL_VOTE"
+             ; "MISSION_VOTE"
+             ; "ASSASSINATION"
+             ; ""
+             ; "???"
+             ]
+             (fun v -> [%sexp (v : Types.phase)])
          ])
   in
   [%test_result: string]
@@ -52,5 +65,11 @@ let%test_unit "string parsers map known and unknown tokens" =
          ; "Active"
          ; "Game_ended"
          ; "Init"
+         ; "Team_proposal"
+         ; "Proposal_vote"
+         ; "Mission_vote"
+         ; "Assassination"
+         ; "(Unknown_phase\"\")"
+         ; "(Unknown_phase ???)"
          ])
 ;;

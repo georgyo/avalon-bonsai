@@ -263,15 +263,23 @@ let forces_of_evil t =
 ;;
 
 let no_evil_players_on_missions t =
-  if List.for_all (tail t.missions) ~f:(fun me -> List.is_empty me.evil_on_team)
-  then (
-    let suffix =
-      match List.hd t.missions with
-      | Some m0 when not (List.is_empty m0.evil_on_team) -> " after mission 1"
-      | _ -> ""
-    in
-    Some { title = "Lockdown"; body = "No evil players went on any missions" ^ suffix })
-  else None
+  (* Deliberate divergence from the original JS, which tested [tail missions] including
+     the PENDING ones (empty team). A game lost to five rejections on mission 1 or 2 was
+     then awarded this vacuously, for missions that never ran. Look at completed missions
+     only, and require at least one in the range the text talks about: any mission for the
+     plain variant, one after mission 1 for the suffixed one. Games with two or more
+     completed missions are unaffected. *)
+  let lockdown suffix =
+    Some { title = "Lockdown"; body = "No evil players went on any missions" ^ suffix }
+  in
+  match t.completed_missions with
+  | m0 :: rest when List.for_all rest ~f:(fun me -> List.is_empty me.evil_on_team) ->
+    if List.is_empty m0.evil_on_team
+    then lockdown ""
+    else if List.is_empty rest
+    then None
+    else lockdown " after mission 1"
+  | _ -> None
 ;;
 
 let clean_sweep t =
@@ -347,11 +355,14 @@ let universal_acclaim t =
   (* Deliberate divergence from the original JS, which only scanned all but the last
      proposal of each mission. A unanimous proposal is always the approved, last one (the
      server appends a new proposal only after a rejection), so the JS badge was dead code.
-     Scan ALL proposals instead. *)
+     Scan the last proposal too — except when it is the 5th (hammer): approving that one
+     is forced (a fifth rejection hands evil the game), so as in [role_approves_role],
+     [loyal_to_a_fault] and [contrarian] hammer approvals don't count. "Hammer time"
+     covers that case. *)
   let num_players = List.length t.game.players in
   List.find_mapi t.missions ~f:(fun idx me ->
-    List.find_map me.m.proposals ~f:(fun p ->
-      if List.length p.votes = num_players
+    List.find_mapi me.m.proposals ~f:(fun pidx p ->
+      if pidx < 4 && List.length p.votes = num_players
       then
         Some
           { title = "Universal acclaim"
@@ -479,7 +490,8 @@ let almost_lost t =
     let nplayers = Array.length players in
     (* An empty player list would make the modulo below raise; skip the badge instead
        (same guard as the hammer computation in game.ml). A proposer who is not in the
-       player list still yields index -1 / seat 0 — a JS quirk this port preserves. *)
+       player list still yields index -1, so counting starts at seat 0 — a JS quirk this
+       port preserves. *)
     if nplayers = 0
     then None
     else (
@@ -493,15 +505,17 @@ let almost_lost t =
         let result =
           match List.last me.m.proposals with
           | Some last_p when !num_fails = 2 && List.length me.m.proposals < 5 ->
+            (* Deliberate divergence from the original JS, which awarded this unless EVERY
+               remaining proposer up to the hammer seat was evil: it fired in nearly every
+               3-2 good win, including when a good player held the hammer, and stayed
+               silent only when evil held every remaining proposal — the opposite of the
+               badge text. Award it iff the player who would have made the 5th (hammer)
+               proposal is evil. *)
             let num_behind = 5 - List.length me.m.proposals in
-            let proposer = ref last_p.proposer in
-            let players_behind = ref [] in
-            for _ = 0 to num_behind - 1 do
-              let pidx = player_index !proposer in
-              proposer := players.((pidx + 1) % nplayers);
-              players_behind := !proposer :: !players_behind
-            done;
-            if not (List.for_all !players_behind ~f:(fun p -> is_evil t p))
+            let hammer =
+              players.((player_index last_p.proposer + num_behind) % nplayers)
+            in
+            if is_evil t hammer
             then
               Some
                 { title = "By the skin of our teeth"
