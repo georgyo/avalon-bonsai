@@ -148,7 +148,6 @@ let replace_state_to_pathname () : unit =
   window##.history##replaceState Js.null (str "") (Js.some (str (window_pathname ())))
 ;;
 
-let alert (msg : string) : unit = window##alert (str msg)
 let reload_page () : unit = ignore (Js.Unsafe.meth_call location "reload" [||] : any)
 
 let set_timeout ~ms (f : unit -> unit) : unit -> unit =
@@ -237,10 +236,6 @@ let fetch_json
 
 (* GET arguments of the current URL, decoded — [Url.Current.arguments] replaces a manual
    URLSearchParams construction. *)
-let url_has_param (name : string) : bool =
-  List.Assoc.mem Url.Current.arguments name ~equal:String.equal
-;;
-
 let url_get_param (name : string) : string option =
   List.Assoc.find Url.Current.arguments name ~equal:String.equal
 ;;

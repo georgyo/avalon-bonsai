@@ -562,10 +562,6 @@ let init () =
     (fun () ->
       let app = Firebase.App.initialize_app firebase_config in
       services := Some (Auth.get_auth app, Firestore.get_firestore app);
-      if Ffi.url_has_param "purchaseSuccess"
-      then Ffi.alert "Thank you. Your support means a lot."
-      else if Ffi.url_has_param "purchaseCanceled"
-      then Ffi.alert "Maybe next time?";
       ignore
         (Auth.on_auth_state_changed (auth ()) (fun user -> on_auth_state_changed user)
          : unit -> unit))
