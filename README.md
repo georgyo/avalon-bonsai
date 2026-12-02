@@ -6,6 +6,15 @@ A port of the [avalon](../avalon) Vue 3 + Vuetify + Firebase **client** into an
 email-link), Firestore real-time listeners, and the REST server at
 `https://api.avalon.onl/api`.
 
+## Browser support
+
+Chrome/Edge 114, Safari/iOS 17.0, Firefox 125, or newer. The app needs the
+[Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API): every dialog,
+the bottom sheet and the tooltips are rendered by Bonsai's toplayer
+(`bonsai_web_components.toplayer`), which puts them in the browser's top layer with
+`showPopover()` and has no fallback. Older browsers are not supported — without the API
+the first dialog cannot open — although the Vue original ran on them.
+
 ## Layout
 
 ```

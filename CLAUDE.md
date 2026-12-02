@@ -113,6 +113,14 @@ Six dune units, layered bottom-up (plus the `test/` inline-test library):
   that message and fails; the fix is then `(js_of_ocaml (flags (:standard --effects cps)))`
   on the executable in `bin/dune`.
 
+**Browser floor**: Chrome/Edge 114, Safari/iOS 17.0, Firefox 125. The Temporal polyfill
+above is a Safari workaround; this is a hard requirement. Every dialog, the bottom sheet
+and the tooltips (`Ui.modal`, `Ui.tooltip`, the toolbar's `Modal.create`) go through
+Bonsai's toplayer (`bonsai_web_components.toplayer`), which renders into the browser's top
+layer with the Popover API (`showPopover`, `:popover-open`) and has no fallback, so on an
+older engine the first dialog cannot open. Keep the floor in mind when testing (use a
+browser at or above it) and do not describe older browsers as supported.
+
 Data flow: `State.init` initializes Firebase once (the auth/firestore handles live in a
 `services` ref inside `state.ml`; `State.auth ()` is the only exported accessor and raises
 before init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding
