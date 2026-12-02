@@ -2,7 +2,8 @@ open! Core
 open Types
 
 (** Derived game state computed from {!Types.game_data} plus the role map (port of the
-    [Game] class in client/src/avalon.ts). *)
+    [Game] class in client/src/avalon.ts; its [numEvil]/[numGood]/[getNumTeam] members,
+    which no component of either client uses, are not ported). *)
 
 type t =
   { data : game_data
@@ -25,6 +26,3 @@ val roles : t -> string list
 val missions : t -> mission list
 val outcome : t -> game_outcome option
 val last_proposal : t -> proposal option
-val get_num_team : t -> team -> int
-val num_evil : t -> int
-val num_good : t -> int

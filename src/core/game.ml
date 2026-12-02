@@ -109,13 +109,3 @@ let last_proposal (t : t) : proposal option =
       ~f:(fun m ->
         List.find m.proposals ~f:(fun p -> equal_proposal_state p.state Approved))
 ;;
-
-let get_num_team (t : t) (team : team) : int =
-  List.count t.data.roles ~f:(fun r ->
-    match Map.find t.role_map r with
-    | Some role -> equal_team role.team team
-    | None -> false)
-;;
-
-let num_evil t = get_num_team t Evil
-let num_good t = get_num_team t Good
