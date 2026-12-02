@@ -29,6 +29,51 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
+npm modules inside the virtual-dom build
+Source: the repositories listed below
+Embedded in main.bc.js through Jane Street virtual_dom
+(virtualdom.compiled.pretty.js, a browserified build of virtual-dom). That file
+also holds the npm modules virtual-dom depends on. virtual_dom's licence files
+cover Jane Street's code and virtual-dom itself, and do not mention them. The
+first notice below is the header browser-split carries in that file; the
+others are the copyright lines of the licence each module publishes. All of
+them are under the MIT licence, which follows.
+
+browser-split (https://github.com/juliangruber/browser-split)
+  Cross-Browser Split 1.1.1
+  Copyright 2007-2012 Steven Levithan <stevenlevithan.com>
+  Available under the MIT License
+  Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
+ev-store (https://github.com/Raynos/ev-store)
+  Copyright (c) 2012 Colingo.
+global (https://github.com/Raynos/global)
+  Copyright (c) 2012 Colingo.
+individual (https://github.com/Raynos/individual)
+  Copyright (c) 2012 Raynos.
+is-object (https://github.com/inspect-js/is-object)
+  Copyright (c) 2013 Colingo.
+x-is-array (https://github.com/Matt-Esch/x-is-array)
+  Copyright (c) 2014 Matt-Esch.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
 OCaml standard library (OxCaml)
 Source: https://github.com/oxcaml/oxcaml
 Compiled into main.bc.js by js_of_ocaml. The compiler package installs no

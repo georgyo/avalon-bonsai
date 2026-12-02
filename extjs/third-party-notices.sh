@@ -126,6 +126,7 @@ for expected in \
   'Google LLC' \
   'temporal-polyfill' \
   'Sami Samhuri' \
+  'Steven Levithan' \
   'Jane Street Group' \
   'Matt-Esch' \
   'Floating UI contributors' \
