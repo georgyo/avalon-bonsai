@@ -125,7 +125,10 @@ module Style =
   .tab:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 4px #1a237e; }
 
   /* list-item internals; the .v-list / .v-list-item rules themselves are global (index.html) */
-  .li_prepend { display: flex; align-items: center; gap: 6px; min-width: 28px; }
+  /* the icons before the name keep their room (an explicit min-width replaces flex's
+     [min-width: auto], so it takes [flex-shrink: 0] to stop them shrinking): a long name
+     gives up its own, and is ellipsized, rather than run over the seat arrows */
+  .li_prepend { display: flex; align-items: center; gap: 6px; min-width: 28px; flex-shrink: 0; }
   .li_mid { width: 36px; display: flex; align-items: center; justify-content: center; }
   .li_title { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .li_append { min-width: 28px; text-align: right; }

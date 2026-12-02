@@ -1094,6 +1094,18 @@ const VIEWS = [
       // long names are cut short with an ellipsis rather than pushing the kick buttons
       // off a phone screen
       await fitsViewport(v, v.button(/^Kick /), 'kick buttons');
+      // and only the name gives up room: the seat arrows and the seat icon before it keep
+      // theirs, rather than slide under it. (The icon font is stubbed without CDN=allow,
+      // so the icons get the size of their glyphs here.)
+      const overlaps = await v.page.evaluate(() => {
+        for (const i of document.querySelectorAll('.v-list i')) { i.style.display = 'inline-block'; i.style.width = '1.25em'; }
+        return [...document.querySelectorAll('ul.v-list > li')].flatMap(li => {
+          const prepend = li.querySelector('[class*="li_prepend"]'), title = li.querySelector('[class*="li_title"]');
+          const last = prepend.lastElementChild.getBoundingClientRect().right, left = title.getBoundingClientRect().left;
+          return last > left + 0.5 ? [`${title.textContent}: ${Math.round(last)} > ${Math.round(left)}`] : [];
+        });
+      });
+      if (overlaps.length) throw new Error(`the name runs over the icons before it: ${overlaps.join(', ')}`);
     } },
   { name: 'lobby-member-long-name', scene: 'lobby-member-long-name',
     check: async v => {
