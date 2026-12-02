@@ -86,12 +86,14 @@ let lobby_select (local_ graph) =
   and set_creating
   and joining
   and set_joining in
+  (* The fields hold the raw text during an IME composition and are upper-cased when it
+     ends, which a tap on a button or Enter can race; the server accepts only upper case. *)
   let do_create =
     eff (fun () ->
       run (set_error "");
       run (set_creating true);
       State.create_lobby
-        ~name
+        ~name:(String.uppercase name)
         ~on_ok:(fun () -> run (set_creating false))
         ~on_err:(fun e ->
           run (set_error e);
@@ -103,8 +105,8 @@ let lobby_select (local_ graph) =
       run (set_error "");
       run (set_joining true);
       State.join_lobby
-        ~name
-        ~lobby
+        ~name:(String.uppercase name)
+        ~lobby:(String.uppercase lobby)
         ~on_ok:(fun () -> run (set_joining false))
         ~on_err:(fun e ->
           run (set_error e);

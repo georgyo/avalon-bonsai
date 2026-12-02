@@ -399,6 +399,30 @@ const VIEWS = [
       await v.value('input[placeholder="Your Name"]', 'ALBOB');
       const caret = await name.evaluate(input => input.selectionStart);
       if (caret !== 2) throw new Error(`the caret is at ${caret} after typing "al" at the start, expected 2`);
+      // An IME composition (Android keyboards compose ordinary typing) is left alone while
+      // it lasts, and upper-cased when it ends, with the caret where it was.
+      const compose = text => name.evaluate((input, text) => {
+        const at = input.selectionStart;
+        input.value = input.value.slice(0, at) + text + input.value.slice(input.selectionEnd);
+        input.setSelectionRange(at + text.length, at + text.length);
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, inputType: 'insertCompositionText', data: text }));
+      }, text);
+      const caretAt = async (expected, when) => {
+        const at = await name.evaluate(input => input.selectionStart);
+        if (at !== expected) throw new Error(`the caret is at ${at} ${when}, expected ${expected}`);
+      };
+      await compose('x');
+      await sleep(200);   // a re-render that rewrote the field would have happened by now
+      await v.value('input[placeholder="Your Name"]', 'ALxBOB');
+      await caretAt(3, 'while composing');
+      await name.evaluate(input => input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'x' })));
+      await v.value('input[placeholder="Your Name"]', 'ALXBOB');
+      await caretAt(3, 'after the composition');
+      // a submit that races the end of a composition still sends upper case
+      await compose('y');
+      await v.value('input[placeholder="Your Name"]', 'ALXyBOB');
+      await v.press(v.button('Create Lobby'));
+      await v.called('createLobby', { name: 'ALXYBOB' });
     } },
 
   // -- the lobby --

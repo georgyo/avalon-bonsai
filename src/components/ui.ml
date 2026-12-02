@@ -369,30 +369,92 @@ let modal
    would leave the model ("ABOB") different from the DOM ("aBOB"), and virtual_dom would
    then rewrite the input's value, which moves the caret to the end: an edit in the middle
    of the field would continue at its end. Rewriting the value here, with the selection
-   put back, keeps the two equal. (Not during an IME composition, which a rewrite would
-   break; then the model is upper-cased as before.) *)
+   put back, keeps the two equal. During an IME composition (which Android keyboards use
+   for ordinary typing) neither is touched: a rewrite would break the composition, so the
+   raw text goes to the model, keeping it equal to the DOM, and [upcase_composed]
+   upper-cases the field and the model once the composition ends. *)
+let upcase_target (ev : Js_of_ocaml.Dom_html.event Js_of_ocaml.Js.t) =
+  let open Js_of_ocaml in
+  Js.Opt.bind ev##.target Dom_html.CoerceTo.input
+  |> Js.Opt.to_option
+  |> Option.map ~f:(fun input ->
+    let text = Js.to_string input##.value in
+    let upper = String.uppercase text in
+    if not (String.equal upper text)
+    then (
+      try
+        let start = input##.selectionStart
+        and end_ = input##.selectionEnd in
+        input##.value := Js.string upper;
+        input##setSelectionRange start end_
+      with
+      | _ -> ());
+    upper)
+;;
+
 let upcase_input (ev : _ Js_of_ocaml.Js.t) text =
   let open Js_of_ocaml in
   let ev : Dom_html.event Js.t = Js.Unsafe.coerce ev in
-  let upper = String.uppercase text in
   let composing =
     Js.Optdef.case
       (Js.Unsafe.get ev (Js.string "isComposing"))
       (fun () -> false)
       Js.to_bool
   in
-  if (not composing) && not (String.equal upper text)
-  then
-    Js.Opt.iter ev##.target (fun target ->
-      Js.Opt.iter (Dom_html.CoerceTo.input target) (fun input ->
-        try
-          let start = input##.selectionStart
-          and end_ = input##.selectionEnd in
-          input##.value := Js.string upper;
-          input##setSelectionRange start end_
-        with
-        | _ -> ()));
-  upper
+  if composing
+  then text
+  else Option.value (upcase_target ev) ~default:(String.uppercase text)
+;;
+
+(* A [compositionend] listener (virtual_dom has no attribute for it), the way
+   virtual_dom's own addEventListener-based hooks are built. *)
+module Compositionend = A.Hooks.Make_js_of_ocaml (struct
+    open Js_of_ocaml
+
+    module Input = struct
+      type t = Dom_html.event Js.t -> unit Effect.t
+
+      let sexp_of_t (_ : t) = Sexp.Atom "<compositionend handler>"
+      let combine f g ev = Effect.Many [ f ev; g ev ]
+    end
+
+    module State = struct
+      type t = { mutable listener : Dom_html.event_listener_id }
+    end
+
+    let init f (element : Dom_html.element Js.t) =
+      let handler =
+        Dom.handler (fun ev ->
+          Effect.Expert.handle_js_of_ocaml ev (f ev) ~on_exn:(fun exn ->
+            Exn.reraise exn "Unhandled exception raised in effect");
+          Js._true)
+      in
+      { State.listener =
+          Dom_html.addEventListener
+            element
+            (Dom.Event.make "compositionend")
+            handler
+            Js._false
+      }
+    ;;
+
+    let destroy _ (state : State.t) _ = Dom_html.removeEventListener state.listener
+
+    let update ~old_input ~new_input state element =
+      destroy old_input state element;
+      state.State.listener <- (init new_input element).listener
+    ;;
+
+    let on_mount = `Do_nothing
+  end)
+
+(* the end of an IME composition: upper-case the field and the model *)
+let upcase_composed ~on_input =
+  Compositionend.create (fun ev ->
+    match upcase_target ev with
+    | Some upper -> on_input upper
+    | None -> Effect.Ignore)
+  |> A.create_hook "upcase-on-compositionend"
 ;;
 
 let text_field
@@ -418,6 +480,7 @@ let text_field
       ; A.create "autocapitalize" "characters"
       ; A.create "autocorrect" "off"
       ; A.create "spellcheck" "false"
+      ; upcase_composed ~on_input
       ]
     else []
   in
