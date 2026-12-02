@@ -27,6 +27,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { isDeepStrictEqual } = require('util');
 const { launch, watchErrors, runTests, until, CDN_ALLOWED } = require('./hermetic.cjs');
 
@@ -51,8 +52,8 @@ class View {
   exact(text, scope = this.page) { return scope.getByText(text, { exact: true }).locator('visible=true'); }
   button(name, scope = this.page) { return scope.getByRole('button', { name }).locator('visible=true'); }
   checkbox(name, scope = this.page) { return scope.getByRole('checkbox', { name }); }
-  // the open top-layer boxes: dialogs and the bottom sheet
-  get dialog() { return this.page.locator('[popover]:popover-open'); }
+  // the open top-layer boxes: dialogs and the bottom sheet (the toast strip is one too)
+  get dialog() { return this.page.locator('[popover]:popover-open:not(#toast-container)'); }
   get sheet() { return this.page.locator('.bottom-sheet'); }
   get toast() { return this.page.locator('.toast'); }
   get spinner() { return this.page.locator('[class*="spinner"]'); }
@@ -125,6 +126,33 @@ class View {
 }
 
 // ---- the views ----
+
+// The colour of one screen pixel, as [r, g, b]: a 1x1 screenshot, decoded. (A one-pixel
+// PNG's only scanline reads the same whatever filter the encoder picked.)
+async function pixel(page, x, y) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const idat = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8);
+    if (type === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  return [...zlib.inflateSync(Buffer.concat(idat)).subarray(1, 4)];
+}
+
+// The toast saying [text] is painted above every dialog and its backdrop: its background
+// shows in its true colour (#323232), not dimmed. (Hit testing cannot tell: a ::backdrop
+// is not an element.)
+async function toastOnTop(v, text) {
+  const toast = v.toast.filter({ hasText: text });
+  await v.shown(toast, `the toast ${text}`);
+  let got;
+  await until(`the toast ${text} on top`, async () => {
+    const box = await toast.boundingBox();
+    got = await pixel(v.page, Math.round(box.x + 4), Math.round(box.y + box.height / 2));
+    return got.every(c => Math.abs(c - 0x32) <= 3);
+  }, TIMEOUT).catch(() => { throw new Error(`the toast ${text} is covered: its background is rgb(${got})`); });
+}
 
 const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => ({
   name: scene, scene,
@@ -363,6 +391,41 @@ const VIEWS = [
           .map(e => e.className || e.id);
       }));
       if (catchers.length) throw new Error(`the toasts catch taps: ${catchers.join(', ')}`);
+      // screen readers announce them: they go into a live region that was there before them
+      const region = await v.page.evaluate(() => {
+        const c = document.getElementById('toast-container');
+        return c && { role: c.getAttribute('role'), live: c.getAttribute('aria-live'), toasts: c.querySelectorAll('.toast').length };
+      });
+      if (!region || region.role !== 'status' || region.live !== 'polite' || region.toasts !== 2) throw new Error(`the toasts are not in the live region: ${JSON.stringify(region)}`);
+    } },
+  { name: 'lobby-toast-over-dialog', scene: 'lobby-admin-5',
+    check: async v => {
+      // a toast shown while a dialog is open paints above the dialog and its backdrop,
+      // without taking the focus or closing the dialog
+      await v.press(v.quitButton);
+      await v.sees('Leave Lobby?', v.dialog);
+      const focus = () => v.page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 120));
+      const focused = await focus();
+      await v.page.evaluate(() => __harness.toast('ALICE has proposed a team'));
+      await toastOnTop(v, 'ALICE has proposed a team');
+      if (await focus() !== focused) throw new Error(`the toast moved the focus to ${await focus()}`);
+      await v.sees('Leave Lobby?', v.dialog);
+    },
+    then: async v => {
+      // a dialog opened while a toast is showing does not cover it either, and raising
+      // the toast above it does not replay its entry animation
+      await v.press(v.button('Nevermind', v.dialog));
+      await v.gone(v.dialog, 'the quit dialog');
+      await v.page.evaluate(() => __harness.toast('BOB left the lobby'));
+      await until('the toast to settle', () => v.page.evaluate(() => [...document.querySelectorAll('.toast')].every(t => t.getAnimations().length === 0)), TIMEOUT);
+      await v.page.evaluate(() => {
+        window.restarts = 0;
+        document.getElementById('toast-container').addEventListener('animationstart', () => window.restarts++);
+      });
+      await v.press(v.quitButton);
+      await v.sees('Leave Lobby?', v.dialog);
+      await toastOnTop(v, 'BOB left the lobby');
+      if (await v.page.evaluate(() => window.restarts)) throw new Error('raising the toasts restarted their animation');
     } },
   { name: 'lobby-admin-10', scene: 'lobby-admin-10',
     check: async v => {

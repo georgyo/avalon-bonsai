@@ -30,13 +30,21 @@
       * { box-sizing: border-box; }
       input[type="checkbox"] { accent-color: #3949ab; }
 
-      /* The toast strip (src/toast.ml).
+      /* The toast strip (src/toast.ml). It is a popover=manual element, which Toast.show
+         opens: that puts it in the browser's top layer, the only place that paints above
+         the toplayer dialogs and their ::backdrop (no z-index does). So the rule first
+         undoes the UA [popover] box: inset, size, margin, border, padding, background,
+         colour, overflow.
+         - display: flex must stay unconditional. It overrides the UA display: none of a
+           closed popover, so toasts still show (by z-index) where the Popover API is
+           missing, and reopening the popover to raise it above a newer dialog does not
+           restart toast-in on the toasts already showing.
          - A full-width strip with the toasts centred in it: left: 50% plus a translate
            capped a toast at half the viewport width, four lines deep on a phone.
          - pointer-events: none: the strip and the toasts in it never take a tap meant for
-           what is under them.
+           what is under them (over a dialog, such a tap would also close it).
          - top: 64px clears the ~50px app toolbar instead of burying its buttons. */
-      #toast-container { position: fixed; top: 64px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2000; pointer-events: none; }
+      #toast-container { position: fixed; inset: 64px 0 auto 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2000; pointer-events: none; }
       @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
       .toast { background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size: 0.95rem; max-width: calc(100vw - 24px); overflow-wrap: anywhere; animation: toast-in 0.2s ease-out; }
 
@@ -58,6 +66,9 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- Where src/toast.ml puts its toasts. Declared here, not created on demand, because
+         a live region is only announced reliably if it exists before its content changes. -->
+    <div id="toast-container" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
     <script defer src="main.bc.js"></script>
   </body>
 </html>
