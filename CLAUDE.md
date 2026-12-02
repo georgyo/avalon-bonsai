@@ -17,7 +17,7 @@ Every dune command needs the OxCaml switch in the environment first:
 eval $(opam env --switch=5.4.0+ox)
 
 dune build                                              # everything
-dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.5 MB vs ~73 MB dev)
+dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.3 MB vs ~55 MB dev)
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
 ```
@@ -82,7 +82,12 @@ Six dune units, layered bottom-up (plus the `test/` inline-test library):
   Temporal API; Safari has no native `globalThis.Temporal`, and without the
   `globalThis.TemporalPolyfill` fallback this provides, the app crashes at startup on
   iOS with `"unknown zone" <local zone>` (blank page).
-- `bin/` — entry point; jsoo compiled with `--effects cps`.
+- `bin/` — entry point. Linked in js_of_ocaml's default direct style (no `--effects`
+  flag): nothing linked uses OCaml effect handlers (Bonsai's `Effect.t` is unrelated). If
+  a dependency ever starts performing effects, it fails only at runtime with `Failure
+  "Effect handlers are not supported"`, so the Nix build greps the release bundle for
+  that message and fails; the fix is then `(js_of_ocaml (flags (:standard --effects cps)))`
+  on the executable in `bin/dune`.
 
 Data flow: `State.init` initializes Firebase once (the auth/firestore handles live in a
 `services` ref inside `state.ml`; `State.auth ()` is the only exported accessor and raises

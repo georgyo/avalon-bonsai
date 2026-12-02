@@ -14,9 +14,6 @@
   (:standard -w +70 -warn-error +70))
  (preprocess
   (pps ppx_jane js_of_ocaml-ppx bonsai.ppx_bonsai))
- (js_of_ocaml
-  (flags
-   (--effects cps)))
  (modes js))
 
 (rule

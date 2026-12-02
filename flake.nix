@@ -300,6 +300,18 @@
             export HOME=$TMPDIR
             export DUNE_CACHE=disabled
             dune build --profile release bin/main.bc.js bin/index.html
+            # bin/dune links in js_of_ocaml's default direct style (no --effects), which
+            # compiles every effect primitive to a stub that raises this Failure at
+            # runtime. Whole-program dead-code elimination drops the stub's message from
+            # the release bundle unless some linked code can reach it, so its presence
+            # means a dependency started using OCaml effect handlers. Only valid on the
+            # release bundle (the dev bundle always carries the string), and it keys on
+            # a jsoo runtime message: if jsoo rewords it, this passes silently.
+            if grep -qF 'Effect handlers are not supported' _build/default/bin/main.bc.js; then
+              echo 'main.bc.js can reach an OCaml effect handler, which the direct-style' >&2
+              echo 'build does not support: add --effects cps to the jsoo flags in bin/dune.' >&2
+              exit 1
+            fi
             runHook postBuild
           '';
 
