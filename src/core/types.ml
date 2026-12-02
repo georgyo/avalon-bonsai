@@ -6,7 +6,7 @@ open! Core
 type team =
   | Good
   | Evil
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let team_to_string = function
   | Good -> "good"
@@ -23,13 +23,13 @@ type role =
   ; default_selected : bool
   ; assassination_priority : int option
   }
-[@@deriving sexp, equal, compare, fields ~getters]
+[@@deriving sexp, equal]
 
 type proposal_state =
   | Pending
   | Approved
   | Rejected
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let proposal_state_of_string = function
   | "APPROVED" -> Approved
@@ -43,13 +43,13 @@ type proposal =
   ; votes : string list
   ; state : proposal_state
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type mission_state =
   | M_pending
   | Success
   | Fail
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let mission_state_of_string = function
   | "SUCCESS" -> Success
@@ -65,20 +65,20 @@ type mission =
   ; num_fails : int
   ; proposals : proposal list
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type role_assignment =
   { name : string
   ; role : string
   ; assassin : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type outcome_state =
   | Good_win
   | Evil_win
   | Canceled
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let outcome_state_of_string = function
   | "GOOD_WIN" -> Good_win
@@ -94,13 +94,13 @@ type game_outcome =
   ; (* one entry per mission: player name -> success/fail vote *)
     votes : bool String.Map.t list
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type game_state =
   | Init
   | Active
   | Game_ended
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let game_state_of_string = function
   | "ACTIVE" -> Active
@@ -117,7 +117,7 @@ type phase =
   | Mission_vote
   | Assassination
   | Unknown_phase of string
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let phase_of_string = function
   | "TEAM_PROPOSAL" -> Team_proposal
@@ -136,19 +136,19 @@ type game_data =
   ; outcome : game_outcome option
   ; in_game_log : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type lobby_user =
   { name : string
   ; uid : string option
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type admin =
   { uid : string
   ; name : string
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type lobby_data =
   { name : string
@@ -157,7 +157,7 @@ type lobby_data =
     users : (string * lobby_user) list
   ; game : game_data
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type stats =
   { games : int
@@ -166,7 +166,7 @@ type stats =
   ; good_wins : int
   ; playtime_seconds : int
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 let empty_stats = { games = 0; good = 0; wins = 0; good_wins = 0; playtime_seconds = 0 }
 
@@ -177,7 +177,7 @@ type user_data =
   ; lobby : string option
   ; stats : stats option
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 (* The role doc stored per-uid in Firestore, with the role name resolved to a full
    {!role}. [sees] and [assassin] come straight from the doc. *)
@@ -186,7 +186,7 @@ type role_doc =
   ; sees : string list
   ; assassin : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type proposer_stats =
   { name : string

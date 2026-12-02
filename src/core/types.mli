@@ -2,12 +2,12 @@ open! Core
 
 (** The shared game data model (ported from client/src/types.ts and common/avalonlib.ts).
     These types are the common vocabulary used across the whole project, so the interface
-    re-exports them with their generated [sexp]/[equal]/[compare] functions. *)
+    re-exports them with their generated [sexp]/[equal] functions. *)
 
 type team =
   | Good
   | Evil
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val team_to_string : team -> string
 
@@ -21,13 +21,13 @@ type role =
   ; default_selected : bool
   ; assassination_priority : int option
   }
-[@@deriving sexp, equal, compare, fields ~getters]
+[@@deriving sexp, equal]
 
 type proposal_state =
   | Pending
   | Approved
   | Rejected
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val proposal_state_of_string : string -> proposal_state
 
@@ -37,13 +37,13 @@ type proposal =
   ; votes : string list
   ; state : proposal_state
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type mission_state =
   | M_pending
   | Success
   | Fail
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val mission_state_of_string : string -> mission_state
 
@@ -55,20 +55,20 @@ type mission =
   ; num_fails : int
   ; proposals : proposal list
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type role_assignment =
   { name : string
   ; role : string
   ; assassin : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type outcome_state =
   | Good_win
   | Evil_win
   | Canceled
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val outcome_state_of_string : string -> outcome_state
 
@@ -79,13 +79,13 @@ type game_outcome =
   ; roles : role_assignment list
   ; votes : bool String.Map.t list
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type game_state =
   | Init
   | Active
   | Game_ended
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val game_state_of_string : string -> game_state
 
@@ -98,7 +98,7 @@ type phase =
   | Mission_vote
   | Assassination
   | Unknown_phase of string
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val phase_of_string : string -> phase
 
@@ -111,19 +111,19 @@ type game_data =
   ; outcome : game_outcome option
   ; in_game_log : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type lobby_user =
   { name : string
   ; uid : string option
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type admin =
   { uid : string
   ; name : string
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type lobby_data =
   { name : string
@@ -131,7 +131,7 @@ type lobby_data =
   ; users : (string * lobby_user) list
   ; game : game_data
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type stats =
   { games : int
@@ -140,7 +140,7 @@ type stats =
   ; good_wins : int
   ; playtime_seconds : int
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 val empty_stats : stats
 
@@ -151,14 +151,14 @@ type user_data =
   ; lobby : string option
   ; stats : stats option
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type role_doc =
   { role : role
   ; sees : string list
   ; assassin : bool
   }
-[@@deriving sexp, equal, compare]
+[@@deriving sexp, equal]
 
 type proposer_stats =
   { name : string
