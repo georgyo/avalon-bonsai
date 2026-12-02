@@ -344,6 +344,25 @@ const VIEWS = [
     check: async v => {
       await v.page.evaluate(() => __harness.toast('FRANK joined the lobby'));
       await v.shown(v.toast.filter({ hasText: 'FRANK joined the lobby' }), 'the toast');
+      // a long one may use the whole width of a phone (it used to wrap at half of it)
+      const long = "Couldn't reach the game server. Some actions may fail — try reloading.";
+      await v.page.evaluate(text => __harness.toast(text), long);
+      await v.shown(v.toast.filter({ hasText: long }), 'the long toast');
+      const width = await v.page.evaluate(text => {
+        const toast = [...document.querySelectorAll('.toast')].find(t => t.textContent === text);
+        return { toast: toast.getBoundingClientRect().width, page: document.documentElement.clientWidth };
+      }, long);
+      if (width.toast > width.page - 24 + 0.5) throw new Error(`the long toast is ${width.toast} px wide in a ${width.page} px page`);
+      if (width.page < 600 && width.toast < width.page - 24 - 1) throw new Error(`the long toast wraps at ${width.toast} px in a ${width.page} px page`);
+      // a notice takes no taps: whatever is under it, or beside it in its row, gets them
+      const catchers = await v.page.evaluate(() => [...document.querySelectorAll('.toast')].flatMap(t => {
+        const r = t.getBoundingClientRect(), y = r.top + r.height / 2;
+        return [[r.left + r.width / 2, y], [4, y], [document.documentElement.clientWidth - 4, y]]
+          .map(([x, y]) => document.elementFromPoint(x, y))
+          .filter(e => e && e.closest('#toast-container'))
+          .map(e => e.className || e.id);
+      }));
+      if (catchers.length) throw new Error(`the toasts catch taps: ${catchers.join(', ')}`);
     } },
   { name: 'lobby-admin-10', scene: 'lobby-admin-10',
     check: async v => {

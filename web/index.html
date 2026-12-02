@@ -30,10 +30,15 @@
       * { box-sizing: border-box; }
       input[type="checkbox"] { accent-color: #3949ab; }
 
-      /* top: 64px clears the ~50px app toolbar instead of burying its buttons */
-      #toast-container { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 2000; align-items: center; }
+      /* The toast strip (src/toast.ml).
+         - A full-width strip with the toasts centred in it: left: 50% plus a translate
+           capped a toast at half the viewport width, four lines deep on a phone.
+         - pointer-events: none: the strip and the toasts in it never take a tap meant for
+           what is under them.
+         - top: 64px clears the ~50px app toolbar instead of burying its buttons. */
+      #toast-container { position: fixed; top: 64px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2000; pointer-events: none; }
       @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
-      .toast { background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size: 0.95rem; max-width: calc(100vw - 24px); animation: toast-in 0.2s ease-out; }
+      .toast { background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size: 0.95rem; max-width: calc(100vw - 24px); overflow-wrap: anywhere; animation: toast-in 0.2s ease-out; }
 
       .v-list { list-style: none; margin: 0; padding: 4px; background: #eceff1; border-radius: 6px; }
       .v-list-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,0.06); }
