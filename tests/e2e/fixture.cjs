@@ -81,6 +81,12 @@ class View {
     const target = locator.first();
     await (this.touch ? target.tap({ timeout: TIMEOUT }) : target.click({ timeout: TIMEOUT }));
   }
+  // A tap (or click) on the dimmed page above an open dialog or sheet, near the top
+  // edge, where no dialog reaches.
+  async pressOutside() {
+    const { width } = this.page.viewportSize();
+    await (this.touch ? this.page.touchscreen.tap(width / 2, 8) : this.page.mouse.click(width / 2, 8));
+  }
   async fill(selector, value) { await this.page.locator(selector).fill(value, { timeout: TIMEOUT }); }
   async key(name) { await this.page.keyboard.press(name); }
   // Script the fake backend: [handler] runs in the page for each call the UI attempts
@@ -161,6 +167,12 @@ async function toastOnTop(v, text) {
     got = await pixel(v.page, Math.round(box.x + 4), Math.round(box.y + box.height / 2));
     return got.every(c => Math.abs(c - 0x32) <= 3);
   }, TIMEOUT).catch(() => { throw new Error(`the toast ${text} is covered: its background is rgb(${got})`); });
+}
+
+// The bottom sheet spans the whole width of the page.
+async function sheetSpansViewport(v) {
+  const got = await v.page.evaluate(() => [document.querySelector('.bottom-sheet').getBoundingClientRect().width, document.documentElement.clientWidth]);
+  if (Math.abs(got[0] - got[1]) > 1) throw new Error(`the sheet is ${got[0]} px wide in a ${got[1]} px page`);
 }
 
 const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => ({
@@ -359,10 +371,24 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('About MERLIN'));
       await v.sees(['MERLIN', 'Merlin sees all evil people'], v.dialog);
+      await v.shown(v.button('Close', v.dialog), 'the Close button');
     },
     then: async v => {
       await v.key('Escape');
       await v.gone(v.dialog, 'the role dialog');
+      // a tap inside leaves it open, a tap on the dimmed page closes it (WebKit on touch
+      // only does that through the dialog's own scrim)
+      await v.press(v.button('About MERLIN'));
+      await v.press(v.text('Merlin sees all evil people', v.dialog));
+      await sleep(300);
+      await v.sees('Merlin sees all evil people', v.dialog);
+      await v.pressOutside();
+      await v.gone(v.dialog, 'the role dialog');
+      await v.press(v.button('About MERLIN'));
+      await v.press(v.button('Close', v.dialog));
+      await v.gone(v.dialog, 'the role dialog');
+      await v.press(v.checkbox('MORDRED'));   // the page is usable again
+      await until('MORDRED ticked', () => v.checkbox('MORDRED').isChecked(), TIMEOUT);
     } },
   { name: 'lobby-quit-dialog', scene: 'lobby-admin-5',
     check: async v => {
@@ -500,12 +526,18 @@ const VIEWS = [
   { name: 'lobby-stats-sheet', scene: 'lobby-stats-sheet',
     check: async v => {
       await v.sees(['When the game starts, you will see your role here.', 'Your Stats', 'Win Rate'], v.sheet);
+      await sheetSpansViewport(v);
     },
     then: async v => {
       await v.key('Escape');
       await v.gone(v.sheet, 'the sheet');
       await v.press(v.userButton);
       await v.sees('Your Stats', v.sheet);
+      await v.pressOutside();
+      await v.gone(v.sheet, 'the sheet');
+      await v.press(v.userButton);
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the sheet');
     } },
   { name: 'lobby-spectator', scene: 'lobby-spectator',
     check: async v => {
@@ -528,12 +560,26 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Your role is MERLIN.', 'You are on the good team.', 'Merlin sees all evil people', 'You see BOB and DAVE.'], v.sheet);
       await v.lacks('You are also the ASSASSIN', v.sheet);
+      await v.shown(v.button('Close', v.sheet), 'the Close button');
+      await sheetSpansViewport(v);
     },
     then: async v => {
       await v.key('Escape');
       await v.gone(v.sheet, 'the role sheet');
       await v.press(v.userButton);
       await v.sees('Your role is MERLIN.', v.sheet);
+      // a tap inside leaves it open, a tap on the dimmed page closes it, and the board is
+      // usable afterwards (iOS used to keep the sheet up and the page inert)
+      await v.press(v.text('You see BOB and DAVE.', v.sheet));
+      await sleep(300);
+      await v.sees('Your role is MERLIN.', v.sheet);
+      await v.pressOutside();
+      await v.gone(v.sheet, 'the role sheet');
+      await v.press(v.exact('Roles'));
+      await v.sees('PERCIVAL');
+      await v.press(v.userButton);
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the role sheet');
     } },
   { name: 'game-role-assassin', scene: 'game-role-assassin',
     check: async v => {

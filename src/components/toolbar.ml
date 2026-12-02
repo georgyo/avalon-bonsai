@@ -46,7 +46,7 @@ let view_role_button (local_ graph) =
     ~box_attrs:[ Style.sheet_box ]
     sheet_model
     ~on_close:(Bonsai.return (eff (fun () -> State.set_show_role_sheet false)))
-    ~content:(fun m ~close:_ ->
+    ~content:(fun m ~close ->
       let body =
         if not (D.is_game_in_progress m)
         then
@@ -94,7 +94,11 @@ let view_role_button (local_ graph) =
                   ]
               ])
       in
-      {%html|<div class="bottom-sheet">%{body}</div>|})
+      (* a way out that needs neither Esc nor a tap on the dimmed page *)
+      let close_row =
+        div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
+      in
+      {%html|<div class="bottom-sheet">%{body}%{close_row}</div>|})
     graph;
   let%arr m = State.value () in
   let activator =

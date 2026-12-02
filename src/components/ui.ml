@@ -143,6 +143,14 @@ module Style =
      the look the hand-rolled overlay used to give. */
   .modal_box { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); border: none; background: transparent; padding: 0; overflow: visible; }
   .modal_box::backdrop { background: rgba(0,0,0,0.5); }
+  /* A real element behind the dialog that takes the "tap outside": WebKit on touch
+     devices only turns a tap into a click when the tapped node (or an ancestor below
+     <body>) has a click listener of its own, so a tap on the inert page never reaches
+     toplayer's window-level click-outside listener (iOS could not close a dialog that
+     way). [modal_layer] is display: contents, so the content stays a direct flex item of
+     the toplayer container (the bottom sheet relies on that for its full width). */
+  .modal_layer { display: contents; }
+  .modal_scrim { position: fixed; inset: 0; z-index: -1; -webkit-tap-highlight-color: transparent; }
 
   /* FontAwesome layering; .fa-layers itself is global (index.html) — a centering grid,
      so the numeral needs no manual offset */
@@ -227,7 +235,12 @@ let fa_layers ?(attrs = []) children =
    while [value] is [Some]. The modal is portaled into the browser's top layer, so this is
    a graph-level component returning [unit] rather than a node to splice into the tree.
    Closing (Esc, click-outside, or a [~close]-driven button) runs [on_close]; typically
-   that clears the same [value] option you pass in. *)
+   that clears the same [value] option you pass in.
+
+   The click outside is taken by [modal_scrim], an element of the dialog's own that covers
+   the viewport behind the content (see the stylesheet for why). Toplayer's [Autoclose]
+   still handles Esc; it counts a click on the scrim as inside the dialog, so the two
+   never both close it. *)
 let modal ?(box_attrs = [ Style.modal_box ]) value ~on_close ~content (local_ graph)
   : unit
   =
@@ -246,7 +259,16 @@ let modal ?(box_attrs = [ Style.modal_box ]) value ~on_close ~content (local_ gr
         ~lock_body_scroll:(Bonsai.return true)
         ~content:(fun (local_ _graph) ->
           let%arr v and on_close in
-          content v ~close:on_close)
+          let scrim =
+            N.div
+              ~attrs:
+                [ Style.modal_scrim
+                ; A.create "aria-hidden" "true"
+                ; A.on_click (fun _ -> on_close)
+                ]
+              []
+          in
+          N.div ~attrs:[ Style.modal_layer ] [ scrim; content v ~close:on_close ])
         graph;
       Bonsai.return ()
     | None -> Bonsai.return ()

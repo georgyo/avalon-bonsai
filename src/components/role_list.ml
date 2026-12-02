@@ -18,13 +18,14 @@ let selectable_role_list (local_ graph) =
     ~on_close:
       (let%arr set_info in
        set_info None)
-    ~content:(fun (role : role) ~close:_ ->
+    ~content:(fun (role : role) ~close ->
       div
         ~attrs:[ Ui.overlay_card ]
         [ card_title
             ~attrs:[ Ui.title_bar ]
             [ team_icon role.team; N.h3 [ N.text role.name ] ]
         ; card_text [ N.text role.description ]
+        ; div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
         ])
     graph;
   let%arr m = State.value ()
