@@ -358,18 +358,35 @@ let tooltip_text (s : string) : Vdom.Attr.t =
 
 (* A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
    underline indicator, and clicking tab [i] runs [on_select i]. [tab_attrs] are extra
-   attributes added to every tab button (before the tab classes). *)
-let tab_strip ?(tab_attrs = []) ~active ~on_select labels =
-  let tab_btn idx label =
+   attributes added to every tab button (before the tab classes). It is a tablist named
+   [label], its buttons tabs with [aria-selected]; [aria_labels] (by index) names tabs
+   whose content does not (icon-only ones). Every tab stays in the Tab order, as before:
+   there is no arrow-key roving focus. *)
+let tab_strip ?(tab_attrs = []) ?(aria_labels = []) ?label ~active ~on_select labels =
+  let tab_btn idx content =
+    let name =
+      match List.nth aria_labels idx with
+      | Some name -> [ A.create "aria-label" name ]
+      | None -> []
+    in
     btn
       ~attrs:
         (tab_attrs
+         @ [ A.create "role" "tab"
+           ; A.create "aria-selected" (Bool.to_string (idx = active))
+           ]
+         @ name
          @ if idx = active then [ Style.tab; Style.tab_active ] else [ Style.tab ])
       ~on_click:(on_select idx)
-      label
+      content
   in
   let tabs = List.mapi labels ~f:tab_btn in
-  {%html|<div *{[ Style.tabs ]}>*{tabs}</div>|}
+  let list_attrs =
+    Style.tabs
+    :: A.create "role" "tablist"
+    :: Option.value_map label ~default:[] ~f:(fun l -> [ A.create "aria-label" l ])
+  in
+  {%html|<div *{list_attrs}>*{tabs}</div>|}
 ;;
 
 (* mailto feedback link, styled as a button (port of the Vue "Email"/"Send feedback" btns) *)

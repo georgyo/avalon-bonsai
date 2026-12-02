@@ -138,8 +138,31 @@ let game_missions (local_ graph) =
       in
       card ~attrs:[ bg; Style.mission_panel ] [ card_text [ header; detail; log ] ]
     in
+    let tab_name idx (mission : mission) =
+      let current =
+        if idx = g.current_mission_idx && not (equal_phase (Game.phase g) Assassination)
+        then "current, "
+        else ""
+      in
+      sprintf
+        "Mission %d: %s%s"
+        (idx + 1)
+        current
+        (match mission.state with
+         | Success -> "succeeded"
+         | Fail -> "failed"
+         | M_pending ->
+           sprintf
+             "team of %d%s"
+             mission.team_size
+             (if mission.fails_required > 1
+              then sprintf ", %d fails required" mission.fails_required
+              else ""))
+    in
     let strip =
       tab_strip
+        ~label:"Missions"
+        ~aria_labels:(List.mapi missions ~f:tab_name)
         ~tab_attrs:[ Style.tab_mission ]
         ~active
         ~on_select:set_active

@@ -99,9 +99,16 @@ val tooltip_text : string -> Vdom.Attr.t
 
 (** A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
     underline indicator, and clicking tab [i] runs [on_select i]. [tab_attrs] are extra
-    attributes added to every tab button (before the tab classes). *)
+    attributes added to every tab button (before the tab classes).
+
+    For assistive tech it is a [tablist] named [label] (pass it: "Missions"), each button
+    a [tab] whose [aria-selected] follows [active]. [aria_labels], matched by index, names
+    the tabs whose content does not, e.g. icon-only tabs ("Mission 1: succeeded"); missing
+    entries leave the content as the name. *)
 val tab_strip
   :  ?tab_attrs:Vdom.Attr.t list
+  -> ?aria_labels:string list
+  -> ?label:string
   -> active:int
   -> on_select:(int -> unit Effect.t)
   -> Vdom.Node.t list list

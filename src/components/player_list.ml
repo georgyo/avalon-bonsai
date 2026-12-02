@@ -209,6 +209,7 @@ let game_participants ~selected ~set_selected (local_ graph) =
     let strip =
       (* this strip sits directly on the indigo page, not on a light card *)
       tab_strip
+        ~label:"Participants"
         ~tab_attrs:[ Ui.tab_dark ]
         ~active:(if String.equal tab "players" then 0 else 1)
         ~on_select:(fun i -> set_tab (if i = 0 then "players" else "roles"))

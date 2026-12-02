@@ -120,6 +120,17 @@ class View {
       return dialog && dialog.getAttribute('aria-label') === name;
     }, name), TIMEOUT);
   }
+  // The tablist [list] has exactly the tabs [names], in order, and [selected] is the
+  // selected one.
+  async tabs(list, names, selected) {
+    const tablist = this.page.getByRole('tablist', { name: list, exact: true });
+    await this.shown(tablist, `the tab list ${list}`);
+    let got;
+    await until(`the tabs of ${list}`, async () => {
+      got = await tablist.getByRole('tab').evaluateAll(tabs => tabs.map(t => [t.getAttribute('aria-label') || t.textContent.trim(), t.getAttribute('aria-selected')]));
+      return JSON.stringify(got) === JSON.stringify(names.map(n => [n, String(n === selected)]));
+    }, TIMEOUT).catch(() => { throw new Error(`expected the tabs ${JSON.stringify(names)} of ${list} with ${selected} selected, got ${JSON.stringify(got)}`); });
+  }
   async enabled(locator, what) { await until(`${what} to be enabled`, () => locator.first().isEnabled(), TIMEOUT); }
   async disabled(locator, what) { await until(`${what} to be disabled`, () => locator.first().isDisabled(), TIMEOUT); }
   async value(selector, expected) {
@@ -273,9 +284,11 @@ const VIEWS = [
     } },
   { name: 'login-anonymous', scene: 'login',
     check: async v => {
+      await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Email');
       await v.press(v.exact('Anonymous'));
       await v.gone(v.page.locator('input[type="email"]'), 'the email field');
       await v.shown(v.exact('Login'), 'the Login button');
+      await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Anonymous');
     } },
   { name: 'login-anonymous-error', scene: 'login',
     check: async v => {
@@ -648,7 +661,9 @@ const VIEWS = [
     } },
   { name: 'game-roles-tab', scene: 'game-proposal-other',
     check: async v => {
+      await v.tabs('Participants', ['Players', 'Roles'], 'Players');
       await v.press(v.exact('Roles'));
+      await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
       await v.sees(['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION']);
       await v.lacks(['MORDRED', 'OBERON']);
     },
@@ -760,10 +775,14 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Mission 3', 'Team Size: 2', 'Waiting for DAVE to propose a team of 2']);
       await v.count(v.page.locator('table tr'), 5, 'in-game log rows');
+      // the icon-only mission tabs are named by what they show
+      const missions = ['Mission 1: succeeded', 'Mission 2: failed', 'Mission 3: current, team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.tabs('Missions', missions, missions[2]);
     },
     then: async v => {
       // earlier missions stay reachable from the mission tabs
       await v.press(v.missionTabs.nth(0));
+      await v.tabs('Missions', ['Mission 1: succeeded', 'Mission 2: failed', 'Mission 3: current, team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'], 'Mission 1: succeeded');
       await v.sees(['Mission 1', 'SUCCESS', 'Team: ALICE and BOB']);
       await v.press(v.missionTabs.nth(1));
       await v.sees(['Mission 2', 'FAIL', 'Team: ALICE, BOB and CARL']);
@@ -793,6 +812,8 @@ const VIEWS = [
       await v.sees(['Mission 4', 'Team Size: 5', '2 fails required', 'Propose a team of 5', 'JUDY']);
       await v.count(v.tickableBoxes, 10, 'selectable players');
       await v.count(v.page.locator('table tr'), 10, 'in-game log rows');
+      const tab = v.page.getByRole('tab', { name: 'Mission 4: current, team of 5, 2 fails required', exact: true, selected: true });
+      await v.shown(tab, 'the selected tab Mission 4 (two fails required)');
     } },
 
   // -- the end of a game --
