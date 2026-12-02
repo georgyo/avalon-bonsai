@@ -325,11 +325,41 @@ const VIEWS = [
       await v.shown(v.exact('Login'), 'the Login button');
       await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Anonymous');
     } },
+  { name: 'login-in-flight', scene: 'login',
+    check: async v => {
+      // a sign-in that is under way is not started again, not even from Enter in the
+      // field (which stays enabled)
+      await v.respond(() => new Promise(() => {}));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await sleep(100);
+      await v.key('Enter');
+      await v.disabled(v.exact('Login'), 'the Login button');
+      await v.key('Enter');
+      await sleep(300);
+      await v.called('sendSignInLinkToEmail');
+      await v.press(v.exact('Anonymous'));
+      await v.press(v.exact('Login'));
+      await v.disabled(v.exact('Login'), 'the anonymous Login button');
+      await v.shown(v.spinner, 'its spinner');
+      await v.called('signInAnonymously');
+    } },
+  { name: 'login-anonymous-settled', scene: 'login',
+    check: async v => {
+      // the spinner goes once the sign-in has settled: the login card outlives it, and a
+      // later logout must not find the button stuck
+      await v.respond(call => (call.name === 'signInAnonymously' ? {} : undefined));
+      await v.press(v.exact('Anonymous'));
+      await v.press(v.exact('Login'));
+      await v.called('signInAnonymously');
+      await v.enabled(v.exact('Login'), 'the anonymous Login button');
+      await v.count(v.inlineError, 0, 'inline errors');
+    } },
   { name: 'login-anonymous-error', scene: 'login',
     check: async v => {
       await v.press(v.exact('Anonymous'));
       await v.press(v.exact('Login'));
       await v.shown(v.inlineError, 'an inline error');
+      await v.enabled(v.exact('Login'), 'the Login button');   // free to try again
     },
     then: async v => { await v.called('signInAnonymously'); } },
   { name: 'login-link-error', scene: 'login-link-error',
@@ -441,6 +471,20 @@ const VIEWS = [
       await v.count(v.inlineError, 0, 'inline errors');
       await v.press(v.button('Create Lobby'));
       await v.called('createLobby', { name: 'ZOE' });
+    } },
+  { name: 'lobby-select-join-in-flight', scene: 'lobby-select',
+    check: async v => {
+      // a join that is under way is not sent again by Enter in the code field
+      await v.respond(call => (call.name === 'joinLobby' ? new Promise(() => {}) : undefined));
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', LOBBY);
+      await sleep(100);
+      await v.key('Enter');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby');
+      await v.disabled(v.button('Cancel'), 'Cancel');
+      await v.key('Enter');
+      await sleep(300);
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
     } },
   { name: 'lobby-select-display-name', scene: 'lobby-select-display-name',
     check: async v => {

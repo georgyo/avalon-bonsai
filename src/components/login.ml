@@ -31,6 +31,7 @@ let user_login (local_ graph) =
   let error, set_error = Bonsai.state "" graph in
   let submitting, set_submitting = Bonsai.state false graph in
   let submitted, set_submitted = Bonsai.state false graph in
+  let signing_in, set_signing_in = Bonsai.state false graph in
   let%arr m = State.value ()
   and tab
   and set_tab
@@ -41,25 +42,42 @@ let user_login (local_ graph) =
   and submitting
   and set_submitting
   and submitted
-  and set_submitted in
+  and set_submitted
+  and signing_in
+  and set_signing_in in
+  (* Both submits do nothing while one is in flight. Enter in the email field, which stays
+     enabled, would send another sign-in email; a second click on the anonymous Login
+     would create another anonymous account. *)
   let submit_email =
-    eff (fun () ->
-      run (set_submitting true);
-      run (set_error "");
-      Email_auth.submit_email_addr
-        ~auth:(State.auth ())
-        email
-        ~on_ok:(fun () ->
-          run (set_submitted true);
-          run (set_submitting false))
-        ~on_err:(fun e ->
-          run (set_error e);
-          run (set_submitting false)))
+    if submitting
+    then Effect.Ignore
+    else
+      eff (fun () ->
+        run (set_submitting true);
+        run (set_error "");
+        Email_auth.submit_email_addr
+          ~auth:(State.auth ())
+          email
+          ~on_ok:(fun () ->
+            run (set_submitted true);
+            run (set_submitting false))
+          ~on_err:(fun e ->
+            run (set_error e);
+            run (set_submitting false)))
   in
   let anon =
-    eff (fun () ->
-      run (set_error "");
-      State.sign_in_anonymously ~on_err:(fun e -> run (set_error e)) ())
+    if signing_in
+    then Effect.Ignore
+    else
+      eff (fun () ->
+        run (set_error "");
+        run (set_signing_in true);
+        State.sign_in_anonymously
+          ~on_ok:(fun () -> run (set_signing_in false))
+          ~on_err:(fun e ->
+            run (set_error e);
+            run (set_signing_in false))
+          ())
   in
   let field_err = error_text error in
   let alert =
@@ -110,7 +128,9 @@ let user_login (local_ graph) =
   let anon_pane =
     div
       ~attrs:[ Ui.pa_4; Style.login_form ]
-      [ btn ~attrs:[ Ui.primary ] ~on_click:anon [ N.text "Login" ]; field_err ]
+      [ btn ~attrs:[ Ui.primary ] ~loading:signing_in ~on_click:anon [ N.text "Login" ]
+      ; field_err
+      ]
   in
   let heading =
     {%html|<span *{[ Style.welcome_heading ]}>Avalon: The Resistance <span *{[ Style.online ]}>Online</span></span>|}

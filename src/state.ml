@@ -938,8 +938,8 @@ let logout () =
     (auth ())
 ;;
 
-let sign_in_anonymously ?(on_err = noop_err) () =
-  Auth.sign_in_anonymously (auth ()) ~on_err:(fun e ->
+let sign_in_anonymously ?(on_ok = noop_ok) ?(on_err = noop_err) () =
+  Auth.sign_in_anonymously (auth ()) ~on_ok ~on_err:(fun e ->
     on_err (Email_auth.error_message e))
 ;;
 

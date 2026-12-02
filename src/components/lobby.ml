@@ -132,30 +132,38 @@ let lobby_select (local_ graph) =
     | Some rule_error -> rule_error
     | None -> error
   in
+  (* Neither does anything while it is in flight, or while the server would refuse it:
+     Enter in the code field, which stays enabled, would send the request again. *)
   let do_create =
-    eff (fun () ->
-      run (set_error "");
-      run (set_creating true);
-      State.create_lobby
-        ~name:name_sent
-        ~on_ok:(fun () -> run (set_creating false))
-        ~on_err:(fun e ->
-          run (set_error e);
-          run (set_creating false))
-        ())
+    if creating || not name_ok
+    then Effect.Ignore
+    else
+      eff (fun () ->
+        run (set_error "");
+        run (set_creating true);
+        State.create_lobby
+          ~name:name_sent
+          ~on_ok:(fun () -> run (set_creating false))
+          ~on_err:(fun e ->
+            run (set_error e);
+            run (set_creating false))
+          ())
   in
   let do_join =
-    eff (fun () ->
-      run (set_error "");
-      run (set_joining true);
-      State.join_lobby
-        ~name:name_sent
-        ~lobby:lobby_sent
-        ~on_ok:(fun () -> run (set_joining false))
-        ~on_err:(fun e ->
-          run (set_error e);
-          run (set_joining false))
-        ())
+    if joining || not (name_ok && lobby_ok)
+    then Effect.Ignore
+    else
+      eff (fun () ->
+        run (set_error "");
+        run (set_joining true);
+        State.join_lobby
+          ~name:name_sent
+          ~lobby:lobby_sent
+          ~on_ok:(fun () -> run (set_joining false))
+          ~on_err:(fun e ->
+            run (set_error e);
+            run (set_joining false))
+          ())
   in
   let form =
     if not show_lobby_input
@@ -191,10 +199,7 @@ let lobby_select (local_ graph) =
           ~autocomplete:"off"
           ~value:lobby
           ~on_input:set_lobby
-          ~extra:
-            [ A.create "enterkeyhint" "go"
-            ; on_enter (if lobby_ok then do_join else Effect.Ignore)
-            ]
+          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join ]
           ()
       ; error_text (shown_error (Avalonlib.lobby_code_error lobby_sent))
       ; div

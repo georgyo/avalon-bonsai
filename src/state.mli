@@ -121,7 +121,13 @@ val propose_team
 val do_mission : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit
 val assassinate : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val logout : unit -> unit
-val sign_in_anonymously : ?on_err:(string -> unit) -> unit -> unit
+
+val sign_in_anonymously
+  :  ?on_ok:(unit -> unit)
+  -> ?on_err:(string -> unit)
+  -> unit
+  -> unit
+
 val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit
