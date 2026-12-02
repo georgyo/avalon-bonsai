@@ -54,5 +54,9 @@ A full-page screenshot of the end-game dialog is written to `$SHOTS_DIR/endgame.
 - `play.cjs` covers a full all-approve game (`MODE=good`) and evil sabotage (`MODE=evil`,
   Mission Failed rendering). It always approves proposals, so proposal rejection,
   re-proposal and the hammer are not automated, and nothing asserts the achievements list.
+- Setup (page load, login, create/join lobby, start, reading the roles) waits for the app
+  state it needs instead of sleeping, and a step that does not happen ends the run at
+  once with `step failed: <player>: <step>` — for example a 404 from `serve.cjs`, or the
+  server's own message when it rejects a join.
 - The exit status is 0 when an end-game dialog appears and no uncaught page error was
   logged; it does not check which side won.
