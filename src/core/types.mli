@@ -138,7 +138,7 @@ type stats =
   ; good : int
   ; wins : int
   ; good_wins : int
-  ; playtime_seconds : int
+  ; playtime_seconds : float
   }
 [@@deriving sexp, equal, compare]
 

@@ -19,6 +19,7 @@ val keys : any -> string list
 val field_string : ?default:string -> any -> string -> string
 val field_string_opt : any -> string -> string option
 val field_int : ?default:int -> any -> string -> int
+val field_float : ?default:float -> any -> string -> float
 val field_bool : ?default:bool -> any -> string -> bool
 val field_str_list : any -> string -> string list
 

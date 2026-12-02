@@ -57,6 +57,11 @@ let field_int ?(default = 0) obj key =
   if is_nullish v then default else to_int v
 ;;
 
+let field_float ?(default = 0.) obj key =
+  let v = get obj key in
+  if is_nullish v then default else to_float v
+;;
+
 let field_bool ?(default = false) obj key =
   let v = get obj key in
   if is_nullish v then default else to_bool v

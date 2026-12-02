@@ -85,7 +85,7 @@ let stats (v : Ffi.any) : stats =
   ; good = Ffi.field_int v "good"
   ; wins = Ffi.field_int v "wins"
   ; good_wins = Ffi.field_int v "good_wins"
-  ; playtime_seconds = Ffi.field_int v "playtimeSeconds"
+  ; playtime_seconds = Ffi.field_float v "playtimeSeconds"
   }
 ;;
 

@@ -164,11 +164,11 @@ type stats =
   ; good : int
   ; wins : int
   ; good_wins : int
-  ; playtime_seconds : int
+  ; playtime_seconds : float
   }
 [@@deriving sexp, equal, compare]
 
-let empty_stats = { games = 0; good = 0; wins = 0; good_wins = 0; playtime_seconds = 0 }
+let empty_stats = { games = 0; good = 0; wins = 0; good_wins = 0; playtime_seconds = 0. }
 
 type user_data =
   { uid : string
