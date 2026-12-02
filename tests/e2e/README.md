@@ -50,8 +50,9 @@ up only there, as a blank page (the run fails at the login screen and lists the
 `"unknown zone"` page error). `play.cjs` is only ever run by hand, against production, so
 it is no regression guard for the polyfill: the automated WebKit check is the hermetic
 `offline.cjs` run with `BROWSER=webkit`, which loads the same release bundle with no
-backend at all. `BROWSER_PATH` launches a specific executable instead of the
-one Playwright bundles for that engine (`CHROME` is still honoured for Chromium).
+backend at all, and which CI runs on every push ([In CI](#in-ci)). `BROWSER_PATH`
+launches a specific executable instead of the one Playwright bundles for that engine
+(`CHROME` is still honoured for Chromium).
 
 Playwright is not a dependency of this repository and nothing here pins a version. Install
 it once outside the tree (for example `npm install playwright && npx playwright install
@@ -221,4 +222,33 @@ Firestore's WebChannel framing, so a Firebase upgrade can break the suite withou
 client being wrong; `VERBOSE=1` shows the Firestore side of a run.
 
 Both suites were written against Playwright 1.61 and pass in its Chromium, WebKit and
-Firefox.
+Firefox, and in the Playwright 1.64 that nixpkgs carries (below).
+
+### In CI
+
+The `e2e` flake check runs both suites, in Chromium and in WebKit, against the bundle
+`nix build` makes and a release build of the harness, inside the Nix build sandbox
+(which has no network either). Playwright and its browsers come from nixpkgs
+(`playwright-driver` and `playwright-driver.browsers`), so nothing needs installing:
+
+```sh
+nix build -L .#checks.x86_64-linux.e2e     # or: nix flake check
+```
+
+The `e2e` job in `.github/workflows/nix.yml` runs it after `nix-build`, and
+`deploy-pages` waits for both. To reproduce a CI failure outside the sandbox, point the
+suites at the same pieces (from the repository root; `--inputs-from .` takes the
+nixpkgs that `flake.lock` pins):
+
+```sh
+export PLAYWRIGHT=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#playwright-driver)
+export PLAYWRIGHT_BROWSERS_PATH=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#playwright-driver.browsers)
+export BUNDLE_DIR=$(nix build --no-link --print-out-paths) HARNESS_DIR=$(nix build --no-link --print-out-paths .#harness)
+BROWSER=webkit node tests/e2e/offline.cjs
+```
+
+That WebKit build also needs an EGL driver: unless the host provides one where Nix
+programs look (`/run/opengl-driver` on NixOS), export the Mesa variables the check sets
+in `flake.nix` (`__EGL_VENDOR_LIBRARY_FILENAMES` and the three after it) as well, or it
+closes as soon as a page opens. The check's `FONTCONFIG_FILE` (Roboto and DejaVu) is what
+makes text measure the same as in CI.

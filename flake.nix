@@ -378,11 +378,73 @@
             runHook postInstallCheck
           '';
         };
+
+        # The scene harness (harness/): the real UI mounted on fabricated models, which
+        # tests/e2e/fixture.cjs walks through. A test tool, never part of the deployed site.
+        harness = pkgs.stdenv.mkDerivation {
+          pname = "avalon-bonsai-harness";
+          inherit (avalon-bonsai) version src buildInputs;
+          buildPhase = ''
+            runHook preBuild
+            export HOME=$TMPDIR
+            export DUNE_CACHE=disabled
+            dune build --profile release harness/main.bc.js harness/index.html
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            mkdir -p $out
+            cp _build/default/harness/main.bc.js _build/default/harness/index.html $out/
+            runHook postInstall
+          '';
+        };
+
+        # The hermetic browser suites (tests/e2e/README.md): fixture.cjs on the harness and
+        # offline.cjs on the bundle that gets deployed, in Chromium and in WebKit. WebKit is
+        # the engine that, like Safari, has no native Temporal, so it is what runs the
+        # bundled polyfill. nixpkgs' playwright-driver is the playwright-core package, and
+        # playwright-driver.browsers the browser builds that version drives. The build
+        # sandbox has no network, on top of the suites' own guards.
+        e2e =
+          pkgs.runCommand "avalon-bonsai-e2e"
+            {
+              nativeBuildInputs = [ pkgs.nodejs ];
+              PLAYWRIGHT = pkgs.playwright-driver;
+              PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+              PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+              HARNESS_DIR = harness;
+              BUNDLE_DIR = avalon-bonsai;
+              # The sandbox has no fonts: without any, text has no size, and Playwright
+              # takes it for hidden. Roboto is the face index.html loads from Google Fonts
+              # (stubbed out in these runs); DejaVu covers the glyphs it lacks. With DejaVu
+              # alone, WebKit gives some inline text a zero-height box.
+              FONTCONFIG_FILE = pkgs.makeFontsConf {
+                fontDirectories = [
+                  pkgs.roboto
+                  pkgs.dejavu_fonts
+                ];
+              };
+              # WebKit (WPE) cannot start without an EGL display, and the sandbox has no
+              # GPU: point libglvnd at Mesa, which renders in software.
+              __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+              LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
+              GBM_BACKENDS_PATH = "${pkgs.mesa}/lib/gbm";
+              LIBGL_ALWAYS_SOFTWARE = "1";
+            }
+            ''
+              export HOME=$TMPDIR
+              for engine in chromium webkit; do
+                BROWSER=$engine node ${self}/tests/e2e/fixture.cjs
+                BROWSER=$engine node ${self}/tests/e2e/offline.cjs
+              done
+              touch $out
+            '';
       in
       {
         packages = {
           default = avalon-bonsai;
           avalon-bonsai = avalon-bonsai;
+          inherit harness;
 
           # A git source whose fragment is a branch rather than an explicit sha1 cannot be
           # fetched in pure evaluation mode, which would defeat materialization. This
@@ -422,8 +484,12 @@
         };
 
         # `nix flake check` builds the bundle, runs the unit tests, type-checks every
-        # library and executable in the dev profile, and smoke-loads the bundle in Node.
-        checks.default = avalon-bonsai;
+        # library and executable in the dev profile, and smoke-loads the bundle in Node
+        # (default); then runs the hermetic browser suites against it (e2e).
+        checks = {
+          default = avalon-bonsai;
+          inherit e2e;
+        };
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [ avalon-bonsai ];
