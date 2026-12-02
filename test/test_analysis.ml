@@ -257,19 +257,28 @@ let%test_unit "By the skin of our teeth: a mission that reached the hammer is sk
 
 (* Degenerate inputs must not raise. An empty player list skips the badge (the seat modulo
    would divide by zero), matching the hammer guard in game.ml. A proposer who is not in
-   the player list counts from "seat -1" as in the JS: approved on the 1st proposal, the
-   hammer is seat 3 = DAVE. *)
+   the player list counts from "seat -1" as in the JS. Approved on the 1st proposal, the
+   hammer is seat (-1 + 4) = 3 = DAVE (evil); that alone would not tell seat -1 from seat
+   0, whose hammer EVE is evil too. Approved on the 2nd proposal it is seat (-1 + 3) = 2 =
+   CARL (good), where counting from seat 0 would land on DAVE and award the badge. *)
 let%test_unit "By the skin of our teeth: empty player list and unknown proposer" =
-  let m3 = [ Fixtures.approved "ZED" [ "ALICE"; "BOB" ] ] in
+  let first = [ Fixtures.approved "ZED" [ "ALICE"; "BOB" ] ] in
+  let second =
+    [ Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
+    ; Fixtures.approved "ZED" [ "ALICE"; "BOB" ]
+    ]
+  in
   [%test_result: string]
     (lines
-       [ skin_of_our_teeth (two_fails_then ~players:[] m3)
-       ; skin_of_our_teeth (two_fails_then m3)
+       [ skin_of_our_teeth (two_fails_then ~players:[] first)
+       ; skin_of_our_teeth (two_fails_then first)
+       ; skin_of_our_teeth (two_fails_then second)
        ])
     ~expect:
       (lines
          [ "<absent>"
          ; "Good came close to losing on mission 3 when evil team had hammer"
+         ; "<absent>"
          ])
 ;;
 
