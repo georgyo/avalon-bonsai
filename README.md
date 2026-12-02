@@ -9,24 +9,31 @@ email-link), Firestore real-time listeners, and the REST server at
 ## Layout
 
 ```
-src/core/    avalon_core — pure, JS-free game logic (util, types, avalonlib, game,
-             analysis): roles, derived state, achievements. This is the unit-tested library.
-src/         avalon — the js_of_ocaml / Bonsai client:
-  ffi          low-level js_of_ocaml helpers (fetch, promises, window/location)
-  parse        Firestore JS objects -> typed model
-  api          REST client (POST /api/*)
-  toast        imperative toast (replaces vue-toastification)
-  state        reactive store: Model in a Bonsai.Expert.Var; Firebase listeners + actions
-  style        co-located component CSS via ppx_css (replaces Vuetify's styles)
-  view         all UI components in Vdom (replaces the Vuetify components)
+src/core/        avalon_core — pure, JS-free game logic (util, types, avalonlib, game,
+                 analysis): roles, derived state, achievements. This is the unit-tested library.
+src/             avalon — the client runtime (an unwrapped library):
+  ffi              low-level js_of_ocaml helpers (fetch, promises, window/location)
+  parse            Firestore JS objects -> typed model
+  api              REST client (POST https://api.avalon.onl/api/*)
+  toast            imperative toast (replaces vue-toastification)
+  email_auth       email-link sign-in (screens the address, then Firebase emails the link)
+  state            reactive store: Model in a Bonsai.Expert.Var; Firebase listeners + actions
+src/components/  avalon_components — all UI as Vdom (replaces the Vuetify components); each
+                 module co-locates its CSS via ppx_css and its markup via ppx_html:
+  ui               shared node helpers and the hand-rolled Vuetify replacements
+  view             application root (screen switch) and the run_app entry point
+  login, lobby, role_list, toolbar, game_board, missions, player_list, actions,
+  modals, summary_table, achievements, stats
 extjs/firebase/  firebase — typed bindings to the Firebase v13 modular SDK
 extjs/temporal/  temporal_shim — vendored Temporal polyfill (core's jsoo timezone loader
-               needs it on browsers without native Temporal, i.e. Safari/iOS)
-test/        avalon_tests — inline_test suites over avalon_core
+                 needs it on browsers without native Temporal, i.e. Safari/iOS)
+test/            avalon_tests — inline_test suites over avalon_core
+tests/smoke/     network-free Node smoke test of the built bundle
+tests/e2e/       Playwright tests against the live backend, and a static file server
 bin/
-  main.ml             entry point
+  main.ml          entry point
 web/
-  index.html          loads FontAwesome/MDI fonts, the global CSS, and the bundle
+  index.html       loads FontAwesome/MDI fonts, the global CSS, and the bundle
 ```
 
 ## Prerequisites
@@ -121,8 +128,9 @@ server works:
 node tests/e2e/serve.cjs   # serves _build/default/bin on :8123
 ```
 
-Then open `http://localhost:8123/`. Anonymous login, the lobby list, and live stats work
-directly against the production Firebase project, and `api.avalon.onl` serves CORS
+Then open `http://localhost:8123/`. Anonymous login and the Firestore listeners (the user,
+lobby and role documents, which carry the live game and the stats) work directly against
+the production Firebase project, and `api.avalon.onl` serves CORS
 headers for allowed origins (`ocaml.avalon.onl`, `avalon.onl`, `localhost`,
 `127.0.0.1` — the nginx map in georgyo/nix-conf), so the lobby/game REST calls work from
 localhost too. Serving from an origin outside that list gets no
