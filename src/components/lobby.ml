@@ -44,39 +44,63 @@ let reorder_to list ~name ~target_idx =
 (* ---- LobbySelect ---- *)
 let lobby_select (local_ graph) =
   let name, set_name = Bonsai.state "" graph in
-  (* Pre-fill the name field from the signed-in user. Firebase auth resolves after the
-     graph is built, so a one-shot read at build time would miss it: instead watch the
-     user's name and seed the field when it becomes available, but only while the field is
-     still empty (peeked at callback time) so user typing is never clobbered. Only with a
-     name the server takes, though: a name that is not one (a Firebase display name such
-     as "John Smith") would sit in the field looking fine and get refused. *)
-  let peek_name = Bonsai.peek name graph in
-  let user_name =
-    let%arr m = State.value () in
-    match m.user with
-    | Some u when Option.is_none (Avalonlib.name_error u.name) -> u.name
-    | Some _ | None -> ""
-  in
-  let () =
-    Bonsai.Edge.on_change
-      user_name
-      ~equal:String.equal
-      ~callback:
-        (let%arr set_name and peek_name in
-         fun user_name ->
-           if String.is_empty user_name
-           then Effect.Ignore
-           else (
-             match%bind.Effect peek_name with
-             | Bonsai.Computation_status.Active "" -> set_name user_name
-             | Active _ | Inactive -> Effect.Ignore))
-      graph
-  in
   let lobby, set_lobby = Bonsai.state "" graph in
   let error, set_error = Bonsai.state "" graph in
   let show_lobby_input, set_show_lobby_input = Bonsai.state false graph in
   let creating, set_creating = Bonsai.state false graph in
   let joining, set_joining = Bonsai.state false graph in
+  (* Pre-fill the name field from the signed-in user. Firebase auth resolves after the
+     graph is built, so a one-shot read at build time would miss it: instead watch the
+     user's name and seed the field when it becomes available, but only while the field is
+     still empty (peeked at callback time) so user typing is never clobbered. Only with a
+     name the server takes, though: a name that is not one (a Firebase display name such
+     as "John Smith") would sit in the field looking fine and get refused.
+
+     The component outlives a sign-in: it is the same one for whoever signs in next, also
+     without a reload when one account replaces another. So when the account changes, the
+     form starts over, with the new player's name rather than whatever the previous one
+     left in it. *)
+  let peek_name = Bonsai.peek name graph in
+  let player =
+    let%arr m = State.value () in
+    Option.map m.user ~f:(fun u ->
+      u.uid, if Option.is_none (Avalonlib.name_error u.name) then u.name else "")
+  in
+  let () =
+    Bonsai.Edge.on_change'
+      player
+      ~equal:[%equal: (string * string) option]
+      ~callback:
+        (let%arr set_name
+         and peek_name
+         and set_lobby
+         and set_error
+         and set_show_lobby_input
+         and set_creating
+         and set_joining in
+         fun previous player ->
+           let uid = Option.map ~f:fst in
+           let user_name = Option.value_map player ~default:"" ~f:snd in
+           match previous with
+           | Some previous when not ([%equal: string option] (uid previous) (uid player))
+             ->
+             Effect.Many
+               [ set_name user_name
+               ; set_lobby ""
+               ; set_error ""
+               ; set_show_lobby_input false
+               ; set_creating false
+               ; set_joining false
+               ]
+           | Some _ | None ->
+             if String.is_empty user_name
+             then Effect.Ignore
+             else (
+               match%bind.Effect peek_name with
+               | Bonsai.Computation_status.Active "" -> set_name user_name
+               | Active _ | Inactive -> Effect.Ignore))
+      graph
+  in
   let%arr m = State.value ()
   and name
   and set_name

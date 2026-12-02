@@ -449,6 +449,24 @@ const VIEWS = [
       await v.disabled(v.button('Create Lobby'), 'Create Lobby');
       await v.count(v.inlineError, 0, 'inline errors');
     } },
+  { name: 'lobby-select-account-switch', scene: 'lobby-select-new',
+    check: async v => {
+      // the picker is one component for whoever signs in: when another account takes
+      // over without a reload, the form starts over with that player's name
+      await v.fill('input[placeholder="Your Name"]', 'zoe');
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', 'x1');
+      await v.sees('Lobby code is 3 letters (A-Z)');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.value('input[placeholder="Your Name"]', 'ALICE');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.enabled(v.button('Create Lobby'), 'Create Lobby');
+    },
+    then: async v => {
+      await v.page.evaluate(() => __scene('lobby-select-new'));
+      await v.value('input[placeholder="Your Name"]', '');
+      await v.disabled(v.button('Create Lobby'), 'Create Lobby');
+    } },
   { name: 'lobby-select-code-rules', scene: 'lobby-select',
     check: async v => {
       await v.press(v.button('Join Lobby'));
