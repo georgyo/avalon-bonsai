@@ -584,6 +584,19 @@ const VIEWS = [
       await sleep(300);
       await v.count(v.dialog, 0, 'open dialogs');
     } },
+  { name: 'lobby-quit-in-flight', scene: 'lobby-member-5',
+    check: async v => {
+      // until the server answers, Quit waits for it: on a slow connection a second press
+      // would send the request again, and its "You are not in that lobby" would report a
+      // failure of what had worked
+      await v.respond(call => (call.name === 'leaveLobby' ? new Promise(() => {}) : undefined));
+      await v.press(v.quitButton);
+      await v.press(v.button('Leave Lobby', v.dialog));
+      await v.gone(v.dialog, 'the quit dialog');
+      await v.disabled(v.quitButton, 'the Quit button');
+      await v.shown(v.quitButton.locator('[class*="spinner"]'), 'its spinner');
+      await v.called('leaveLobby', { lobby: LOBBY });
+    } },
   { name: 'lobby-toast', scene: 'lobby-admin-5',
     check: async v => {
       await v.page.evaluate(() => __harness.toast('FRANK joined the lobby'));
@@ -905,6 +918,9 @@ const VIEWS = [
     then: async v => {
       await v.press(v.button('Cancel Game', v.dialog));
       await v.called('cancelGame', { lobby: LOBBY, name: 'CARL' });
+      // the request failed (offline): said once, and Quit is back for another try
+      await v.count(v.page.locator('.toast.toast-error'), 1, 'error toast');
+      await v.enabled(v.quitButton, 'the Quit button');
     } },
 
   // -- a game: mission --

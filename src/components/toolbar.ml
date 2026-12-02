@@ -131,26 +131,40 @@ let view_role_button (local_ graph) =
 
 (* ---- QuitButton (private) ---- *)
 (* A confirmation dialog on the shared [Ui.modal] (focus trap, Esc and click outside,
-   inert background, body-scroll lock); its open state is local. *)
+   inert background, body-scroll lock); its open state is local. Once confirmed, the
+   button waits for the server's answer, as the Vue client's did: on a slow connection a
+   second press would otherwise send the request again, and its answer ("You are not in
+   that lobby") would report a failure of what had in fact worked. *)
 let quit_button (local_ graph) =
   let is_open, set_open = Bonsai.state false graph in
+  let quitting, set_quitting = Bonsai.state false graph in
   let dialog_model =
     let%arr is_open
-    and m = State.value () in
-    if is_open then Some m else None
+    and m = State.value ()
+    and set_quitting in
+    if is_open then Some (m, set_quitting) else None
   in
   let action_desc m = if D.is_game_in_progress m then "Cancel Game" else "Leave Lobby" in
   Ui.modal
     dialog_model
-    ~label:(fun m -> action_desc m ^ "?")
+    ~label:(fun (m, _) -> action_desc m ^ "?")
     ~on_close:
       (let%arr set_open in
        set_open false)
-    ~content:(fun m ~close ->
+    ~content:(fun (m, set_quitting) ~close ->
       let in_game = D.is_game_in_progress m in
       let confirm =
         Effect.Many
-          [ eff (fun () -> if in_game then State.cancel_game () else State.leave_lobby ())
+          [ set_quitting true
+          ; eff (fun () ->
+              let on_ok () = run (set_quitting false) in
+              let on_err msg =
+                Toast.show ~kind:`Error msg;
+                run (set_quitting false)
+              in
+              if in_game
+              then State.cancel_game ~on_ok ~on_err ()
+              else State.leave_lobby ~on_ok ~on_err ())
           ; close
           ]
       in
@@ -169,11 +183,12 @@ let quit_button (local_ graph) =
             ]
         ])
     graph;
-  let%arr set_open in
+  let%arr set_open and quitting in
   let activator =
     (* named for when the label is hidden (phones), and for its icon *)
     btn
       ~attrs:[ Ui.outlined; Style.quit_btn; A.create "aria-label" "Quit" ]
+      ~loading:quitting
       ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]
