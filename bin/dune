@@ -25,8 +25,12 @@
   (pps ppx_jane js_of_ocaml-ppx bonsai.ppx_bonsai))
  (modes js))
 
+; the static files of web/, next to the bundle, so that _build/default/bin is the site
+
 (rule
- (target index.html)
- (deps ../web/index.html)
+ (targets index.html favicon.ico)
+ (deps ../web/index.html ../web/favicon.ico)
  (action
-  (copy %{deps} %{target})))
+  (progn
+   (copy ../web/index.html index.html)
+   (copy ../web/favicon.ico favicon.ico))))

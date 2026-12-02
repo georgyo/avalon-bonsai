@@ -126,3 +126,17 @@ val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit
 val set_player_list : string list -> unit
+
+(** Test-only seam for the offline scene harness ([harness/], see tests/e2e/README.md),
+    which mounts the real UI on fabricated models instead of Firebase snapshots. Nothing
+    in the application may use it: outside a test the model is written only by the
+    listeners and actions above. *)
+module For_testing : sig
+  (** The model at startup, before any Firebase callback: the base every fabricated model
+      is derived from, so fixtures pick up the default role selection and any field added
+      to {!Model.t} later. *)
+  val initial : Model.t
+
+  (** Replace the whole model, exactly as a snapshot listener does. *)
+  val set_model : Model.t -> unit
+end

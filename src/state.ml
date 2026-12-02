@@ -312,7 +312,7 @@ let unsubscribe_from_lobby () =
    instead. *)
 let on_callback_exn exn =
   Console.console##error (Js.string (Exn.to_string exn));
-  Toast.show "Received malformed data from the server"
+  Toast.show ~kind:`Error "Received malformed data from the server"
 ;;
 
 (* A snapshot listener's error is terminal ("No further callbacks will occur"): the
@@ -380,7 +380,7 @@ let lobby_doc_updated snap =
               Api.login
                 ~auth:(auth ())
                 ~on_err:(fun _ ->
-                  Toast.show "Couldn't clear your old lobby — try reloading.")
+                  Toast.show ~kind:`Error "Couldn't clear your old lobby — try reloading.")
                 (Auth.User.email u)
             | None -> ());
            Toast.show (sprintf "Lobby %s no longer exists" lob.name))
@@ -728,7 +728,9 @@ let on_auth_state_changed (user : Auth.User.t option) =
        creates the user doc; otherwise createLobby fails with "No such user". Should it
        fail, [ensure_login] has another go when it matters. *)
     login user ~on_err:(fun _ ->
-      Toast.show "Couldn't reach the game server. Some actions may fail — try reloading.");
+      Toast.show
+        ~kind:`Error
+        "Couldn't reach the game server. Some actions may fail — try reloading.");
     user_doc_unsub := Some (listen_to_user_doc user);
     Firestore.get_doc
       (Firestore.doc (firestore ()) [ "stats"; "global" ])
@@ -767,7 +769,7 @@ let noop_err (_ : string) = ()
 
 (* Default error handler for fire-and-observe actions whose callers don't show an inline
    error: surface the failure as a toast rather than silently dropping it. *)
-let toast_err (msg : string) = Toast.show msg
+let toast_err (msg : string) = Toast.show ~kind:`Error msg
 
 (* A 2xx response whose body isn't the expected JSON (Api hands us an empty object when
    the body fails to parse) has no usable "lobby" field — nor has one where it is not a
@@ -850,7 +852,7 @@ let leave_lobby ?(lobby = lobby_name ()) () =
           })))
     ~on_err:(fun msg ->
       settled ();
-      Toast.show msg)
+      toast_err msg)
     ()
 ;;
 
@@ -929,7 +931,8 @@ let assassinate ?(on_ok = noop_ok) ?(on_err = toast_err) target =
 
 let logout () =
   Auth.sign_out
-    ~on_error:(fun e -> Toast.show ("Logout failed: " ^ Email_auth.error_message e))
+    ~on_error:(fun e ->
+      Toast.show ~kind:`Error ("Logout failed: " ^ Email_auth.error_message e))
     (auth ())
 ;;
 
@@ -951,3 +954,12 @@ let toggle_role ~name ~selected =
 
 let set_modal modal = update ~f:(fun m -> { m with modal })
 let set_show_role_sheet b = update ~f:(fun m -> { m with show_role_sheet = b })
+
+(* ---- test-only seam ---- *)
+
+(* Used only by the offline scene harness ([harness/]), which is a separate executable:
+   the deployed bundle never calls this. See the mli. *)
+module For_testing = struct
+  let initial = Model.initial
+  let set_model = set
+end

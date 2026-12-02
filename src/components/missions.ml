@@ -16,6 +16,11 @@ module Style =
     {|
   /* mission tabs keep a light-blue fill (Vuetify bg-light-blue-lighten-4) under the indicator */
   .tab_mission { background: #b3e5fc; border-radius: 0; }
+  /* keep the fill on hover: Ui's .tab:hover would replace it with a 4% black over the
+     indigo page (the doubled class outranks it whatever the stylesheet order) */
+  @media (hover: hover) {
+    .tab_mission.tab_mission:hover:not(:disabled) { background: #acdcf2; }
+  }
   .mission_panel { margin-top: 4px; }
   .bg_fail { background: #ffcdd2; }
   .bg_success { background: #c8e6c9; }
@@ -138,8 +143,31 @@ let game_missions (local_ graph) =
       in
       card ~attrs:[ bg; Style.mission_panel ] [ card_text [ header; detail; log ] ]
     in
+    let tab_name idx (mission : mission) =
+      let current =
+        if idx = g.current_mission_idx && not (equal_phase (Game.phase g) Assassination)
+        then "current, "
+        else ""
+      in
+      sprintf
+        "Mission %d: %s%s"
+        (idx + 1)
+        current
+        (match mission.state with
+         | Success -> "succeeded"
+         | Fail -> "failed"
+         | M_pending ->
+           sprintf
+             "team of %d%s"
+             mission.team_size
+             (if mission.fails_required > 1
+              then sprintf ", %d fails required" mission.fails_required
+              else ""))
+    in
     let strip =
       tab_strip
+        ~label:"Missions"
+        ~aria_labels:(List.mapi missions ~f:tab_name)
         ~tab_attrs:[ Style.tab_mission ]
         ~active
         ~on_select:set_active

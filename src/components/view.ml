@@ -157,7 +157,7 @@ let app (local_ graph) =
       then
         div
           ~attrs:[ Ui.container; Ui.center; Ui.fill ]
-          [ {%html|<div *{[ Ui.spinner_lg ]}></div>|}
+          [ {%html|<div *{[ Ui.spinner_lg; Vdom.Attr.create "role" "progressbar"; Vdom.Attr.create "aria-label" "Loading Avalon" ]}></div>|}
           ; div ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.mt_4 ] ways_out
           ]
       else if not (D.is_logged_in m)

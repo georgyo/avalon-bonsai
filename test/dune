@@ -1,7 +1,9 @@
 (library
  (name avalon_tests)
  (libraries core avalon_core)
- (inline_tests)
+ ; test_csp checks the Content-Security-Policy hashes in web/index.html
+ (inline_tests
+  (deps ../web/index.html))
  (flags
   (:standard -w +70 -warn-error +70))
  (preprocess

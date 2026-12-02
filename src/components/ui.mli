@@ -28,36 +28,90 @@ val btn
   -> Vdom.Node.t list
   -> Vdom.Node.t
 
-val fa : ?color:string -> string -> string -> Vdom.Node.t
-val mdi : string -> Vdom.Node.t
+(** [fa kind name] is a Font Awesome icon ([fa "fas" "fa-user"]). It is hidden from
+    assistive tech ([aria-hidden]), as decoration beside a text label, unless [label] is
+    given: then it is an image with that accessible name. An icon-only button needs an
+    [aria-label] of its own instead (see [icon_button]). [fixed_width] (default [false])
+    gives every icon the same width, for icons in a column. *)
+val fa
+  :  ?color:string
+  -> ?fixed_width:bool
+  -> ?label:string
+  -> string
+  -> string
+  -> Vdom.Node.t
+
+(** A button that shows only [icon] (e.g. [fa "fas" "fa-xmark"]), named [label] for
+    assistive tech and voice control ("Kick BOB"). [attrs] are added after the [icon_btn]
+    class and the name. *)
+val icon_button
+  :  ?attrs:Vdom.Attr.t list
+  -> ?disabled:bool
+  -> label:string
+  -> on_click:unit Effect.t
+  -> Vdom.Node.t
+  -> Vdom.Node.t
+
+(** The good/evil team icon, labelled "Good team" / "Evil team". *)
 val team_icon : team -> Vdom.Node.t
+
 val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
+
 (** A centered, dimmed, focus-trapped, Esc/click-outside-closable modal (toplayer), shown
     while [value] is [Some]. Portaled into the browser's top layer, so it returns [unit]
     rather than a node to splice into the tree; closing runs [on_close] (which typically
     clears the same [value] option). [content] receives the [Some] payload and a [~close]
     effect for its own buttons. [box_attrs] styles the top-layer container itself
-    (defaults to the centered [modal_box]; pass something else for e.g. a bottom
-    sheet). *)
+    (defaults to the centered [modal_box]; pass something else for e.g. a bottom sheet).
+
+    The container gets [role="dialog"] and [aria-modal], and [label] computes its
+    accessible name from the payload (what a screen reader announces when the dialog
+    opens): pass it for every dialog. A click outside closes the dialog, also on touch
+    WebKit (the dialog renders its own scrim to catch it), except a click on another
+    top-layer element such as a toast. A [persistent] dialog (default [false]) is not
+    closed by a click outside, only by Esc and its own [~close] buttons: for a dialog that
+    must be acknowledged, so give it one. *)
 val modal
   :  ?box_attrs:Vdom.Attr.t list
+  -> ?persistent:bool Bonsai.t
+  -> ?label:('a -> string)
   -> 'a option Bonsai.t
   -> on_close:unit Effect.t Bonsai.t
   -> content:('a -> close:unit Effect.t -> Vdom.Node.t)
   -> local_ Bonsai.graph
   -> unit
 
+(** A filled text input. [attrs] go first on the [<input>], [extra] last.
+
+    It is shown with a visible label, [label] (default: [placeholder]), that rests in the
+    empty field and floats up once there is focus or text; the [<label>] element names the
+    input. The [placeholder] attribute (default: [label]) is kept, but not shown. With
+    neither, a bare input.
+
+    [autocomplete] sets the [autocomplete] hint ("email", "nickname", "off", ...).
+    [uppercase] (default [false]) shows the text in capitals, asks on-screen keyboards for
+    capitals without autocorrection, and passes [on_input] the text upper-cased, without
+    moving the caret. *)
 val text_field
   :  ?attrs:Vdom.Attr.t list
   -> ?typ:string
   -> ?placeholder:string
+  -> ?label:string
+  -> ?autocomplete:string
+  -> ?uppercase:bool
   -> ?extra:Vdom.Attr.t list
   -> value:string
   -> on_input:(string -> unit Effect.t)
   -> unit
   -> Vdom.Node.t
 
+(** An inline error message ([N.none] for [""]), announced by screen readers when it
+    appears. *)
 val error_text : string -> Vdom.Node.t
+
+(** [role="alert"] with a polite [aria-live]: what makes a message that is inserted into
+    the page announced (as [error_text] does). *)
+val alert_attrs : Vdom.Attr.t list
 
 (** A styled, touch-capable hover tooltip attribute (toplayer), for use in place of a bare
     [title=] attribute. *)
@@ -65,9 +119,16 @@ val tooltip_text : string -> Vdom.Attr.t
 
 (** A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
     underline indicator, and clicking tab [i] runs [on_select i]. [tab_attrs] are extra
-    attributes added to every tab button (before the tab classes). *)
+    attributes added to every tab button (before the tab classes).
+
+    For assistive tech it is a [tablist] named [label] (pass it: "Missions"), each button
+    a [tab] whose [aria-selected] follows [active]. [aria_labels], matched by index, names
+    the tabs whose content does not, e.g. icon-only tabs ("Mission 1: succeeded"); missing
+    entries leave the content as the name. *)
 val tab_strip
   :  ?tab_attrs:Vdom.Attr.t list
+  -> ?aria_labels:string list
+  -> ?label:string
   -> active:int
   -> on_select:(int -> unit Effect.t)
   -> Vdom.Node.t list list

@@ -65,11 +65,12 @@ let user_login (local_ graph) =
   let alert =
     match m.confirming_email_error with
     | Some e ->
-      {%html|<div *{[ Style.alert_error ]}>%{textf "%s Please try logging in again." e}</div>|}
+      {%html|<div *{Style.alert_error :: Ui.alert_attrs}>%{textf "%s Please try logging in again." e}</div>|}
     | None -> N.none
   in
   let strip =
     tab_strip
+      ~label:"Sign-in method"
       ~active:(if String.equal tab "email" then 0 else 1)
       ~on_select:(fun i -> set_tab (if i = 0 then "email" else "anonymous"))
       [ [ N.text "Email" ]; [ N.text "Anonymous" ] ]
@@ -82,9 +83,10 @@ let user_login (local_ graph) =
         [ text_field
             ~typ:"email"
             ~placeholder:"Email Address"
+            ~autocomplete:"email"
             ~value:email
             ~on_input:set_email
-            ~extra:[ on_enter submit_email ]
+            ~extra:[ Vdom.Attr.create "enterkeyhint" "go"; on_enter submit_email ]
             ()
         ; field_err
         ; btn

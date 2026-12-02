@@ -15,16 +15,18 @@ let selectable_role_list (local_ graph) =
   let info, set_info = Bonsai.state_opt graph ~sexp_of_model:[%sexp_of: role] in
   Ui.modal
     info
+    ~label:(fun (role : role) -> role.name)
     ~on_close:
       (let%arr set_info in
        set_info None)
-    ~content:(fun (role : role) ~close:_ ->
+    ~content:(fun (role : role) ~close ->
       div
         ~attrs:[ Ui.overlay_card ]
         [ card_title
             ~attrs:[ Ui.title_bar ]
             [ team_icon role.team; N.h3 [ N.text role.name ] ]
         ; card_text [ N.text role.description ]
+        ; div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
         ])
     graph;
   let%arr m = State.value ()
@@ -47,10 +49,10 @@ let selectable_role_list (local_ graph) =
       else N.none
     in
     let info_btn =
-      btn
-        ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "About %s" role.name) ]
+      icon_button
+        ~label:(sprintf "About %s" role.name)
         ~on_click:(set_info (Some role))
-        [ mdi "information" ]
+        (fa "fas" "fa-circle-info")
     in
     (* the checkbox and the role name live in one <label> (display: contents, so the flex
        row layout is untouched): clicking the name toggles the box, and screen readers

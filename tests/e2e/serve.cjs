@@ -7,7 +7,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '../../_build/default/bin');
 const PORT = process.env.PORT || 8123;
-const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json', '.ico': 'image/x-icon' };
 
 const server = http.createServer((req, res) => {
   // Drop the query string before mapping the root, so "/?confirmEmail=..." (the email-link

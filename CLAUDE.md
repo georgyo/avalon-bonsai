@@ -22,6 +22,10 @@ dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
 node tests/smoke/bundle.cjs _build/default/bin/main.bc.js   # network-free bundle smoke test
+
+# hermetic browser tests (offline; see tests/e2e/README.md)
+dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
+node tests/e2e/fixture.cjs && node tests/e2e/offline.cjs
 ```
 
 Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
@@ -51,8 +55,10 @@ re-materialize the opam resolution with `nix run .#update-package-defs` (CI fail
 drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
 maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
 
-E2E tests (Playwright, hit the live production backend — they create real
-lobbies/games): see `tests/e2e/README.md`. They need the release bundle.
+E2E tests (Playwright, see `tests/e2e/README.md`; they need the release bundle):
+`play.cjs` hits the live production backend and creates real lobbies/games;
+`fixture.cjs` (every screen, on the scene harness) and `offline.cjs` (the real bundle on a
+mocked network) run fully offline.
 
 Deployment: every push to `master` publishes the Nix-built bundle to GitHub Pages at
 `https://ocaml.avalon.onl` (the `deploy-pages` job in `.github/workflows/nix.yml`).
@@ -61,6 +67,11 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 - **Warning 70 is a hard error everywhere** (`-w +70 -warn-error +70` in every dune file):
   every new `.ml` module must have a matching `.mli`.
+- **`web/index.html` carries a Content-Security-Policy.** Its inline style element and
+  startup script are allowed by sha256: after editing either, put the new hash in the
+  meta (`dune runtest test` fails and prints it). A new network host or asset type must
+  be added to the policy too, or browsers block it; the hermetic e2e suites fail on any
+  violation.
 - **The `extjs/firebase/` library is deliberately Core-free** (Stdlib only, `js_of_ocaml` its
   only dependency). `open! Core` would shadow its `Error` module. Watch the Stdlib
   differences: `List.map f list` argument order, no `String.is_empty`.
@@ -93,7 +104,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 ## Architecture
 
-Six dune units, layered bottom-up (plus the `test/` inline-test library):
+Seven dune units, layered bottom-up (plus the `test/` inline-test library):
 
 - `extjs/firebase/` — typed bindings to the Firebase v13 **modular** SDK, one file per upstream
   module (`app`, `auth`, `firestore`, `error`), mirroring the upstream API shapes; mli docs
@@ -127,7 +138,10 @@ Six dune units, layered bottom-up (plus the `test/` inline-test library):
   a dependency ever starts performing effects, it fails only at runtime with `Failure
   "Effect handlers are not supported"`, so the Nix build greps the release bundle for
   that message and fails; the fix is then `(js_of_ocaml (flags (:standard --effects cps)))`
-  on the executable in `bin/dune`.
+  on the executable in `bin/dune` (and in `harness/dune`).
+- `harness/` — the offline scene harness, a test-only second jsoo executable: the real UI
+  on fabricated models, with Firebase and `fetch` faked (`State.For_testing`). Never
+  deployed, but a plain `dune build` builds it too (another ~55 MB dev bundle).
 
 **Browser floor**: Chrome/Edge 114, Safari/iOS 17.0, Firefox 125. The Temporal polyfill
 above is a Safari workaround; this is a hard requirement. Every dialog, the bottom sheet

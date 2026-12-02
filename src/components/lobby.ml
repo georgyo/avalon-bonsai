@@ -26,9 +26,10 @@ module Style =
   .hint_on_dark { color: rgba(255,255,255,0.65); }
   .on_dark { color: #e0f7fa; }
   /* the shareable lobby code: the one thing the host needs to read out / long-press */
-  .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; user-select: all; }
+  .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; -webkit-user-select: all; user-select: all; }
   /* drag-to-reorder (toplayer/drag_and_drop) affordances */
-  .drag_handle { cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; }
+  /* (Safari still ignores the unprefixed user-select, which is all the drag library sets) */
+  .drag_handle { cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; -webkit-user-select: none; user-select: none; }
   .drag_handle:active { cursor: grabbing; }
   .drag_ghost { background: #cfd8dc; border-radius: 4px; padding: 4px 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.35); font-weight: 600; opacity: 0.95; }
 |}]
@@ -85,12 +86,14 @@ let lobby_select (local_ graph) =
   and set_creating
   and joining
   and set_joining in
+  (* The fields hold the raw text during an IME composition and are upper-cased when it
+     ends, which a tap on a button or Enter can race; the server accepts only upper case. *)
   let do_create =
     eff (fun () ->
       run (set_error "");
       run (set_creating true);
       State.create_lobby
-        ~name
+        ~name:(String.uppercase name)
         ~on_ok:(fun () -> run (set_creating false))
         ~on_err:(fun e ->
           run (set_error e);
@@ -102,8 +105,8 @@ let lobby_select (local_ graph) =
       run (set_error "");
       run (set_joining true);
       State.join_lobby
-        ~name
-        ~lobby
+        ~name:(String.uppercase name)
+        ~lobby:(String.uppercase lobby)
         ~on_ok:(fun () -> run (set_joining false))
         ~on_err:(fun e ->
           run (set_error e);
@@ -114,10 +117,11 @@ let lobby_select (local_ graph) =
     if not show_lobby_input
     then
       [ text_field
-          ~attrs:[ Ui.upper ]
           ~placeholder:"Your Name"
+          ~uppercase:true
+          ~autocomplete:"nickname"
           ~value:name
-          ~on_input:(fun s -> set_name (String.uppercase s))
+          ~on_input:set_name
           ~extra:[ A.create "maxlength" "20" ]
           ()
       ; error_text error
@@ -137,11 +141,13 @@ let lobby_select (local_ graph) =
       ]
     else
       [ text_field
-          ~attrs:[ Ui.upper ]
           ~placeholder:"Lobby"
+          ~label:"Lobby code"
+          ~uppercase:true
+          ~autocomplete:"off"
           ~value:lobby
-          ~on_input:(fun s -> set_lobby (String.uppercase s))
-          ~extra:[ on_enter do_join ]
+          ~on_input:set_lobby
+          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join ]
           ()
       ; error_text error
       ; div
@@ -198,6 +204,7 @@ let lobby_player_list (local_ graph) =
   in
   Ui.modal
     kick_target
+    ~label:(fun player -> sprintf "Kick %s?" player)
     ~on_close:
       (let%arr set_kick_target in
        set_kick_target None)
@@ -226,11 +233,12 @@ let lobby_player_list (local_ graph) =
   let n = List.length m.player_list in
   let item idx player =
     let prepend_icon =
+      (* fixed width, so that the names line up whichever icon precedes them *)
       if String.equal player admin_name
-      then mdi "star"
+      then fa ~fixed_width:true ~label:"Lobby admin" "fas" "fa-star"
       else if String.equal player me
-      then mdi "account"
-      else mdi "account-outline"
+      then fa ~fixed_width:true ~label:"You" "fas" "fa-user"
+      else fa ~fixed_width:true "far" "fa-user"
     in
     let reorder =
       if can_reorder
@@ -239,20 +247,26 @@ let lobby_player_list (local_ graph) =
             ~attrs:
               [ Style.drag_handle
               ; Dnd.source dnd ~id:player
+              ; (* no text selection from a drag that starts here: Safari starts one
+                   whatever user-select says, and drags it over the names (the library
+                   follows pointer events, which this leaves alone) *)
+                A.on_mousedown (fun ev ->
+                  ev##preventDefault;
+                  Effect.Ignore)
               ; Ui.tooltip_text "Drag to reorder seating"
               ]
-            [ mdi "drag-horizontal-variant" ]
+            [ fa "fas" "fa-grip-lines" ]
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s up" player) ]
             ~disabled:(idx = 0)
             ~on_click:
               (eff (fun () -> State.set_player_list (swap_at m.player_list (idx - 1))))
-            [ mdi "chevron-up" ]
+            [ fa "fas" "fa-chevron-up" ]
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s down" player) ]
             ~disabled:(idx = n - 1)
             ~on_click:(eff (fun () -> State.set_player_list (swap_at m.player_list idx)))
-            [ mdi "chevron-down" ]
+            [ fa "fas" "fa-chevron-down" ]
         ]
       else []
     in
@@ -262,7 +276,7 @@ let lobby_player_list (local_ graph) =
         [ btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Kick %s" player) ]
             ~on_click:(set_kick_target (Some player))
-            [ mdi "close" ]
+            [ fa "fas" "fa-xmark" ]
         ]
       else []
     in
@@ -331,7 +345,7 @@ let game_lobby (local_ graph) =
         ~in_game_log
         ~on_ok:(fun () -> run (set_starting false))
         ~on_err:(fun e ->
-          Toast.show e;
+          Toast.show ~kind:`Error e;
           run (set_starting false))
         ())
   in
@@ -360,7 +374,7 @@ let game_lobby (local_ graph) =
         ~attrs:[ Ui.cta_on_dark ]
         ~loading:starting
         ~on_click:start
-        [ mdi "play"; N.text "Start Game" ]
+        [ fa "fas" "fa-play"; N.text "Start Game" ]
     | Some reason ->
       card ~attrs:[ Ui.info_card ] [ card_text ~attrs:[ Ui.center ] [ reason ] ]
   in

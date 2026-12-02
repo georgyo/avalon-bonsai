@@ -18,6 +18,11 @@ module Style =
   .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #3949ab; color: #e0f7fa; box-shadow: 0 2px 4px rgba(0,0,0,0.25); }
   .toolbar_email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
   .quit_text { display: inline; }
+  /* the name button is capped and its label ellipsized (as in the Vue client), so that a
+     20-letter name cannot push the Quit button off a phone screen. The doubled classes
+     outrank Ui's .btn whatever the stylesheet order. */
+  .role_btn.role_btn { max-width: 160px; }
+  .role_btn_text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
   /* bottom sheet (view role); [.bottom-sheet] kept global (index.html) so the e2e suite can read the role text.
      [sheet_box] restyles the toplayer modal container from a centered dialog to a
@@ -29,6 +34,9 @@ module Style =
   @media (max-width: 599px) {
     .toolbar_email { max-width: 150px; font-size: 0.85rem; }
     .quit_text { display: none; }
+    .role_btn.role_btn { max-width: 120px; padding: 8px; }
+    /* icon only here: no need for .btn's 88px */
+    .quit_btn.quit_btn { min-width: 40px; padding: 8px; }
   }
 |}]
 
@@ -44,9 +52,10 @@ let view_role_button (local_ graph) =
   in
   Ui.modal
     ~box_attrs:[ Style.sheet_box ]
+    ~label:(fun m -> if D.is_game_in_progress m then "Your role" else "Your stats")
     sheet_model
     ~on_close:(Bonsai.return (eff (fun () -> State.set_show_role_sheet false)))
-    ~content:(fun m ~close:_ ->
+    ~content:(fun m ~close ->
       let body =
         if not (D.is_game_in_progress m)
         then
@@ -94,63 +103,73 @@ let view_role_button (local_ graph) =
                   ]
               ])
       in
-      {%html|<div class="bottom-sheet">%{body}</div>|})
+      (* a way out that needs neither Esc nor a tap on the dimmed page *)
+      let close_row =
+        div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
+      in
+      {%html|<div class="bottom-sheet">%{body}%{close_row}</div>|})
     graph;
   let%arr m = State.value () in
   let activator =
     btn
-      ~attrs:[ Ui.outlined ]
+      ~attrs:[ Ui.outlined; Style.role_btn ]
       ~on_click:(eff (fun () -> State.set_show_role_sheet true))
-      [ mdi "account"; N.span [ N.text (D.user_name m) ] ]
+      [ fa "fas" "fa-user"
+      ; spanc ~attrs:[ Style.role_btn_text ] [ N.text (D.user_name m) ]
+      ]
   in
   {%html|<div>%{activator}</div>|}
 ;;
 
 (* ---- QuitButton (private) ---- *)
-(* Spike: this dialog uses a toplayer [Modal] instead of the hand-rolled [Ui.overlay], so
-   it gets focus-trapping, Esc-to-close, an inert background, and body-scroll lock for
-   free. The modal is portaled into the top layer (it returns only [Controls], not a
-   node), and its open state lives in toplayer rather than a local [Bonsai.state]. *)
+(* A confirmation dialog on the shared [Ui.modal] (focus trap, Esc and click outside,
+   inert background, body-scroll lock); its open state is local. *)
 let quit_button (local_ graph) =
-  let controls =
-    Bonsai_web_toplayer.Modal.create
-      ~attrs:(Bonsai.return [ Ui.modal_box ])
-      ~close_on_esc:(Bonsai.return true)
-      ~lock_body_scroll:(Bonsai.return true)
-      ~content:(fun ~close graph ->
-        let%arr m = State.value ()
-        and close in
-        let in_game = D.is_game_in_progress m in
-        let action_desc = if in_game then "Cancel Game" else "Leave Lobby" in
-        let confirm =
-          Effect.Many
-            [ eff (fun () ->
-                if in_game then State.cancel_game () else State.leave_lobby ())
-            ; close
-            ]
-        in
-        div
-          ~attrs:[ Ui.overlay_card ]
-          [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "%s?" action_desc ] ]
-          ; card_text
-              [ N.text
-                  ((if in_game then "The current game will be canceled! " else "")
-                   ^ "Are you sure you want to proceed?")
-              ]
-          ; div
-              ~attrs:[ Ui.row; Ui.actions ]
-              [ btn ~on_click:confirm [ N.text action_desc ]
-              ; btn ~on_click:close [ N.text "Nevermind" ]
-              ]
-          ])
-      graph
+  let is_open, set_open = Bonsai.state false graph in
+  let dialog_model =
+    let%arr is_open
+    and m = State.value () in
+    if is_open then Some m else None
   in
-  let%arr open_ = controls.open_ in
+  let action_desc m = if D.is_game_in_progress m then "Cancel Game" else "Leave Lobby" in
+  Ui.modal
+    dialog_model
+    ~label:(fun m -> action_desc m ^ "?")
+    ~on_close:
+      (let%arr set_open in
+       set_open false)
+    ~content:(fun m ~close ->
+      let in_game = D.is_game_in_progress m in
+      let confirm =
+        Effect.Many
+          [ eff (fun () -> if in_game then State.cancel_game () else State.leave_lobby ())
+          ; close
+          ]
+      in
+      div
+        ~attrs:[ Ui.overlay_card ]
+        [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "%s?" (action_desc m) ] ]
+        ; card_text
+            [ N.text
+                ((if in_game then "The current game will be canceled! " else "")
+                 ^ "Are you sure you want to proceed?")
+            ]
+        ; div
+            ~attrs:[ Ui.row; Ui.actions ]
+            [ btn ~on_click:confirm [ N.text (action_desc m) ]
+            ; btn ~on_click:close [ N.text "Nevermind" ]
+            ]
+        ])
+    graph;
+  let%arr set_open in
   let activator =
+    (* named for when the label is hidden (phones), and for its icon *)
     btn
-      ~attrs:[ Ui.outlined ]
-      ~on_click:open_
-      [ mdi "exit-to-app"; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ] ]
+      ~attrs:[ Ui.outlined; Style.quit_btn; A.create "aria-label" "Quit" ]
+      ~on_click:(set_open true)
+      [ fa "fas" "fa-right-from-bracket"
+      ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]
+      ]
   in
   {%html|<div>%{activator}</div>|}
 ;;
@@ -172,7 +191,7 @@ let game_toolbar (local_ graph) =
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|
       <div *{[ Style.toolbar ]}>
-        <div *{[ Ui.row; Ui.center_v ]}>%{mdi "map-marker"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
+        <div *{[ Ui.row; Ui.center_v ]}>%{fa "fas" "fa-location-dot"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
         <div *{[ Ui.spacer ]}></div>
         %{view_role}
         %{quit}
@@ -184,7 +203,7 @@ let game_toolbar (local_ graph) =
       btn
         ~attrs:[ Ui.outlined ]
         ~on_click:(eff State.logout)
-        [ mdi "exit-to-app"; N.text "Logout" ]
+        [ fa "fas" "fa-right-from-bracket"; N.text "Logout" ]
     in
     {%html|
       <div *{[ Style.toolbar ]}>
