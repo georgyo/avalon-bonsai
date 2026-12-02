@@ -35,3 +35,12 @@ Whenever you change the import list in `entry.mjs` (i.e. you start calling a new
 function from `firebase.ml`) or bump the pinned `firebase` version in `package.json`. Methods on
 handles (`user.getIdToken`, `snapshot.exists()`/`.data()`, the `onSnapshot` unsubscribe) need no
 import.
+
+Dependabot opens monthly PRs for this directory and `extjs/temporal/shim` (grouped as
+`shim-runtime` and `shim-build-tools` in `.github/dependabot.yml`). It only edits `package.json`
+and `package-lock.json`, so a PR that changes the bundle fails the CI drift check until you check
+out the PR branch, rebuild as above and commit `../vendor/firebase-shim.js`. When you re-vendor,
+update the "Built with" line above; on a Firebase major bump also update the "Firebase v13"
+strings in `CLAUDE.md`, `README.md`, `web/index.html`, `../firebase.mli` and `entry.mjs`. CI only
+proves that the bundle matches the lock file and still loads, not that auth and Firestore still
+behave — try sign-in and a lobby by hand before merging a runtime bump.
