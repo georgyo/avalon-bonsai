@@ -39,14 +39,14 @@ let app (local_ graph) =
   and board
   and toolbar in
   let content =
-    match m.connection_error with
-    | Some msg ->
+    match D.problem m with
+    | Some problem ->
       div
         ~attrs:[ Ui.container; Ui.center; Ui.fill ]
         [ card
             ~attrs:[ Ui.welcome ]
             [ card_title [ N.text "Connection problem" ]
-            ; card_text [ N.text msg ]
+            ; card_text [ N.text problem.message ]
             ; div
                 ~attrs:[ Ui.actions ]
                 [ btn ~on_click:(eff (fun () -> Ffi.reload_page ())) [ N.text "Reload" ] ]

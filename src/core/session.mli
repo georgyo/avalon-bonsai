@@ -19,3 +19,47 @@ val document_title
   -> user:user_data option
   -> lobby:string option
   -> string option
+
+(** A connection problem: something the screen depends on could not be loaded, or has
+    stopped updating. While one stands it is shown instead of the app. *)
+module Problem : sig
+  (** What a problem is about — and so what has to be torn down for it to be over. From
+      the widest to the narrowest. *)
+  type scope =
+    | App (** Firebase did not start. Nothing tears that down: only a reload helps. *)
+    | Profile (** The signed-in user's document. Over once they are signed out. *)
+    | Lobby (** The lobby subscription. Over once it is dropped. *)
+  [@@deriving sexp_of, equal, compare]
+
+  type t =
+    { scope : scope
+    ; message : string
+    ; provisional : bool
+    (** [true] when a watchdog gave up waiting for a listener that is still registered and
+        may yet deliver, at which point the problem is over ({!heal}). [false] when the
+        listener is dead: the screen behind the problem will never update again, so only
+        tearing its [scope] down ({!clear}) ends it. *)
+    }
+  [@@deriving sexp_of, equal]
+
+  (** The problems standing, at most one per scope. *)
+  type set [@@deriving sexp_of]
+
+  val none : set
+
+  (** Add a problem. A dead listener stays dead: a problem that is not [provisional] is
+      never replaced by a later report in its scope — least of all by a provisional one,
+      which {!heal} would then take down in front of a screen that no longer updates. Any
+      other problem of the scope is replaced. *)
+  val report : set -> t -> set
+
+  (** The [scope]'s listener delivered after all: drop its problem if it is provisional. *)
+  val heal : set -> scope -> set
+
+  (** The [scope] was torn down, dead listeners included: drop its problem. *)
+  val clear : set -> scope -> set
+
+  (** The problem to show: that of the widest scope, since ending a narrower one would
+      still leave it standing. *)
+  val showing : set -> t option
+end

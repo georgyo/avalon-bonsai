@@ -42,3 +42,65 @@ let%test_unit "the title is left alone while loading or showing a connection pro
         (title ~settled:false ~user ~lobby:(Option.bind user ~f:(fun u -> u.lobby)))
         ~expect:None)
 ;;
+
+(* ---- connection problems ---- *)
+
+module Problem = Session.Problem
+
+let waiting scope : Problem.t = { scope; message = "waiting"; provisional = true }
+let dead scope : Problem.t = { scope; message = "dead"; provisional = false }
+let reported = List.fold ~init:Problem.none ~f:Problem.report
+
+(* the scope and message of the problem on screen *)
+let shown set =
+  Option.map (Problem.showing set) ~f:(fun p ->
+    sprintf !"%{sexp:Problem.scope}: %s" p.scope p.message)
+;;
+
+let%test_unit "a watchdog's problem is over when the listener delivers" =
+  let set = reported [ waiting Lobby ] in
+  [%test_result: string option] (shown set) ~expect:(Some "Lobby: waiting");
+  [%test_result: string option] (shown (Problem.heal set Lobby)) ~expect:None
+;;
+
+let%test_unit "a dead listener's problem survives a late delivery and a late watchdog" =
+  let set = reported [ dead Lobby ] in
+  [%test_result: string option]
+    (shown (Problem.heal set Lobby))
+    ~expect:(Some "Lobby: dead");
+  (* reported after: the watchdog must not relabel it as something that heals *)
+  [%test_result: string option]
+    (shown (Problem.heal (Problem.report set (waiting Lobby)) Lobby))
+    ~expect:(Some "Lobby: dead");
+  (* reported before: the listener dying takes over from the watchdog *)
+  [%test_result: string option]
+    (shown (Problem.heal (reported [ waiting Lobby; dead Lobby ]) Lobby))
+    ~expect:(Some "Lobby: dead")
+;;
+
+let%test_unit "tearing a scope down ends its problem, dead listener or not" =
+  List.iter
+    [ waiting Lobby; dead Lobby ]
+    ~f:(fun problem ->
+      [%test_result: string option]
+        (shown (Problem.clear (reported [ problem ]) Lobby))
+        ~expect:None)
+;;
+
+let%test_unit "scopes stand independently, and the widest is the one shown" =
+  let set = reported [ dead Lobby; waiting Profile ] in
+  [%test_result: string option] (shown set) ~expect:(Some "Profile: waiting");
+  (* the profile recovering must not hide that the lobby listener is dead *)
+  [%test_result: string option]
+    (shown (Problem.heal set Profile))
+    ~expect:(Some "Lobby: dead");
+  (* leaving the lobby does not revive the profile listener *)
+  [%test_result: string option]
+    (shown (Problem.clear (reported [ dead Profile; dead Lobby ]) Lobby))
+    ~expect:(Some "Profile: dead");
+  (* nothing the session does ends a failure to start Firebase *)
+  let app = reported [ dead Lobby; dead App; waiting Profile ] in
+  [%test_result: string option]
+    (shown (Problem.clear (Problem.clear app Lobby) Profile))
+    ~expect:(Some "App: dead")
+;;

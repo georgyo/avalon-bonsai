@@ -78,7 +78,14 @@ val on_snapshot
 (** [getDoc(reference)] — "Reads the document referred to by this DocumentReference."
     "getDoc() attempts to provide up-to-date data when possible by waiting for data from
     the server, but it may return cached data or fail if you are offline and the server
-    cannot be reached." *)
+    cannot be reached."
+
+    This is not a request of its own: the SDK implements it as a one-shot listener, which
+    joins any active {!on_snapshot} listener on the same document on the one listen
+    stream. So it cannot get through where that listener cannot. Once the SDK considers
+    itself offline it rejects at once, with code ["unavailable"] ("Failed to get document
+    because the client is offline."), unless it holds a cached copy of the document; and
+    while the SDK still takes a stalled stream for a live one, it settles neither way. *)
 val get_doc
   :  Document_reference.t
   -> on_ok:(Document_snapshot.t -> unit)

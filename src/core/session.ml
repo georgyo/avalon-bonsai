@@ -18,3 +18,35 @@ let document_title ~settled ~(user : user_data option) ~lobby =
       in
       Some (if String.is_empty who then "Avalon" else "Avalon - " ^ who))
 ;;
+
+module Problem = struct
+  type scope =
+    | App
+    | Profile
+    | Lobby
+  [@@deriving sexp_of, equal, compare]
+
+  type t =
+    { scope : scope
+    ; message : string
+    ; provisional : bool
+    }
+  [@@deriving sexp_of, equal]
+
+  type set = t list [@@deriving sexp_of]
+
+  let none = []
+  let clear set scope = List.filter set ~f:(fun p -> not (equal_scope p.scope scope))
+
+  let heal set scope =
+    List.filter set ~f:(fun p -> not (equal_scope p.scope scope && p.provisional))
+  ;;
+
+  let report set problem =
+    match List.find set ~f:(fun p -> equal_scope p.scope problem.scope) with
+    | Some { provisional = false; _ } -> set
+    | Some { provisional = true; _ } | None -> problem :: clear set problem.scope
+  ;;
+
+  let showing set = List.min_elt set ~compare:(fun a b -> compare_scope a.scope b.scope)
+end

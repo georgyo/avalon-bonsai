@@ -26,7 +26,8 @@ module Model : sig
 
   type t =
     { auth_initialized : bool
-    ; connection_error : string option
+    ; problems : Session.Problem.set
+    (** What stands between the player and a live screen; see {!Derived.problem}. *)
     ; confirming_email_error : string option
     ; user : user_data option
     ; lobby : lobby option
@@ -43,6 +44,10 @@ module Derived : sig
   open Model
 
   val user_name : t -> string
+
+  (** The connection problem to show instead of the app, if one stands. *)
+  val problem : t -> Session.Problem.t option
+
   val is_in_lobby : t -> bool
   val initialized : t -> bool
   val is_logged_in : t -> bool

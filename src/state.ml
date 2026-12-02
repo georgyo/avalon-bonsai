@@ -41,7 +41,7 @@ module Model = struct
 
   type t =
     { auth_initialized : bool
-    ; connection_error : string option
+    ; problems : Session.Problem.set
     ; confirming_email_error : string option
     ; user : user_data option
     ; lobby : lobby option
@@ -60,7 +60,7 @@ module Model = struct
 
   let initial =
     { auth_initialized = false
-    ; connection_error = None
+    ; problems = Session.Problem.none
     ; confirming_email_error = None
     ; user = None
     ; lobby = None
@@ -78,6 +78,7 @@ module Derived = struct
   open Model
 
   let user_name (m : t) = Option.value_map m.user ~default:"" ~f:(fun u -> u.name)
+  let problem (m : t) = Session.Problem.showing m.problems
 
   let is_in_lobby (m : t) =
     match m.user, m.lobby with
@@ -123,7 +124,7 @@ module Derived = struct
 
   let document_title (m : t) =
     Session.document_title
-      ~settled:(Option.is_none m.connection_error && initialized m)
+      ~settled:(Option.is_none (problem m) && initialized m)
       ~user:m.user
       ~lobby:(if is_in_lobby m then Option.map m.lobby ~f:(fun l -> l.name) else None)
   ;;
@@ -138,6 +139,14 @@ let value () = Var.value var
 let set m = Var.set var m
 let update ~f = Var.update var ~f
 let update_lobby ~f = update ~f:(fun m -> { m with Model.lobby = Option.map m.lobby ~f })
+
+(* ---- connection problems (see [Session.Problem]) ---- *)
+let report_problem scope ~provisional message =
+  update ~f:(fun m ->
+    { m with
+      problems = Session.Problem.report m.problems { scope; message; provisional }
+    })
+;;
 
 (* ---- the Firebase service handles ---- *)
 
@@ -220,10 +229,13 @@ let unsubscribe_from_lobby () =
   stop_lobby ();
   (* Also reset lobby-scoped transient state so a later join starts clean: a surviving
      [player_list] would make [update_player_list] merge the new lobby's roster against
-     the old lobby's order, and that order is what [start_game] sends as seating. *)
+     the old lobby's order, and that order is what [start_game] sends as seating. Nor is
+     there anything left to wait for, should the connect watchdog have given up on this
+     subscription. *)
   update ~f:(fun m ->
     { m with
       lobby = None
+    ; problems = Session.Problem.heal m.problems Lobby
     ; player_list = []
     ; selected_roles = Model.default_selected_roles
     ; modal = Model.No_modal
@@ -265,7 +277,7 @@ let lobby_doc_updated snap =
             local cache while the backend is unreachable — not that the lobby was deleted.
             Running the deletion recovery here would tear down a live lobby. Keep the
             listener: either the server snapshot arrives, or the connect watchdog in
-            [subscribe_to_lobby] bounds the wait. *)
+            [subscribe_to_lobby] says that it is taking too long. *)
          ()
        | None ->
          (* Lobby deleted server-side. Besides tearing down the listeners, clear the local
@@ -351,15 +363,68 @@ let lobby_doc_updated snap =
                    Toast.show (sprintf "%s has proposed a team" proposer);
                    m)
          in
-         set final)
+         (* The lobby is on screen (again), so whatever the connect watchdog reported is
+            over. Only a listener that is alive can get here: a dead one delivers nothing,
+            and its problem is not one that heals. *)
+         set { final with problems = Session.Problem.heal final.problems Lobby })
   with
   | exn -> on_callback_exn exn
 ;;
 
-(* Grace period before the connect watchdog in [subscribe_to_lobby] intervenes:
-   comfortably above Firestore's initial-listen latency and its early reconnect backoff
-   steps (avoiding false positives), while still bounding how long the spinner can show. *)
-let lobby_connect_grace_ms = 15_000.
+(* Grace period before a connect watchdog intervenes: comfortably above Firestore's
+   initial-listen latency and its early reconnect backoff steps (avoiding false
+   positives), while still bounding how long the spinner can show unexplained. *)
+let connect_grace_ms = 15_000.
+
+(* How long the watchdog then gives its [get_doc] to settle. *)
+let connect_get_doc_deadline_ms = 10_000.
+
+(* Connect watchdog for a document listener, armed as the listener is registered; returns
+   its cancel function, for the listener's teardown.
+
+   The REST calls and the Firestore listen stream are independent transports, so a
+   successful create/join can be followed by a listen stream that stalls before delivering
+   the first snapshot — leaving the spinner up, with no error callback ever firing and
+   nothing to retry. If the caller is [still_waiting] for that snapshot after the grace
+   period, ask for the document with a one-shot [get_doc] and feed it to [on_snapshot],
+   the listener's own handler; failing that, [on_give_up] reports the wait.
+
+   [get_doc] is no second line to the server: it joins the listener's query on the same
+   listen stream (see its doc). What it adds is that it settles where the listener stays
+   silent. It resolves on a server-confirmed missing document — for which the listener,
+   having already delivered a cache-sourced miss, raises no second event — and it rejects
+   at once when Firestore knows that it is offline. While Firestore still takes a stalled
+   stream for a live one it does not settle either, which is what the deadline is for.
+
+   Giving up is not final. The listener stays registered and Firestore reconnects on its
+   own, so [on_give_up] is to report a provisional problem, and the snapshot that does
+   arrive is to take it down again.
+
+   On the happy path the first snapshot ends the wait within milliseconds and the timers'
+   guards no-op. The [get_doc] round trip is not cancelable, so its callbacks re-check
+   [waiting] at resolution time: by then the subscription may have been torn down (a stale
+   snapshot must not reach a handler that now serves another lobby) or the listener may
+   have delivered (an older snapshot could regress data and replay toasts). *)
+let connect_watchdog doc_ref ~still_waiting ~on_snapshot ~on_give_up : unit -> unit =
+  let live = ref true in
+  let waiting () = !live && still_waiting () in
+  let give_up () = if waiting () then on_give_up () in
+  let cancel_deadline = ref (fun () -> ()) in
+  let cancel_grace =
+    Ffi.set_timeout ~ms:connect_grace_ms (fun () ->
+      if waiting ()
+      then (
+        cancel_deadline := Ffi.set_timeout ~ms:connect_get_doc_deadline_ms give_up;
+        Firestore.get_doc
+          doc_ref
+          ~on_ok:(fun snap -> if waiting () then on_snapshot snap)
+          ~on_err:(fun _ -> give_up ())))
+  in
+  fun () ->
+    live := false;
+    cancel_grace ();
+    !cancel_deadline ()
+;;
 
 let subscribe_to_lobby name =
   let m = model () in
@@ -370,18 +435,19 @@ let subscribe_to_lobby name =
       { m with
         lobby = Some { name; connected = false; data = None; role = None; game = None }
       };
+    let lobby_ref = Firestore.doc (firestore ()) [ "lobbies"; name ] in
     let u1 =
       Firestore.on_snapshot
-        (Firestore.doc (firestore ()) [ "lobbies"; name ])
+        lobby_ref
         ~on_next:lobby_doc_updated
           (* Snapshot-listener errors are terminal: the listener will never fire again, so
              a transient toast would leave a UI that looks live but never updates. Surface
              the same persistent reload screen as a Firebase-load failure. *)
         ~on_error:(fun _ ->
-          update ~f:(fun m ->
-            { m with
-              connection_error = Some "Lost connection to the lobby. Please reload."
-            }))
+          report_problem
+            Lobby
+            ~provisional:false
+            "Lost connection to the lobby. Please reload.")
     in
     (* The role doc lives at lobbies/<name>/roles/<uid>. With no signed-in user (or an
        empty uid) there is no such doc, and an empty path segment makes Firestore's [doc]
@@ -397,49 +463,21 @@ let subscribe_to_lobby name =
         ]
       | Some _ | None -> []
     in
-    (* Connect watchdog. The REST calls and the Firestore listen stream are independent
-       transports, so a successful create/join can be followed by a listen stream that
-       stalls before delivering the first lobby snapshot — leaving [connected] false and
-       the spinner up forever, with no error callback ever firing and nothing to retry. If
-       we are still not connected after a generous grace period, fall back to a one-shot
-       [get_doc] (a fresh request) and feed it to the normal snapshot handler; if even
-       that fails, surface the same kind of persistent reload screen as a terminal
-       listener error. On the happy path the first snapshot flips [connected] within
-       milliseconds and the timer's guard no-ops; teardown cancels the timer via
-       [lobby_unsubs]. The get_doc round trip itself is not cancelable, so both callbacks
-       re-check [still_waiting] at resolution time: by then the user may have switched
-       lobbies (feeding a stale snapshot to [lobby_doc_updated] could clobber the new
-       lobby, or run the deletion recovery against it) or the listener may have connected
-       (an older snapshot could regress data and replay toasts). *)
+    (* Until the first lobby snapshot has been taken in, [connected] is false and the
+       spinner is up: see [connect_watchdog]. Teardown cancels it via [lobby_unsubs]. *)
     let cancel_watchdog =
-      let still_waiting () =
-        match (model ()).lobby with
-        | Some l -> String.equal l.name name && not l.connected
-        | None -> false
-      in
-      let could_not_connect () =
-        update ~f:(fun m ->
-          { m with
-            connection_error = Some "Couldn't connect to the lobby. Please reload."
-          })
-      in
-      Ffi.set_timeout ~ms:lobby_connect_grace_ms (fun () ->
-        if still_waiting ()
-        then
-          Firestore.get_doc
-            (Firestore.doc (firestore ()) [ "lobbies"; name ])
-            ~on_ok:(fun snap ->
-              if still_waiting ()
-              then
-                if (not (Snapshot.exists snap)) && Snapshot.from_cache snap
-                then
-                  (* Offline getDoc can resolve from a cached tombstone instead of
-                     rejecting; [lobby_doc_updated]'s fromCache guard would swallow it and
-                     the spinner would be back to spinning forever. Treat it as the
-                     connection failure it is. *)
-                  could_not_connect ()
-                else lobby_doc_updated snap)
-            ~on_err:(fun _ -> if still_waiting () then could_not_connect ()))
+      connect_watchdog
+        lobby_ref
+        ~still_waiting:(fun () ->
+          match (model ()).lobby with
+          | Some l -> String.equal l.name name && not l.connected
+          | None -> false)
+        ~on_snapshot:lobby_doc_updated
+        ~on_give_up:(fun () ->
+          report_problem
+            Lobby
+            ~provisional:true
+            "Couldn't connect to the lobby. Still trying — check your connection.")
     in
     lobby_unsubs := cancel_watchdog :: u1 :: role_unsubs
 ;;
@@ -554,13 +592,11 @@ let init () =
      bundle; [on_ready] just snapshots [globalThis.__fb] before running the setup. *)
   Firebase.on_ready
     ~on_error:(fun () ->
-      update ~f:(fun m ->
-        { m with
-          connection_error =
-            Some
-              "Firebase failed to initialize (the embedded Firebase bundle did not run). \
-               Try a hard reload; if it persists this is a build problem."
-        }))
+      report_problem
+        App
+        ~provisional:false
+        "Firebase failed to initialize (the embedded Firebase bundle did not run). Try a \
+         hard reload; if it persists this is a build problem.")
     (fun () ->
       let app = Firebase.App.initialize_app firebase_config in
       services := Some (Auth.get_auth app, Firestore.get_firestore app);
