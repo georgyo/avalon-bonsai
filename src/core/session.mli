@@ -64,6 +64,34 @@ module Problem : sig
   val showing : set -> t option
 end
 
+(** A way off a screen that may never move on by itself, besides reloading — which brings
+    back the same screen when what keeps it up is stored on the server. *)
+type way_out =
+  | Leave_lobby of string
+  | Log_out
+[@@deriving sexp_of, equal, compare]
+
+(** The ways out to offer, most fitting first, on the connection-problem screen for a
+    problem of scope [problem], or else ([problem = None]) on the loading screen. [lobby]
+    is the lobby the player is in or on the way into, if any, and [signed_in] whether the
+    client knows who is signed in.
+
+    - Nothing but a reload helps an [App] problem, and before sign-in there is nothing to
+      get out of.
+    - A player in a lobby is offered to leave it, not to log out: that would strand their
+      seat, and a guest's account with it, which is why the toolbar has no Logout in a
+      lobby either. Once out, the lobby picker has one.
+    - A [Profile] problem means the user document cannot be relied on, so leaving may be
+      refused ("You are not in that lobby") with nothing to tell the client otherwise:
+      logging out is offered as well.
+    - A [Profile] or [Lobby] problem is only reported while a player is signed in, even
+      one whose user document has not loaded. *)
+val ways_out
+  :  problem:Problem.scope option
+  -> signed_in:bool
+  -> lobby:string option
+  -> way_out list
+
 (** What a new user document means for the lobby subscription. *)
 type pointer_move =
   | Stay

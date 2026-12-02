@@ -60,6 +60,10 @@ module Derived : sig
   (** The browser-tab title for the screen the model puts up, or [None] to leave the title
       as it is; see {!Avalon_core.Session.document_title}. *)
   val document_title : t -> string option
+
+  (** The ways off the connection-problem screen, or else the loading screen, besides
+      reloading; see {!Avalon_core.Session.ways_out}. *)
+  val ways_out : t -> Session.way_out list
 end
 
 (** The current model snapshot. *)
@@ -95,7 +99,9 @@ val join_lobby
   -> unit
   -> unit
 
-val leave_lobby : unit -> unit
+(** Leave [lobby], by default the one subscribed to. *)
+val leave_lobby : ?lobby:string -> unit -> unit
+
 val kick_player : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val cancel_game : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> unit -> unit
 val vote_team : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit

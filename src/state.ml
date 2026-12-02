@@ -128,6 +128,16 @@ module Derived = struct
       ~user:m.user
       ~lobby:(if is_in_lobby m then Option.map m.lobby ~f:(fun l -> l.name) else None)
   ;;
+
+  let ways_out (m : t) =
+    Session.ways_out
+      ~problem:(Option.map (problem m) ~f:(fun p -> p.scope))
+      ~signed_in:(Option.is_some m.user)
+      ~lobby:
+        (match m.lobby with
+         | Some l -> Some l.name
+         | None -> Option.bind m.user ~f:(fun u -> u.lobby))
+  ;;
 end
 
 (* ---- the Var and basic accessors ---- *)
@@ -273,13 +283,13 @@ let unsubscribe_from_lobby () =
   stop_lobby ();
   (* Also reset lobby-scoped transient state so a later join starts clean: a surviving
      [player_list] would make [update_player_list] merge the new lobby's roster against
-     the old lobby's order, and that order is what [start_game] sends as seating. Nor is
-     there anything left to wait for, should the connect watchdog have given up on this
-     subscription. *)
+     the old lobby's order, and that order is what [start_game] sends as seating. Its
+     connection problem goes with it, dead listener or not: whatever comes next — the
+     lobby picker, another lobby, the login screen — has nothing to do with it. *)
   update ~f:(fun m ->
     { m with
       lobby = None
-    ; problems = Session.Problem.heal m.problems Lobby
+    ; problems = Session.Problem.clear m.problems Lobby
     ; player_list = []
     ; selected_roles = Model.default_selected_roles
     ; modal = Model.No_modal
@@ -749,8 +759,8 @@ let join_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name ~lobby () =
    told by [leaving] that this drop was asked for, and the response drops the local
    pointer along with the subscription — the server has dropped its own — where waiting
    for the snapshot to do it would put the loading spinner up in between. *)
-let leave_lobby () =
-  let name = lobby_name () in
+let leave_lobby ?(lobby = lobby_name ()) () =
+  let name = lobby in
   let requester = current_uid () in
   let settled () = if [%equal: string option] !leaving (Some name) then leaving := None in
   leaving := Some name;

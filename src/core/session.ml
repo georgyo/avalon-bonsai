@@ -51,6 +51,20 @@ module Problem = struct
   let showing set = List.min_elt set ~compare:(fun a b -> compare_scope a.scope b.scope)
 end
 
+type way_out =
+  | Leave_lobby of string
+  | Log_out
+[@@deriving sexp_of, equal, compare]
+
+let ways_out ~(problem : Problem.scope option) ~signed_in ~lobby =
+  match problem, lobby with
+  | Some App, _ -> []
+  | None, _ when not signed_in -> []
+  | Some Profile, Some lobby -> [ Leave_lobby lobby; Log_out ]
+  | (Some Lobby | None), Some lobby -> [ Leave_lobby lobby ]
+  | (Some (Profile | Lobby) | None), None -> [ Log_out ]
+;;
+
 type pointer_move =
   | Stay
   | Subscribe of string

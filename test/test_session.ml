@@ -105,6 +105,41 @@ let%test_unit "scopes stand independently, and the widest is the one shown" =
     ~expect:(Some "App: dead")
 ;;
 
+(* ---- ways out of a screen that may not move on ---- *)
+
+let ways_out ?problem ?(signed_in = true) ?lobby () =
+  Session.ways_out ~problem ~signed_in ~lobby
+;;
+
+let%test_unit "a player stuck in or on the way into a lobby is offered to leave it" =
+  List.iter [ None; Some Problem.Lobby ] ~f:(fun problem ->
+    [%test_result: Session.way_out list]
+      (ways_out ?problem ~lobby:"ABC" ())
+      ~expect:[ Leave_lobby "ABC" ])
+;;
+
+let%test_unit "without a lobby to leave, the way out is to log out" =
+  List.iter [ None; Some Problem.Lobby; Some Problem.Profile ] ~f:(fun problem ->
+    [%test_result: Session.way_out list] (ways_out ?problem ()) ~expect:[ Log_out ])
+;;
+
+let%test_unit "when the profile cannot be relied on, logging out backs up leaving" =
+  [%test_result: Session.way_out list]
+    (ways_out ~problem:Profile ~lobby:"ABC" ())
+    ~expect:[ Leave_lobby "ABC"; Log_out ]
+;;
+
+let%test_unit "a profile problem stands for a player whose profile has not loaded" =
+  [%test_result: Session.way_out list]
+    (ways_out ~problem:Profile ~signed_in:false ())
+    ~expect:[ Log_out ]
+;;
+
+let%test_unit "no way out before sign-in, nor from a Firebase that did not start" =
+  [%test_result: Session.way_out list] (ways_out ~signed_in:false ()) ~expect:[];
+  [%test_result: Session.way_out list] (ways_out ~problem:App ~lobby:"ABC" ()) ~expect:[]
+;;
+
 (* ---- following the user document's lobby pointer ---- *)
 
 let follow ?leaving ~pointer ~subscribed () =
