@@ -602,9 +602,16 @@ async function checkDeclines() {
 
 (async () => {
   await checkDeclines();
+  // a filter that matches nothing (a typo, a renamed scenario) must not pass for a green run
+  const selected = SCENARIOS.filter(s => !ONLY || ONLY.test(s.name));
+  if (ONLY && selected.length === 0) {
+    console.error(`ONLY=${process.env.ONLY} matches no scenario`);
+    process.exit(1);
+  }
+  if (ONLY) console.log(`ONLY=${process.env.ONLY}: ${selected.length} of ${SCENARIOS.length} scenarios`);
   const h = await launch([BUNDLE_DIR, WEB_DIR], { mockedHosts: [FIRESTORE] });
   console.log(`client bundle on ${h.engine} ${h.version}: ${h.origin}`);
-  const tests = SCENARIOS.filter(s => !ONLY || ONLY.test(s.name)).map(scenario => ({
+  const tests = selected.map(scenario => ({
     name: scenario.name,
     fn: async () => {
       const backend = world(scenario.world, h.origin);

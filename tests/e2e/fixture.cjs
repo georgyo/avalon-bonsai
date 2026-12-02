@@ -1718,6 +1718,13 @@ async function settle(page) {
 (async () => {
   const viewports = (process.env.VIEWPORTS || 'desktop,phone').split(',').map(s => s.trim()).filter(Boolean);
   for (const name of viewports) if (!VIEWPORTS[name]) throw new Error(`VIEWPORTS: unknown viewport "${name}" (have: ${Object.keys(VIEWPORTS).join(', ')})`);
+  // a filter that matches nothing (a typo, a renamed view) must not pass for a green run
+  const selected = VIEWS.filter(v => !ONLY || ONLY.test(v.name));
+  if (ONLY && selected.length === 0) {
+    console.error(`ONLY=${process.env.ONLY} matches no view`);
+    process.exit(1);
+  }
+  if (ONLY) console.log(`ONLY=${process.env.ONLY}: ${selected.length} of ${VIEWS.length} views`);
   const h = await launch([HARNESS_DIR, WEB_DIR]);
   console.log(`scene harness on ${h.engine} ${h.version}: ${h.origin}`);
   if (SHOTS_DIR) {
@@ -1761,7 +1768,7 @@ async function settle(page) {
         if (unused.length) throw new Error(`scenes without a view in fixture.cjs: ${unused.join(', ')}`);
         if (unknown.length) throw new Error(`views naming a scene the harness does not have: ${unknown.join(', ')}`);
       }) });
-      for (const view of VIEWS.filter(v => !ONLY || ONLY.test(v.name))) {
+      for (const view of selected) {
         tests.push({ name: `${viewport}  ${view.name}`, fn: () => open(view.scene, async page => {
           const v = new View(page, touch);
           await view.check(v);
