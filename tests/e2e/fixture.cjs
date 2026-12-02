@@ -89,6 +89,10 @@ class View {
   }
   async fill(selector, value) { await this.page.locator(selector).fill(value, { timeout: TIMEOUT }); }
   async key(name) { await this.page.keyboard.press(name); }
+  // Enter as a person presses it: held for a moment, so its keyup comes after whatever
+  // its keydown set off (a button that mounts and focuses a field) has happened.
+  // [keyboard.press] is too quick to show that.
+  async holdEnter() { await this.page.keyboard.down('Enter'); await sleep(120); await this.page.keyboard.up('Enter'); }
   // Script the fake backend: [handler] runs in the page for each call the UI attempts
   // (see harness/fake_backend.js).
   async respond(handler) { await this.page.evaluate(`__harness.respond = ${handler.toString()}`); }
@@ -371,6 +375,34 @@ const VIEWS = [
       await v.shown(v.spinner, 'its spinner');
       await v.called('signInAnonymously');
     } },
+  { name: 'login-keyboard', scene: 'login',
+    check: async v => {
+      // the Enter that chose a button is not also an Enter in the field it focuses: the
+      // Email tab picked from the keyboard neither sends nor checks the address
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Anonymous'));
+      await v.gone(v.page.locator('input[type="email"]'), 'the email field');
+      await v.page.getByRole('tab', { name: 'Email', exact: true }).focus();
+      await v.holdEnter();
+      await v.focused('input[type="email"]', 'the email field');
+      await sleep(300);
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.notCalled('sendSignInLinkToEmail');
+    },
+    then: async v => {
+      // nor does Try Again from the keyboard send a second link before the address can
+      // be edited
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.called('sendSignInLinkToEmail');
+      await v.button('Try Again').focus();
+      await v.holdEnter();
+      await v.focused('input[type="email"]', 'the email field');
+      await sleep(300);
+      await v.called('sendSignInLinkToEmail');
+      await v.lacks('Check your email for the verification link');
+    } },
   { name: 'login-anonymous-settled', scene: 'login',
     check: async v => {
       // the spinner goes once the sign-in has settled: the login card outlives it, and a
@@ -443,6 +475,25 @@ const VIEWS = [
       await v.press(v.button('Cancel'));
       await v.shown(v.button('Create Lobby'), 'Create Lobby');
       await v.focused('input[placeholder="Your Name"]', 'the name field');
+    } },
+  { name: 'lobby-select-join-keyboard', scene: 'lobby-select',
+    check: async v => {
+      // Join Lobby from the keyboard opens the code field; the same Enter does not send
+      // the code left in it from before Cancel
+      await v.press(v.button('Join Lobby'));
+      await v.fill('input[placeholder="Lobby"]', LOBBY);
+      await v.press(v.button('Cancel'));
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
+      await v.button('Join Lobby').focus();
+      await v.holdEnter();
+      await v.focused('input[placeholder="Lobby"]', 'the lobby code field');
+      await sleep(300);
+      await v.notCalled('joinLobby');
+    },
+    then: async v => {
+      // a real Enter in the field still joins
+      await v.key('Enter');
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
     } },
   { name: 'lobby-select-new', scene: 'lobby-select-new',
     check: async v => {
