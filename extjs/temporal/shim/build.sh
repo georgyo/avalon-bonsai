@@ -13,7 +13,8 @@ cd "$(dirname "$0")"
 export PATH="$PWD/node_modules/.bin:$PATH"
 out=../vendor/temporal-shim.js
 mkdir -p .build
-esbuild entry.mjs --bundle --format=iife --target=es2015 --outfile=.build/step1.js
+esbuild entry.mjs --bundle --format=iife --target=es2015 --outfile=.build/step1.js \
+  --metafile=.build/meta.json
 babel --config-file ./.babelrc.json .build/step1.js -o .build/step2.js
 esbuild .build/step2.js --minify --target=es5 --outfile="$out"
 # Same guard as extjs/firebase/shim/build.sh: nothing provides a regeneratorRuntime global,
@@ -23,3 +24,7 @@ if grep -qE 'regeneratorRuntime|function ?\*' "$out"; then
   exit 1
 fi
 echo "built extjs/temporal/vendor/temporal-shim.js ($(wc -c < "$out") bytes)"
+# The licence notices of everything bundled above (commit the result too); see
+# extjs/third-party-notices.mjs.
+node ../../third-party-notices.mjs .build/meta.json .build/step1.js .build/step2.js \
+  ../vendor/temporal-shim.LICENSES.txt

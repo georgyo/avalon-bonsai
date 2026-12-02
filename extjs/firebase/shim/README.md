@@ -12,7 +12,7 @@ runtime `import()`** (`Firebase.on_ready` just snapshots `globalThis.__fb`).
 ```sh
 cd extjs/firebase/shim
 npm ci               # the pinned toolchain from package-lock.json, as CI uses
-npm run build        # -> ../vendor/firebase-shim.js  (commit the result)
+npm run build        # -> ../vendor/firebase-shim.js and firebase-shim.LICENSES.txt  (commit both)
 ```
 
 Built with firebase 13.2.0, esbuild 0.28.2, @babel/preset-env 8.0.
@@ -50,3 +50,21 @@ compiler cannot tell when a binding has no matching export. `npm run check`
 (`check-exports.cjs`) can: it loads the built bundle and fails if a name passed to
 `Internal.call` in `../*.ml` is not a function on `globalThis.__fb`, or if `entry.mjs` exports
 something no binding calls. CI runs it after the re-vendoring check.
+
+## Licence notices
+
+The bundle is other people's code (Apache-2.0, MIT, ISC), and those licences require their
+copyright notices and licence texts to go wherever the code goes. Minifying drops most of them
+and js_of_ocaml strips the rest when it embeds the bundle, so `build.sh` also writes
+`../vendor/firebase-shim.LICENSES.txt` (committed, and checked by CI like the bundle).
+
+`../../third-party-notices.mjs` generates it from the build itself: esbuild's metafile says
+which npm packages ended up in the bundle, and for each one it copies the licence files the
+package ships and the licence comments in the bundled sources. The `@firebase/*` packages ship
+no licence file, so they get the text for their SPDX identifier from `../../licenses/`; if a
+future dependency has neither, the build fails and names it. The Temporal shim does the same.
+
+The deployed site gets one combined file: the Nix build runs `../../third-party-notices.sh`,
+which writes `THIRD_PARTY_NOTICES.txt` next to `main.bc.js` from both shims' notices,
+`../../licenses/EXTRA_NOTICES.txt` (hand-kept, for code whose package installs no licence
+file) and every licence file installed by the OCaml packages the build depends on.
