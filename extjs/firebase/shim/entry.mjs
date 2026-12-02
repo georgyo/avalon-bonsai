@@ -27,7 +27,10 @@ import { getFirestore, doc, onSnapshot, getDoc } from "firebase/firestore";
 
 // The app only uses anonymous + email-link sign-in, so use initializeAuth with
 // popupRedirectResolver undefined instead of getAuth: tree-shakes the popup/redirect
-// and reCAPTCHA machinery out of the bundle. Exposed under the name "getAuth" with
+// machinery out of the bundle. The reCAPTCHA Enterprise code stays: sign-in and
+// sendSignInLinkToEmail go through it, and should the Firebase project ever enforce
+// reCAPTCHA, it loads Google's reCAPTCHA script at run time (see the note on the
+// Content-Security-Policy in web/index.html). Exposed under the name "getAuth" with
 // the same (app) -> Auth signature so the OCaml bindings need no changes; lazily
 // initializes once per app and returns the cached instance thereafter.
 const authByApp = new Map();
