@@ -5,7 +5,8 @@
   # nixpkgs — they live only in github.com/oxcaml/opam-repository. So we build hermetically
   # with opam-nix, resolving against those opam repos (opam's real solver handles the
   # `{post}` patch-guard disjunctions that defeat dune's own package manager). The compiler
-  # is built from source; expect a slow first build unless a binary cache is configured.
+  # is built from source; expect a slow first build unless a binary cache is configured
+  # (`nixConfig` below adds the one CI pushes to).
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     opam-nix = {
@@ -54,9 +55,8 @@
       oxcaml-opam,
     }:
     # x86_64-linux is the verified system. aarch64-linux is declared but not yet
-    # CI-verified (CI only builds x86_64-linux; a second cold OxCaml build would not fit
-    # the GitHub Actions cache). darwin would need separate work — add systems here once
-    # verified.
+    # CI-verified (CI only has an x86_64 runner, so nothing builds it or pushes it to the
+    # binary cache). darwin would need separate work — add systems here once verified.
     flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (
       system:
       let
@@ -222,15 +222,17 @@
         # would make `materializedDefsToScope` compare them against the repositories
         # package-defs.json was materialized against (recorded in it as
         # `__opam_nix_repos`). It false-positives across Nix implementations: opam-nix
-        # identifies a repository by its store path, and Determinate Nix (what CI installs,
-        # `determinate: true`) resolves these two inputs to different store paths than
-        # upstream Nix does locally, for byte-identical content — same `narHash` in
-        # flake.lock, different `<hash>-source`. Enabling it turned every CI build into
-        # "the materialized package definitions are stale" (run 30162609745). Re-enable
-        # with `{ inherit repos; }` once opam-nix identifies repositories by something
-        # implementation-independent. The file still records the identities; nothing reads
-        # them. Staleness is guarded by package-defs.lock instead — see the
-        # update-package-defs-lock flake app.
+        # identifies a repository by its store path, and Determinate Nix (which CI
+        # installed at the time, via DeterminateSystems/nix-installer-action) resolved these
+        # two inputs to different store paths than upstream Nix did locally, for
+        # byte-identical content — same `narHash` in flake.lock, different `<hash>-source`.
+        # Enabling it turned every CI build into "the materialized package definitions are
+        # stale" (run 30162609745). CI has since moved to upstream Nix
+        # (NixOS/nix-installer-action), but the check would still false-positive for anyone
+        # evaluating with Determinate Nix. Re-enable with `{ inherit repos; }` once opam-nix
+        # identifies repositories by something implementation-independent. The file still
+        # records the identities; nothing reads them. Staleness is guarded by
+        # package-defs.lock instead — see the update-package-defs-lock flake app.
         scope = (on.materializedDefsToScope { } ./package-defs.json).overrideScope overlay;
 
         # opam 2.1's `x-subpath` field builds a package from a subdirectory of its source

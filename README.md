@@ -90,6 +90,12 @@ nix build .#default   # hermetic client-bundle build; output in result/
 nix develop           # dev shell with the toolchain
 ```
 
+The flake's `nixConfig` adds the binary cache CI pushes to (`https://cache.fu.io`, the read
+side of the `niks3.fu.io` server named in the workflow). Nix asks before using a flake's
+substituters and only honours them for a trusted user; accepting lets `nix build` and
+`nix develop` download the prebuilt OxCaml toolchain instead of compiling the compiler and
+the Jane Street packages from source, which is a very slow first build.
+
 The opam solver's resolution is materialized into the committed `package-defs.json`. After
 bumping the opam repo flake inputs, regenerate it (this re-runs the solver and re-pins the
 git sources of the result):
@@ -101,8 +107,10 @@ nix run .#update-package-defs
 That also refreshes `package-defs.lock`, which records the opam repo revs the resolution
 was generated against; CI fails if `flake.lock` moved them without a re-materialization.
 
-CI (`.github/workflows/nix.yml`) builds the flake, after fast drift checks (the vendored
-Firebase and Temporal shims, `package-defs.lock`) and a `nix fmt` no-op check.
+CI (`.github/workflows/nix.yml`) builds the flake with upstream Nix, after fast drift
+checks (the vendored Firebase and Temporal shims, `package-defs.lock`) and a `nix fmt`
+no-op check. The build itself runs the unit tests, a dev-profile type-check and the bundle
+smoke test.
 
 Notes on the flake:
 
@@ -114,14 +122,16 @@ Notes on the flake:
   so it runs as a guard: an opam repo bump that reintroduces such a source is caught by
   CI's `--check` rather than breaking the build. It also records which repositories a
   resolution was materialized against, but that check is disabled: opam-nix compares
-  store paths, and Determinate Nix (CI) and upstream Nix (local) produce different ones
-  for identical content, so `package-defs.lock` remains the staleness guard.
+  store paths, and Determinate Nix and upstream Nix produce different ones for identical
+  content. (That broke CI when it still installed Determinate Nix. CI installs upstream
+  Nix now, but anyone evaluating with Determinate Nix would still trip the check.) So
+  `package-defs.lock` remains the staleness guard.
 - The nix devShell intentionally does **not** include `ocamlformat` or `ocaml-lsp`: they
   would require re-materializing the resolution with OxCaml-patched versions. Use the
   opam switch for those tools.
-- `aarch64-linux` is declared in the flake but not built in CI — a second cold OxCaml
-  build would not fit the 10 GB Actions cache. Use an arm runner plus a real binary cache
-  (e.g. Cachix) if needed.
+- `aarch64-linux` is declared in the flake but not built in CI: the workflow only has an
+  x86_64 runner, so nothing verifies that system or populates the binary cache for it.
+  Add an arm runner job to `.github/workflows/nix.yml` if needed.
 
 ## Test
 
