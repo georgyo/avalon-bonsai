@@ -47,38 +47,45 @@ Screenshots of the board / end-game are written to `SHOTS_DIR` (default `/tmp/av
 
 ## Hermetic tests (no backend)
 
-`fixture.cjs` walks every screen and dialog of the client in a real browser without ever
-leaving the machine, so it is safe to run anywhere and as often as you like: it creates
-nothing on the production server. It runs on the **scene harness** (`harness/`): the real
-UI, mounted on fabricated models. `hermetic.cjs` holds the plumbing: the static server,
-the browser launch and the guards that keep a run offline.
+Two further suites run in a real browser but never leave the machine, so they are safe to
+run anywhere and as often as you like: they create nothing on the production server.
+
+- `fixture.cjs` walks every screen and dialog of the client on the **scene harness**
+  (`harness/`): the real UI, mounted on fabricated models.
+- `offline.cjs` drives the **real bundle** through its sign-in and pre-lobby flows with
+  the network mocked underneath.
+- `hermetic.cjs` is what they share: the static server, the browser launch and the
+  guards that keep a run offline.
 
 ```sh
-dune build --profile release harness/main.bc.js harness/index.html
+dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
 
 export PLAYWRIGHT=$(node -e "console.log(require.resolve('playwright'))")
 node tests/e2e/fixture.cjs      # ~1 min: 58 views x desktop and phone viewports
+node tests/e2e/offline.cjs      # ~20 s: 15 scenarios
 ```
 
-It exits non-zero on any failure, and takes:
+Both exit non-zero on any failure, and both take:
 
 | Variable | Meaning |
 | --- | --- |
 | `PLAYWRIGHT` | module path of the `playwright` package, as for `play.cjs` |
 | `BROWSER` | `chromium` (default), `webkit` or `firefox` |
 | `BROWSER_PATH` | browser executable to use instead of Playwright's (`CHROME` also works for Chromium) |
-| `ONLY` | regular expression: run only the views whose name matches |
-| `VIEWPORTS` | `desktop`, `phone` or both, comma-separated; `phone` is 390 px wide with touch input, so its interactions are taps |
-| `SHOTS_DIR` | write one screenshot per view and viewport there |
-| `HARNESS_DIR` | the built harness, if not `_build/default/harness` |
-| `CDN` | see below |
+| `ONLY` | regular expression: run only the views / scenarios whose name matches |
+
+`fixture.cjs` also takes `VIEWPORTS` (`desktop`, `phone` or both, comma-separated;
+`phone` is 390 px wide with touch input, so its interactions are taps), `SHOTS_DIR` (write
+one screenshot per view and viewport there), `HARNESS_DIR` and `CDN` (below);
+`offline.cjs` takes `BUNDLE_DIR` (e.g. `./result` after `nix build`).
 
 ### Staying offline
 
 A run is confined by two independent guards, and fails if either is hit:
 
 1. Every request a page makes is intercepted. Only requests to the suite's own server on
-   `127.0.0.1` go through; anything else is aborted and reported.
+   `127.0.0.1` go through; `offline.cjs` answers the endpoints it mocks; anything else is
+   aborted and reported.
 2. The browser's proxy for every other host is the test process itself, which refuses the
    connection and reports it. That catches what request interception does not see
    (WebSockets, preconnects). Firefox's own update check to `mozilla.org` is refused the
@@ -131,5 +138,21 @@ What this does not tell you:
 
 So this complements the live `play.cjs` run; it does not replace it.
 
-The suite was written against Playwright 1.61 and passes in its Chromium, WebKit and
+### The offline suite
+
+`offline.cjs` loads the bundle that gets deployed, with the real Firebase SDK, and
+answers its network calls itself: the Firebase Auth REST endpoints (anonymous sign-up,
+email-link sign-in, account lookup, sending the sign-in email), `api.avalon.onl` and
+`api.mailcheck.ai`, as each scenario dictates. Firestore is cut off. It covers what
+needs neither a lobby document nor a second player: signing in and out, the requests
+sent to `/api/login`, `/api/createLobby` and `/api/joinLobby`, how their failures are
+surfaced and that buttons are released afterwards, and the email checks.
+
+Because Firestore never delivers a document, everything after joining a lobby is out of
+its reach (use the scene harness for how those screens render, `play.cjs` for the real
+thing). The mocks also depend on the Auth SDK's private REST protocol and on it
+accepting an unsigned token, so a Firebase upgrade can break the suite without the
+client being wrong.
+
+Both suites were written against Playwright 1.61 and pass in its Chromium, WebKit and
 Firefox.
