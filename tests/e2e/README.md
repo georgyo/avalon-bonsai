@@ -40,7 +40,7 @@ Screenshots of the board / end-game are written to `SHOTS_DIR` (default `/tmp/av
 ## Notes
 
 - These create real lobbies/games on the production server, so they have side effects.
-- 5 contexts each load the JS bundle; use the `--profile release` build (≈1.7 MB) rather
-  than the dev build (≈70 MB).
+- 5 contexts each load the JS bundle; use the `--profile release` build (≈2.1 MB) rather
+  than the dev build (≈55 MB).
 - Verified flows: happy-path game (Good wins + achievements), proposal rejection +
   re-proposal, and evil sabotage (Mission Failed rendering).
