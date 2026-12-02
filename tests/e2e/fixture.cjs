@@ -1036,6 +1036,30 @@ const VIEWS = [
       await v.tabs('Missions', ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'], 'Mission 1: current, team of 2');
       await v.count(v.tickableBoxes, 5, 'selectable players');
     } },
+  { name: 'game-mission-tab-afresh-next-game', scene: 'game-proposal-proposer',
+    check: async v => {
+      // a mission picked in a game that is still on its first mission: the next game is
+      // on its first mission too, so following the current mission does not move the
+      // tab, and only starting the board afresh brings it back to Mission 1
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.missionTabs.nth(3));
+      await v.tabs('Missions', missions, missions[3]);
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.sees('Game Canceled', v.dialog);
+      await v.page.evaluate(() => __scene('game-proposal-proposer'));
+      await v.tabs('Missions', missions, missions[0]);
+    },
+    then: async v => {
+      // and the same across a cancel and restart within one snapshot (the board stayed up)
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.missionTabs.nth(3));
+      await v.tabs('Missions', missions, missions[3]);
+      await v.page.evaluate(() => __scene('game-restarted'));
+      await v.press(v.button('View Role', v.dialog));
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the role sheet');
+      await v.tabs('Missions', missions, missions[0]);
+    } },
   { name: 'game-assassination-assassin', scene: 'game-assassination-assassin',
     check: async v => {
       await v.sees('Assassination Attempt');
