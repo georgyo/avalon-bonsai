@@ -54,8 +54,10 @@ const TICKS = 80;
 
 // console.error lines that are SDK/transport chatter rather than an app failure. The
 // browser's own "Failed to load resource" lines are dropped because the response and
-// requestfailed listeners report API failures with their URL instead.
-const NOISE = [/@firebase\//, /Firestore \(\d/, /WebChannelConnection/, /Failed to load resource/, /net::ERR_/];
+// requestfailed listeners report API failures with their URL instead. "Failed to
+// preconnect to" is WebKit's wording for a <link rel="preconnect"> host (index.html names
+// the font CDN) that it could not resolve or reach.
+const NOISE = [/@firebase\//, /Firestore \(\d/, /WebChannelConnection/, /Failed to load resource/, /net::ERR_/, /Failed to preconnect to /];
 const isNoise = t => NOISE.some(re => re.test(t));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

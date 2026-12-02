@@ -84,6 +84,7 @@ the five pages, taken before any cleanup.
   `console.error` (it reports malformed server data that way rather than throwing), an
   API response with status 400 or above, and an API request that fails outright. They are
   listed under `errors:` at the end of the run. Console lines from the Firebase SDK and
-  the browser's own "Failed to load resource" lines are treated as noise and only
-  counted; `VERBOSE=1` prints them. The noise list in `play.cjs` is a starting point —
-  extend it if a healthy run turns up SDK chatter it does not know.
+  the browser's own "Failed to load resource" and (WebKit) "Failed to preconnect to"
+  lines are treated as noise and only counted; `VERBOSE=1` prints them. The noise list in
+  `play.cjs` is a starting point — extend it if a healthy run turns up SDK chatter it
+  does not know.
