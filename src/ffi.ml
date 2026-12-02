@@ -22,7 +22,11 @@ let is_nullish : any -> bool =
 let get (obj : any) (key : string) : any = Js.Unsafe.get obj (str key)
 let to_string (v : any) : string = Js.to_string (Js.Unsafe.coerce v)
 let to_float (v : any) : float = Js.float_of_number (Js.Unsafe.coerce v)
-let to_int (v : any) : int = Int.of_float (to_float v)
+
+(* Total, unlike [Int.of_float]: a NaN, infinite or out-of-range number (ints are 32-bit
+   under js_of_ocaml) saturates instead of raising, so one bad counter — say a stat the UI
+   only displays — cannot fail the parse of the whole document around it. *)
+let to_int (v : any) : int = Avalon_core.Numeric.int_of_float_saturating (to_float v)
 let to_bool (v : any) : bool = Js.to_bool (Js.Unsafe.coerce v)
 
 let to_list (v : any) : any list =
