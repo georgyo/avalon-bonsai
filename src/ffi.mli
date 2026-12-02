@@ -78,4 +78,6 @@ val reload_page : unit -> unit
     cancel function ([clearTimeout]; safe to call after the timer fired). *)
 val set_timeout : ms:float -> (unit -> unit) -> unit -> unit
 
+(** [url_get_param name] is the decoded GET argument [name] of the URL as it is now — not
+    as it was at startup, so an argument removed by {!replace_state_to_pathname} is gone. *)
 val url_get_param : string -> string option

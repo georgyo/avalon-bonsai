@@ -234,8 +234,15 @@ let fetch_json
         ~on_ok:(fun json -> finish (if is_nullish json then None else Some json)))
 ;;
 
-(* GET arguments of the current URL, decoded — [Url.Current.arguments] replaces a manual
-   URLSearchParams construction. *)
+(* A GET argument of the current URL, decoded. [location.search] is read on every call:
+   [Url.Current.arguments] is a snapshot taken when the program starts, so it would still
+   hold an argument that [replace_state_to_pathname] has since stripped from the URL.
+   [Url.decode_arguments] is the decoder that snapshot is built with, and takes the query
+   as the byte string [Js.to_bytestring] yields (the query of a URL is ASCII). *)
 let url_get_param (name : string) : string option =
-  List.Assoc.find Url.Current.arguments name ~equal:String.equal
+  let search = Js.to_bytestring location##.search in
+  List.Assoc.find
+    (Url.decode_arguments (String.chop_prefix_if_exists search ~prefix:"?"))
+    name
+    ~equal:String.equal
 ;;
