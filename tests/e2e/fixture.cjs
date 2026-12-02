@@ -826,6 +826,9 @@ const VIEWS = [
       await v.press(v.button('SUCCESS'));
       await v.called('doMission', { lobby: LOBBY, name: 'ALICE', mission: 0, proposal: 0, vote: true });
       await v.enabled(v.button('SUCCESS'), 'SUCCESS');   // the offline failure brought the cards back
+      // with a sentence that says what to do, not the transport's error
+      await v.shown(v.page.getByRole('alert').filter({ hasText: 'Vote failed, please try again' }), 'the vote failure, as an alert');
+      await v.lacks('Network error');
     } },
   { name: 'game-mission-evil', scene: 'game-mission-evil',
     check: async v => {
@@ -833,8 +836,13 @@ const VIEWS = [
       await v.enabled(v.button('FAIL'), 'FAIL');
     },
     then: async v => {
+      // a refusal by the server shows the same sentence, not the server's validation text
+      await v.respond(call => (call.name === 'doMission' ? { status: 400, body: { message: 'game.phase should be MISSION_VOTE but was TEAM_PROPOSAL' } } : undefined));
       await v.press(v.button('FAIL'));
       await v.called('doMission', { lobby: LOBBY, name: 'BOB', mission: 0, proposal: 0, vote: false });
+      await v.sees('Vote failed, please try again');
+      await v.lacks('game.phase');
+      await v.enabled(v.button('FAIL'), 'FAIL');
     } },
   { name: 'game-mission-waiting', scene: 'game-mission-waiting',
     check: async v => {

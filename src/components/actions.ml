@@ -237,9 +237,12 @@ let mission_action (local_ graph) =
       eff (fun () ->
         run (set_done true);
         run (set_error "");
-        State.do_mission v ~on_err:(fun e ->
+        (* the fixed sentence of MissionAction.vue: what the player needs to know is that
+           the card was not played and that they can play it again, not the transport or
+           server detail *)
+        State.do_mission v ~on_err:(fun (_ : string) ->
           run (set_done false);
-          run (set_error e)))
+          run (set_error "Vote failed, please try again")))
     in
     let body =
       if needs_to_vote
