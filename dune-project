@@ -9,7 +9,8 @@
  (depends
   (ocaml-variants
    (= 5.4.0+ox))
-  oxcaml
+  (oxcaml
+   (= latest))
   core
   bonsai
   bonsai_web
