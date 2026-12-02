@@ -231,6 +231,20 @@ const VIEWS = [
       await v.shown(v.spinner, 'the spinner');
       await v.shown(v.page.getByRole('progressbar', { name: 'Loading Avalon' }), 'the spinner, named for assistive tech');
       await v.lacks(['Login', 'Create Lobby', 'Connection problem']);
+    },
+    then: async v => {
+      // with the OS asking for reduced motion, the loader slows down and the small
+      // "waiting for someone" spinner and the toasts stand still
+      await v.page.emulateMedia({ reducedMotion: 'reduce' });
+      const animation = selector => v.page.evaluate(selector => { const s = getComputedStyle(document.querySelector(selector)); return `${s.animationName} ${s.animationDuration}`; }, selector);
+      const loader = await animation('[class*="spinner_lg"]');
+      await v.page.evaluate(() => __scene('game-proposal-other'));
+      await v.sees('Waiting for ALICE to propose a team of 2');
+      const waiting = await animation('[class*="spinner_hash"]');
+      await v.page.evaluate(() => __harness.toast('BOB joined the lobby'));
+      await v.shown(v.toast, 'the toast');
+      const toast = await animation('.toast');
+      if (!/ 2\.4s$/.test(loader) || !/^none /.test(waiting) || !/^none /.test(toast)) throw new Error(`with reduced motion: loader ${loader}, waiting spinner ${waiting}, toast ${toast}`);
     } },
   { name: 'loading-lobby', scene: 'loading-lobby',
     check: async v => {

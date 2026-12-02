@@ -187,6 +187,15 @@ module Style =
   /* spinners (border-top picks up currentColor, so it reads on dark and light buttons alike) */
   .spinner { display: inline-block; border: 3px solid rgba(0,0,0,0.2); border-top-color: currentColor; border-radius: 50%; width: 18px; height: 18px; animation: spin 0.8s linear infinite; }
   .spinner_lg { display: inline-block; border: 8px solid rgba(0,0,0,0.2); border-top-color: yellow; border-radius: 50%; width: 120px; height: 120px; animation: spin 0.8s linear infinite; }
+  /* the OS "reduce motion" setting (after the rules it overrides: a media query adds no
+     specificity). The small spinner always sits beside a label that says what is pending
+     ("Waiting for ALICE ...", a busy button's text), often for minutes, so it stops; the
+     loader is alone on screen, so it keeps turning, slowly. */
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation: none; }
+    .spinner_lg { animation-duration: 2.4s; }
+    .field_label { transition: none; }
+  }
 
   @media (max-width: 599px) {
     .container { padding: 8px; }

@@ -20,7 +20,7 @@
          https://www.google.com/recaptcha/ and https://www.gstatic.com/recaptcha/, which
          then need adding to script-src and frame-src. A <meta> policy cannot set
          frame-ancestors, report-uri or sandbox. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1IE/kBD2g3JcShR3myPyfDhgIJdycjPF49zx0R1p6Xs='; style-src 'sha256-iwF2Pw1pJgq5PqFpga5TeD4BqQ4Ywzl4Nz++UaL0dac=' https://fonts.googleapis.com https://cdnjs.cloudflare.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' https://www.google.com/images/cleardot.gif https://firestore.googleapis.com; connect-src https://api.avalon.onl https://api.mailcheck.ai https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1IE/kBD2g3JcShR3myPyfDhgIJdycjPF49zx0R1p6Xs='; style-src 'sha256-jIqX+amScpcW9zdei4NdMTZvkv9KcoGMqz1O47K3uEc=' https://fonts.googleapis.com https://cdnjs.cloudflare.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' https://www.google.com/images/cleardot.gif https://firestore.googleapis.com; connect-src https://api.avalon.onl https://api.mailcheck.ai https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Avalon: The Resistance Online</title>
     <meta name="theme-color" content="#303f9f" />
@@ -100,6 +100,11 @@
       .boot-card > :last-child { margin-bottom: 0; }
       .boot-card button { font: inherit; font-weight: 500; padding: 8px 20px; border: 0; border-radius: 4px; background: #3949ab; color: #fff; cursor: pointer; }
       @media (max-width: 599px) { #app { padding: 8px; } }
+      /* the OS "reduce motion" setting: no sliding toasts, a slow loader (as Ui.spinner_lg) */
+      @media (prefers-reduced-motion: reduce) {
+        .toast { animation: none; }
+        .boot-spinner { animation-duration: 2.4s; }
+      }
     </style>
 
     <!-- The Firebase v13 modular SDK is embedded directly into main.bc.js (vendored bundle
