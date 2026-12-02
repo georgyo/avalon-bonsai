@@ -73,3 +73,18 @@ let%test_unit "string parsers map known and unknown tokens" =
          ; "(Unknown_phase ???)"
          ])
 ;;
+
+let%test_unit "move_to moves a seat, and never brings back a player who has left" =
+  let abcd = [ "A"; "B"; "C"; "D" ] in
+  let move l name target_idx = String.concat (Util.move_to l ~name ~target_idx) in
+  [%test_result: string list]
+    [ move abcd "A" 2
+    ; move abcd "D" 0
+    ; move abcd "B" 1
+    ; move abcd "A" 99
+    ; move abcd "C" (-1)
+    ; move [ "A"; "C"; "D" ] "B" 1
+    ; move [] "A" 0
+    ]
+    ~expect:[ "BCAD"; "DABC"; "ABCD"; "BCDA"; "CABD"; "ACD"; "" ]
+;;

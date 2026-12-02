@@ -18,3 +18,14 @@ let difference (a : string list) (b : string list) : string list =
   let b_set = String.Set.of_list b in
   List.filter a ~f:(fun x -> not (Set.mem b_set x))
 ;;
+
+(* ---- seating order ---- *)
+
+let move_to (l : string list) ~name ~target_idx : string list =
+  if not (List.mem l name ~equal:String.equal)
+  then l
+  else (
+    let without = List.filter l ~f:(fun p -> not (String.equal p name)) in
+    let idx = Int.max 0 (Int.min target_idx (List.length without)) in
+    List.take without idx @ [ name ] @ List.drop without idx)
+;;

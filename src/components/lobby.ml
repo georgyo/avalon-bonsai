@@ -35,13 +35,6 @@ module Style =
   .drag_ghost { background: #cfd8dc; border-radius: 4px; padding: 4px 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.35); font-weight: 600; opacity: 0.95; }
 |}]
 
-(* Move [name] to sit at [target_idx] in the player order (used by drag-and-drop on_drop). *)
-let reorder_to list ~name ~target_idx =
-  let without = List.filter list ~f:(fun p -> not (String.equal p name)) in
-  let idx = Int.max 0 (Int.min target_idx (List.length without)) in
-  List.take without idx @ [ name ] @ List.drop without idx
-;;
-
 (* ---- LobbySelect ---- *)
 let lobby_select (local_ graph) =
   let name, set_name = Bonsai.state "" graph in
@@ -257,7 +250,7 @@ let lobby_player_list (local_ graph) =
         (Bonsai.return (fun name target_idx ->
            eff (fun () ->
              State.set_player_list
-               (reorder_to (State.model ()).player_list ~name ~target_idx))))
+               (Util.move_to (State.model ()).player_list ~name ~target_idx))))
       graph
   in
   let ghost =
