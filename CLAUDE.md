@@ -32,6 +32,10 @@ re-materialize the opam resolution with `nix run .#update-package-defs` (CI fail
 drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
 maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
 
+Dune package management is an optional third route (`dune-workspace.oxcaml-pkg`, deps in
+`dune-project`'s `(package …)` block, needs dune >= 3.25): see
+`docs/dune-package-management.md`. Keep that block in step with `flake.nix`'s opam query.
+
 E2E tests (Playwright, hit the live production backend — they create real
 lobbies/games): see `tests/e2e/README.md`. They need the release bundle.
 

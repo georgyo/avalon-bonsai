@@ -1,0 +1,31 @@
+(lang dune 3.21)
+
+; Dune package-management workspace for OxCaml — an alternative to the opam switch and
+; the Nix flake. Needs dune >= 3.25 (`nix develop` provides it); see
+; docs/dune-package-management.md for why 3.24 cannot lock this project.
+;
+;   dune pkg lock --workspace dune-workspace.oxcaml-pkg oxcaml-pkg.lock
+;   dune build --workspace dune-workspace.oxcaml-pkg
+;
+; It is not named `dune-workspace`, and its lock dir is not the default `dune.lock`, on
+; purpose: either would switch every plain `dune build` (the opam switch, the Nix build)
+; over to dune-managed packages. The project's dependencies are the `(package ...)` block
+; in dune-project.
+
+(pkg enabled)
+
+; The oxcaml repo is an overlay (OxCaml, the Jane Street preview packages, +ox-patched
+; upstream packages), not a full fork, so the upstream repo is still needed for leaf
+; packages like angstrom/uri/uucp. These track the same branches as flake.nix's inputs.
+
+(repository
+ (name oxcaml)
+ (url git+https://github.com/oxcaml/opam-repository#main))
+
+(lock_dir
+ (path oxcaml-pkg.lock)
+ (repositories oxcaml upstream))
+
+(context
+ (default
+  (lock_dir oxcaml-pkg.lock)))

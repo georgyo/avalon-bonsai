@@ -60,6 +60,9 @@ nix build .#default   # hermetic client-bundle build; output in result/
 nix develop           # dev shell with the toolchain
 ```
 
+Dune's own package management works too (dune >= 3.25, which the dev shell provides); see
+[docs/dune-package-management.md](docs/dune-package-management.md).
+
 The opam solver's resolution is materialized into the committed `package-defs.json`. After
 bumping the opam repo flake inputs, regenerate it (this re-runs the solver and re-pins the
 git sources of the result):

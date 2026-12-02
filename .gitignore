@@ -5,3 +5,6 @@ _build/
 # nix build artifacts
 result
 result-*
+
+# dune package management (dune-workspace.oxcaml-pkg)
+oxcaml-pkg.lock/
