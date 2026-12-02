@@ -76,3 +76,49 @@ let%test_unit "only evil roles carry an assassination priority" =
          ; "ASSASSIN        evil  prio=10"
          ])
 ;;
+
+(* The role table is a wire contract, not just data: the names are the tokens the server
+   and Firestore use, [selectable]/[default_selected] decide which roles the lobby offers
+   and sends when a game starts, and [filler]/[sees] document what the server deals.
+   Pinned row by row against common/avalonlib.ts ([selected] there is [default_selected]
+   here), so adding or editing a role has to touch this test. *)
+let%test_unit "role catalog mirrors common/avalonlib.ts" =
+  let flag b name = if b then name else "-" in
+  let actual =
+    lines
+      (List.map Avalonlib.roles ~f:(fun r ->
+         sprintf
+           "%-14s %s %s %s sees: %s"
+           r.name
+           (flag r.selectable "selectable")
+           (flag r.default_selected "default")
+           (flag r.filler "filler")
+           (String.concat ~sep:", " r.sees)))
+  in
+  [%test_result: string]
+    actual
+    ~expect:
+      (lines
+         [ "MERLIN         selectable default - sees: MORGANA, OBERON, ASSASSIN, EVIL \
+            MINION"
+         ; "PERCIVAL       selectable default - sees: MERLIN, MORGANA"
+         ; "LOYAL FOLLOWER - - filler sees: "
+         ; "MORGANA        selectable default - sees: MORDRED, ASSASSIN, EVIL MINION"
+         ; "MORDRED        selectable - - sees: MORGANA, ASSASSIN, EVIL MINION"
+         ; "OBERON         selectable - - sees: "
+         ; "EVIL MINION    - - filler sees: MORGANA, MORDRED, ASSASSIN, EVIL MINION"
+         ; "ASSASSIN       selectable - - sees: MORGANA, MORDRED, EVIL MINION"
+         ])
+;;
+
+(* What the lobby shows as toggles, in order, and which of them a fresh lobby starts with
+   (the role set sent to the server when the admin changes nothing). *)
+let%test_unit "selectable roles and the default selection" =
+  let names = List.map ~f:(fun (r : Types.role) -> r.name) in
+  [%test_result: string list]
+    (names Avalonlib.selectable_roles)
+    ~expect:[ "MERLIN"; "PERCIVAL"; "MORGANA"; "MORDRED"; "OBERON"; "ASSASSIN" ];
+  [%test_result: string list]
+    (names (List.filter Avalonlib.roles ~f:(fun r -> r.default_selected)))
+    ~expect:[ "MERLIN"; "PERCIVAL"; "MORGANA" ]
+;;
