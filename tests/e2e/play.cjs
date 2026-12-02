@@ -225,6 +225,7 @@ async function reloadIfDisconnected(page, who) {
 async function leaveLobby(page, who) {
   const inLobby = page.locator('.lobby-name').first();
   const out = page.locator(LOBBY_SELECT).first();
+  let cancels = 0;
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (await vis(out)) return true;
@@ -232,7 +233,16 @@ async function leaveLobby(page, who) {
       await closeDialogs(page);
       if (!(await click(btn(page, 'Quit')))) { await sleep(500); continue; }
       await sleep(500);
-      if (await click(btn(page, 'Cancel Game'))) { log(`cleanup: ${who} canceled the running game`); await sleep(2500); continue; }
+      if (await click(btn(page, 'Cancel Game'))) {
+        log(`cleanup: ${who} canceled the running game`);
+        // Wait for the cancel to land, however slow the backend is: the "Game Canceled"
+        // dialog comes up with the snapshot that ends the game, and until then the Quit
+        // dialog would offer "Cancel Game" again (a second cancelGame, which the server
+        // rejects). The first cancel is not an attempt at leaving, so it is not counted.
+        await endTitle(page).waitFor({ timeout: 15000 }).catch(() => {});
+        if (cancels++ === 0) attempt--;
+        continue;
+      }
       if (await click(btn(page, 'Leave Lobby'))) await out.waitFor({ timeout: 10000 }).catch(() => {});
     }
     return await vis(out);
