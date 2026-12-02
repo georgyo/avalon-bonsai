@@ -38,18 +38,41 @@ web/
 
 ## Prerequisites
 
-- opam switch `5.4.0+ox` (the OxCaml compiler) with `bonsai_web` installed:
+The OxCaml toolchain (compiler `5.4.0+ox`, dune >= 3.24.2, js_of_ocaml and the Jane Street
+preview libraries), from either of:
+
+- **The Nix dev shell**: `nix develop` (see [Building with Nix](#building-with-nix)). This
+  is the toolchain CI builds with, and the supported way to get one on a machine that has
+  no `5.4.0+ox` opam switch — an older switch such as `5.2.0+ox` cannot build this tree.
+  It also provides Node for the smoke test, but deliberately no `ocamlformat` or
+  `ocaml-lsp`. Run a single command with `nix develop --command dune build`.
+- **An opam switch** on the OxCaml opam repository (the form
+  [oxcaml.org](https://oxcaml.org/get-oxcaml/) gives, with this project's compiler
+  version):
   ```
-  opam install bonsai_web
+  opam switch create 5.4.0+ox --repos ox=git+https://github.com/oxcaml/opam-repository.git,default
+  eval $(opam env --switch=5.4.0+ox)
+  opam install bonsai_web bonsai_web_components ppx_html ocamlformat
   ```
+  `bonsai_web_components` (toplayer, drag_and_drop, reorderable_list) and `ppx_html` are
+  not dependencies of `bonsai_web` and must be named. Everything else the dune files
+  reference (core, bonsai, virtual_dom, js_of_ocaml, js_of_ocaml-ppx, ppx_jane, ppx_css,
+  ppx_inline_test, dune) comes in transitively. `ocamlformat` is only needed for
+  `dune fmt`. The full list, with the versions CI resolves, is the `query` in `flake.nix`
+  and `package-defs.json`; a switch follows the head of the oxcaml repository instead.
 
 ## Build
 
 ```
-eval $(opam env --switch=5.4.0+ox)
-dune build                 # everything, or:
-dune build bin/main.bc.js  # just the client bundle
+eval $(opam env --switch=5.4.0+ox)        # or: nix develop
+dune build                                # everything, or:
+dune build bin/main.bc.js bin/index.html  # just the client bundle and its page
 ```
+
+In a git worktree nested under another checkout of this repo (e.g.
+`.claude/worktrees/<name>`), add `--root .` to every dune command and run it from the
+worktree root: dune otherwise takes the outer checkout's `dune-project` as the workspace
+root, prints `Entering directory '<outer checkout>'` and fails.
 
 Outputs to `_build/default/bin/`: `index.html` and `main.bc.js`. The styles are injected
 at runtime by ppx_css (no separate stylesheet) plus the small global block in `index.html`;

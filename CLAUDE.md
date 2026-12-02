@@ -11,10 +11,11 @@ REST server at `https://api.avalon.onl/api`.
 
 ## Commands
 
-Every dune command needs the OxCaml switch in the environment first:
+Every dune command needs the OxCaml toolchain (5.4.0+ox, dune >= 3.24.2) in the
+environment first — the opam switch, or the Nix dev shell:
 
 ```sh
-eval $(opam env --switch=5.4.0+ox)
+eval $(opam env --switch=5.4.0+ox)   # or: nix develop  (one-off: nix develop --command dune build)
 
 dune build                                              # everything
 dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.1 MB vs ~55 MB dev)
@@ -26,9 +27,26 @@ node tests/smoke/bundle.cjs _build/default/bin/main.bc.js   # network-free bundl
 Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
 static; serve that directory with anything (`node tests/e2e/serve.cjs` serves it on :8123).
 
-Hermetic Nix build: `nix build .#default`; dev shell: `nix develop` (intentionally has no
-ocamlformat/ocaml-lsp — use the opam switch for those). opam-nix is the
-`georgyo/opam-nix` fork (branch `dev`). After bumping the opam repo flake inputs,
+**In a git worktree nested inside another checkout (Claude Code's
+`.claude/worktrees/<name>`), run dune from the worktree root and pass `--root .` to every
+command** (`dune build --root .`, `dune build --root . --profile release bin/main.bc.js
+bin/index.html`, `dune runtest --root . test`, `dune fmt --root .`), or `export
+DUNE_ROOT=.` once. Dune takes the outermost ancestor `dune-project` as the workspace root
+and skips dot-directories, so a bare command prints `Entering directory '<main
+checkout>'`, fails (`No rule found for alias .claude/worktrees/<name>/default`,
+`".claude/worktrees/<name>/test" does not match any known test`, `Don't know how to build
+…`), and uses the main checkout's `_build` and build lock, leaving the worktree's own
+`_build/` empty or stale for `tests/e2e/serve.cjs`. Both `--root .` and `DUNE_ROOT=.` are
+relative to the current directory, so only use them from the worktree root.
+
+**`nix develop` is the supported way to get the toolchain when there is no `5.4.0+ox`
+opam switch** (check `opam switch list`; an older switch such as `5.2.0+ox` cannot build
+this tree). The dev shell has the compiler, dune, js_of_ocaml, every library the dune
+files reference, and Node, but intentionally no ocamlformat/ocaml-lsp — use an opam switch
+for those.
+
+Hermetic Nix build: `nix build .#default`. opam-nix is the `georgyo/opam-nix` fork (branch
+`dev`). After bumping the opam repo flake inputs,
 re-materialize the opam resolution with `nix run .#update-package-defs` (CI fails on
 drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
 maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
