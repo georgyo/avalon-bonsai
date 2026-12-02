@@ -133,6 +133,10 @@ async function launch(roots) {
       leaks.push(`${request.method()} ${url.href}`);
       return route.abort();
     });
+    // Report every violation of index.html's Content-Security-Policy as a console error,
+    // which fails the test (browsers log most of them, but not all, nor in the same words).
+    await context.addInitScript(() => document.addEventListener('securitypolicyviolation', e =>
+      console.error(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI || 'an inline source'}${e.sample ? ` (${e.sample})` : ''}`)));
     return context;
   }
 
@@ -142,10 +146,11 @@ async function launch(roots) {
 
 // Collect what a page reports as broken: uncaught exceptions and console.error output.
 // [ignore] filters console errors a suite provokes on purpose (e.g. an aborted request);
-// complaints about the stubbed CDN stylesheets are always ignored.
+// complaints about the stubbed CDN stylesheets are always ignored, but not a CSP
+// violation that blocks one.
 function watchErrors(page, ignore = () => false) {
   const errors = [];
-  const aboutAssets = m => ASSET_HOSTS.some(host => m.text().includes(host) || String(m.location().url).includes(host));
+  const aboutAssets = m => !m.text().startsWith('CSP violation') && ASSET_HOSTS.some(host => m.text().includes(host) || String(m.location().url).includes(host));
   page.on('pageerror', e => errors.push(`uncaught exception: ${String(e && e.message || e).split('\n')[0]}`));
   page.on('console', m => { if (m.type() === 'error' && !aboutAssets(m) && !ignore(m.text(), m)) errors.push(`console.error: ${m.text().slice(0, 300)}`); });
   return errors;

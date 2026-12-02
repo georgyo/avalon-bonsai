@@ -2,6 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Content-Security-Policy (GitHub Pages sets no headers, so it lives here). It limits
+         what an injected script or a tampered CDN response could reach to what the app
+         really loads:
+         - script-src: the bundle, and the startup script below by its sha256;
+         - style-src: the style element below by its sha256, the Google Fonts and Font
+           Awesome stylesheets (ppx_css's constructable stylesheets need no source);
+         - style-src-attr: toplayer sets style="display: contents" on its popover roots;
+         - font-src: Roboto and Font Awesome; img-src: the favicon, and the Firestore
+           WebChannel's connectivity probe (cleardot.gif) and beacon fallback;
+         - connect-src: the game server, the mailcheck lookup, and the Firebase Auth,
+           token and Firestore endpoints the embedded SDK calls.
+         Editing the startup script or the style element changes its hash: update it here
+         (`dune runtest test` checks them). A new host, or an asset type not listed, is
+         blocked until it is added. If reCAPTCHA Enterprise is ever enabled for the
+         Firebase project's email sign-in, the SDK loads its script from
+         https://www.google.com/recaptcha/ and https://www.gstatic.com/recaptcha/, which
+         then need adding to script-src and frame-src. A <meta> policy cannot set
+         frame-ancestors, report-uri or sandbox. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1IE/kBD2g3JcShR3myPyfDhgIJdycjPF49zx0R1p6Xs='; style-src 'sha256-iwF2Pw1pJgq5PqFpga5TeD4BqQ4Ywzl4Nz++UaL0dac=' https://fonts.googleapis.com https://cdnjs.cloudflare.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' https://www.google.com/images/cleardot.gif https://firestore.googleapis.com; connect-src https://api.avalon.onl https://api.mailcheck.ai https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Avalon: The Resistance Online</title>
     <meta name="theme-color" content="#303f9f" />

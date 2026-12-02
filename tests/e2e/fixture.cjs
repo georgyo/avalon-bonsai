@@ -41,6 +41,14 @@ const VIEWPORTS = {
 };
 const TIMEOUT = 5000;
 const LOBBY = 'XKQ';   // the lobby code every lobby scene uses (harness/scenes.ml)
+// A screenshot. Playwright's WebKit takes one by adding a <style> element to the page,
+// which index.html's Content-Security-Policy refuses: that complaint is the test's, not
+// the page's, so it does not count while the screenshot is taken.
+async function screenshot(page, options) {
+  page.screenshotting = true;
+  try { return await page.screenshot(options); } finally { page.screenshotting = false; }
+}
+const screenshotNoise = (page, text) => page.screenshotting && /style-src|stylesheet because its hash/.test(text);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
 
 // ---- what a view can do ----
@@ -131,7 +139,7 @@ class View {
 // The colour of one screen pixel, as [r, g, b]: a 1x1 screenshot, decoded. (A one-pixel
 // PNG's only scanline reads the same whatever filter the encoder picked.)
 async function pixel(page, x, y) {
-  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const png = await screenshot(page, { clip: { x, y, width: 1, height: 1 } });
   const idat = [];
   for (let at = 8; at < png.length;) {
     const length = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8);
@@ -733,7 +741,7 @@ async function settle(page) {
       const open = async (scene, fn) => {
         const page = await context.newPage();
         page.setDefaultTimeout(TIMEOUT);
-        const errors = watchErrors(page);
+        const errors = watchErrors(page, text => screenshotNoise(page, text));
         const leaksBefore = h.leaks.length;
         try {
           await page.goto(`${h.origin}/index.html?scene=${encodeURIComponent(scene)}`);
@@ -770,7 +778,7 @@ async function settle(page) {
             await settle(page);
             // the whole page, unless a dialog or sheet is pinned over the viewport
             const fullPage = (await v.dialog.count()) === 0;
-            await page.screenshot({ path: path.join(SHOTS_DIR, `${h.engine}-${viewport}-${view.name}.png`), fullPage });
+            await screenshot(page, { path: path.join(SHOTS_DIR, `${h.engine}-${viewport}-${view.name}.png`), fullPage });
           }
           if (view.then) await view.then(v);
         }) });

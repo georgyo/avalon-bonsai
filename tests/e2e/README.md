@@ -65,7 +65,8 @@ node tests/e2e/fixture.cjs      # ~1 min: 58 views x desktop and phone viewports
 node tests/e2e/offline.cjs      # ~20 s: 15 scenarios
 ```
 
-Both exit non-zero on any failure, and both take:
+Both exit non-zero on any failure (a violation of `index.html`'s Content-Security-Policy
+counts as one), and both take:
 
 | Variable | Meaning |
 | --- | --- |

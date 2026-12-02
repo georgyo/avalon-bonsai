@@ -42,6 +42,11 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 - **Warning 70 is a hard error everywhere** (`-w +70 -warn-error +70` in every dune file):
   every new `.ml` module must have a matching `.mli`.
+- **`web/index.html` carries a Content-Security-Policy.** Its inline style element and
+  startup script are allowed by sha256: after editing either, put the new hash in the
+  meta (`dune runtest test` fails and prints it). A new network host or asset type must
+  be added to the policy too, or browsers block it; the hermetic e2e suites fail on any
+  violation.
 - **The `extjs/firebase/` library is deliberately Core-free** (Stdlib only, `js_of_ocaml` its
   only dependency). `open! Core` would shadow its `Error` module. Watch the Stdlib
   differences: `List.map f list` argument order, no `String.is_empty`.
