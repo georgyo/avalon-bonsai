@@ -243,7 +243,8 @@ let mission_action (local_ graph) =
         N.div
           [ (if String.is_empty error
              then N.none
-             else {%html|<div *{[ Ui.field_error; Ui.center ]}>#{error}</div>|})
+             else
+               {%html|<div *{Ui.field_error :: Ui.center :: Ui.alert_attrs}>#{error}</div>|})
           ; div
               ~attrs:[ Style.action_buttons ]
               [ btn

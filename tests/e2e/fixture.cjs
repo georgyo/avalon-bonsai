@@ -229,6 +229,7 @@ const VIEWS = [
   { name: 'loading', scene: 'loading',
     check: async v => {
       await v.shown(v.spinner, 'the spinner');
+      await v.shown(v.page.getByRole('progressbar', { name: 'Loading Avalon' }), 'the spinner, named for assistive tech');
       await v.lacks(['Login', 'Create Lobby', 'Connection problem']);
     } },
   { name: 'loading-lobby', scene: 'loading-lobby',
@@ -259,6 +260,7 @@ const VIEWS = [
       await v.fill('input[type="email"]', 'not-an-email');
       await v.press(v.exact('Login'));
       await v.sees('Not a valid email address');
+      await v.shown(v.page.getByRole('alert').filter({ hasText: 'Not a valid email address' }), 'the error, as an alert');
     },
     then: async v => { await v.notCalled('sendSignInLinkToEmail'); } },
   { name: 'login-email-sent', scene: 'login',
@@ -302,6 +304,7 @@ const VIEWS = [
   { name: 'login-link-error', scene: 'login-link-error',
     check: async v => {
       await v.sees('Please try logging in again.');
+      await v.shown(v.page.getByRole('alert').filter({ hasText: 'Please try logging in again.' }), 'the banner, as an alert');
       await v.shown(v.exact('Login'), 'the Login button');
     } },
 

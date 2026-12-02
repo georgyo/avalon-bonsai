@@ -413,11 +413,16 @@ let text_field
     {%html|<label *{[ Style.field ]}>%{input}<span *{[ Style.field_label ]}>#{label}</span></label>|}
 ;;
 
-(* inline error text (named [error_text] to leave the [field_error] class accessor free) *)
+(* the attributes that make an inline message announced when it appears *)
+let alert_attrs = [ A.create "role" "alert"; A.create "aria-live" "polite" ]
+
+(* Inline error text (named [error_text] to leave the [field_error] class accessor free).
+   It is inserted when there is an error and removed when there is none, so a repeated
+   error is a new alert and announced again. *)
 let error_text error =
   if String.is_empty error
   then N.none
-  else {%html|<div *{[ Style.field_error ]}>#{error}</div>|}
+  else {%html|<div *{Style.field_error :: alert_attrs}>#{error}</div>|}
 ;;
 
 (* A styled, touch-capable hover tooltip (toplayer), replacing bare [title=] attributes:

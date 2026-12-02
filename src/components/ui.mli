@@ -105,7 +105,13 @@ val text_field
   -> unit
   -> Vdom.Node.t
 
+(** An inline error message ([N.none] for [""]), announced by screen readers when it
+    appears. *)
 val error_text : string -> Vdom.Node.t
+
+(** [role="alert"] with a polite [aria-live]: what makes a message that is inserted into
+    the page announced (as [error_text] does). *)
+val alert_attrs : Vdom.Attr.t list
 
 (** A styled, touch-capable hover tooltip attribute (toplayer), for use in place of a bare
     [title=] attribute. *)

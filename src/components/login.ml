@@ -65,7 +65,7 @@ let user_login (local_ graph) =
   let alert =
     match m.confirming_email_error with
     | Some e ->
-      {%html|<div *{[ Style.alert_error ]}>%{textf "%s Please try logging in again." e}</div>|}
+      {%html|<div *{Style.alert_error :: Ui.alert_attrs}>%{textf "%s Please try logging in again." e}</div>|}
     | None -> N.none
   in
   let strip =
