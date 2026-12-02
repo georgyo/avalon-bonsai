@@ -12,6 +12,15 @@ open Js_of_ocaml
    cross-origin from those. *)
 let api_base = "https://api.avalon.onl/api"
 
+(* The text for a non-2xx response; [body_message] is the [message] of its JSON error
+   body, when it has one. *)
+let error_message (resp : Ffi.any) ~(body_message : string option) : string =
+  Avalon_core.Api_error.message
+    ~status:(Ffi.field_int resp "status")
+    ~status_text:(Ffi.field_string resp "statusText")
+    ~body_message
+;;
+
 let post
   ~(auth : Firebase.Auth.t)
   ~(endpoint : string)
@@ -52,24 +61,20 @@ let post
             Ffi.promise_then
               (Js.Unsafe.meth_call resp "json" [||])
               ~on_err:(fun _ ->
-                if ok then on_ok (Ffi.obj []) else on_err "Request failed")
+                (* No JSON body. Normal for a 2xx (most endpoints answer with a bare
+                   [res.end()]); on an error it is the rate limiter or the proxy talking
+                   rather than the game server. *)
+                if ok
+                then on_ok (Ffi.obj [])
+                else on_err (error_message resp ~body_message:None))
               ~on_ok:(fun json ->
                 if ok
                 then on_ok json
-                else (
-                  let msg =
-                    match Ffi.field_string_opt json "message" with
-                    | Some m -> m
-                    | None ->
-                      (* Over HTTP/2 statusText is the empty string per the Fetch spec,
-                         which would render a blank toast. *)
-                      let st = Ffi.field_string resp "statusText" in
-                      if String.is_empty st
-                      then
-                        sprintf "Request failed (HTTP %d)" (Ffi.field_int resp "status")
-                      else st
-                  in
-                  on_err msg))))
+                else
+                  on_err
+                    (error_message
+                       resp
+                       ~body_message:(Ffi.field_string_opt json "message")))))
 ;;
 
 let ignore_ok _ = ()
