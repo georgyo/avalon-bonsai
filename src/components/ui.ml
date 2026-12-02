@@ -212,17 +212,36 @@ let btn ?(attrs = []) ?(disabled = false) ?(loading = false) ~on_click children 
   {%html|<button *{attrs} on_click=%{fun _ -> on_click}>*{children}</button>|}
 ;;
 
-let fa ?(color = "") kind name =
+(* An icon-font glyph. It is decorative (hidden from assistive tech, so the font's
+   private-use character does not end up in the name of the button or row around it)
+   unless it carries meaning of its own: then [label] says what it shows. *)
+let fa ?(color = "") ?(fixed_width = false) ?label kind name =
+  let classes = if fixed_width then [ kind; name; "fa-fw" ] else [ kind; name ] in
   let style =
     if String.is_empty color then [] else [ A.style (Css_gen.color (`Name color)) ]
   in
-  N.create "i" ~attrs:(A.classes [ kind; name ] :: style) []
+  let a11y =
+    match label with
+    | None -> [ A.create "aria-hidden" "true" ]
+    | Some label -> [ A.create "role" "img"; A.create "aria-label" label ]
+  in
+  N.create "i" ~attrs:((A.classes classes :: style) @ a11y) []
 ;;
 
+(* a button showing only an icon: [label] is its accessible name (the icon is hidden) *)
+let icon_button ?(attrs = []) ?disabled ~label ~on_click icon =
+  btn
+    ~attrs:(Style.icon_btn :: A.create "aria-label" label :: attrs)
+    ?disabled
+    ~on_click
+    [ icon ]
+;;
+
+(* the only good/evil cue in the role lists and the role dialogs' titles *)
 let team_icon (t : team) =
   match t with
-  | Good -> fa "fab" "fa-old-republic"
-  | Evil -> fa ~color:"red" "fab" "fa-empire"
+  | Good -> fa ~label:"Good team" "fab" "fa-old-republic"
+  | Evil -> fa ~label:"Evil team" ~color:"red" "fab" "fa-empire"
 ;;
 
 (* FontAwesome icon stacking; [fa-layers] is kept as a literal class (it is the external

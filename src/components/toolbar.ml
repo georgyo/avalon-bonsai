@@ -153,8 +153,9 @@ let quit_button (local_ graph) =
     graph;
   let%arr set_open in
   let activator =
+    (* named for when the label is hidden (phones), and for its icon *)
     btn
-      ~attrs:[ Ui.outlined ]
+      ~attrs:[ Ui.outlined; A.create "aria-label" "Quit" ]
       ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]

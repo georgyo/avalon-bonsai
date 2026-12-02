@@ -177,6 +177,15 @@ async function toastOnTop(v, text) {
   }, TIMEOUT).catch(() => { throw new Error(`the toast ${text} is covered: its background is rgb(${got})`); });
 }
 
+// Every icon-font glyph is either hidden from assistive tech (decoration) or an image
+// with a name: the font's private-use characters must not end up in accessible names.
+async function iconsAccessible(page) {
+  const bad = await page.evaluate(() => [...document.querySelectorAll('i[class*="fa-"]')]
+    .filter(i => i.getAttribute('aria-hidden') !== 'true' && !(i.getAttribute('role') === 'img' && i.getAttribute('aria-label')))
+    .map(i => i.className));
+  if (bad.length) throw new Error(`icons exposed to assistive tech without a name: ${[...new Set(bad)].join(', ')}`);
+}
+
 // The bottom sheet spans the whole width of the page.
 async function sheetSpansViewport(v) {
   const got = await v.page.evaluate(() => [document.querySelector('.bottom-sheet').getBoundingClientRect().width, document.documentElement.clientWidth]);
@@ -350,6 +359,9 @@ const VIEWS = [
         await until(`role ${role} ${on ? 'ticked' : 'unticked'}`, async () => (await v.checkbox(role).isChecked()) === on, TIMEOUT);
       }
       await v.enabled(v.button('Start Game'), 'Start Game');
+      // the team icon is the only good/evil cue of a role
+      await v.count(v.page.getByRole('img', { name: 'Good team' }), 2, 'good team icons (MERLIN, PERCIVAL)');
+      await v.count(v.page.getByRole('img', { name: 'Evil team' }), 4, 'evil team icons');
     },
     then: async v => {
       // seating and role changes are local until the game is started with them
@@ -410,6 +422,7 @@ const VIEWS = [
       await v.press(v.quitButton);
       await v.sees(['Leave Lobby?', 'Are you sure you want to proceed?'], v.dialog);
       await v.dialogNamed('Leave Lobby?');
+      await v.count(v.page.getByRole('button', { name: 'Quit', exact: true }), 1, 'button named Quit (also with its label hidden on a phone)');
       await v.lacks('The current game will be canceled', v.dialog);
     },
     then: async v => {
@@ -861,6 +874,7 @@ async function settle(page) {
         tests.push({ name: `${viewport}  ${view.name}`, fn: () => open(view.scene, async page => {
           const v = new View(page, touch);
           await view.check(v);
+          await iconsAccessible(page);
           if (SHOTS_DIR) {
             await settle(page);
             // the whole page, unless a dialog or sheet is pinned over the viewport

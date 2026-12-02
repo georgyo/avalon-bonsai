@@ -28,8 +28,33 @@ val btn
   -> Vdom.Node.t list
   -> Vdom.Node.t
 
-val fa : ?color:string -> string -> string -> Vdom.Node.t
+(** [fa kind name] is a Font Awesome icon ([fa "fas" "fa-user"]). It is hidden from
+    assistive tech ([aria-hidden]), as decoration beside a text label, unless [label] is
+    given: then it is an image with that accessible name. An icon-only button needs an
+    [aria-label] of its own instead (see [icon_button]). [fixed_width] (default [false])
+    gives every icon the same width, for icons in a column. *)
+val fa
+  :  ?color:string
+  -> ?fixed_width:bool
+  -> ?label:string
+  -> string
+  -> string
+  -> Vdom.Node.t
+
+(** A button that shows only [icon] (e.g. [fa "fas" "fa-xmark"]), named [label] for
+    assistive tech and voice control ("Kick BOB"). [attrs] are added after the [icon_btn]
+    class and the name. *)
+val icon_button
+  :  ?attrs:Vdom.Attr.t list
+  -> ?disabled:bool
+  -> label:string
+  -> on_click:unit Effect.t
+  -> Vdom.Node.t
+  -> Vdom.Node.t
+
+(** The good/evil team icon, labelled "Good team" / "Evil team". *)
 val team_icon : team -> Vdom.Node.t
+
 val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 
 (** A centered, dimmed, focus-trapped, Esc/click-outside-closable modal (toplayer), shown

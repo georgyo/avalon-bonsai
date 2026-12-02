@@ -49,10 +49,10 @@ let selectable_role_list (local_ graph) =
       else N.none
     in
     let info_btn =
-      btn
-        ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "About %s" role.name) ]
+      icon_button
+        ~label:(sprintf "About %s" role.name)
         ~on_click:(set_info (Some role))
-        [ fa "fas" "fa-circle-info" ]
+        (fa "fas" "fa-circle-info")
     in
     (* the checkbox and the role name live in one <label> (display: contents, so the flex
        row layout is untouched): clicking the name toggles the box, and screen readers

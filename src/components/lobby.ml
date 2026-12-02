@@ -228,12 +228,11 @@ let lobby_player_list (local_ graph) =
   let item idx player =
     let prepend_icon =
       (* fixed width, so that the names line up whichever icon precedes them *)
-      let icon kind name = N.create "i" ~attrs:[ A.classes [ kind; name; "fa-fw" ] ] [] in
       if String.equal player admin_name
-      then icon "fas" "fa-star"
+      then fa ~fixed_width:true ~label:"Lobby admin" "fas" "fa-star"
       else if String.equal player me
-      then icon "fas" "fa-user"
-      else icon "far" "fa-user"
+      then fa ~fixed_width:true ~label:"You" "fas" "fa-user"
+      else fa ~fixed_width:true "far" "fa-user"
     in
     let reorder =
       if can_reorder
