@@ -171,6 +171,40 @@ let firestore () =
   | None -> failwith "Firebase services are not initialized (State.init has not run)"
 ;;
 
+(* Who is signed in, to tell whether a response still belongs to whoever is. *)
+let current_uid () = Option.map (Auth.current_user (auth ())) ~f:Auth.User.uid
+
+(* ---- /login ---- *)
+
+(* The uid whose user doc is known to exist on the server: /login has succeeded for it, or
+   the doc has been seen. /login is what creates the doc, and creating or joining a lobby
+   is refused without one ("No such user"). *)
+let logged_in_uid : string option ref = ref None
+
+let login ?(on_ok = fun () -> ()) ~on_err (user : Auth.User.t) =
+  let uid = Auth.User.uid user in
+  Api.login
+    ~auth:(auth ())
+    (Auth.User.email user)
+    ~on_ok:(fun _ ->
+      logged_in_uid := Some uid;
+      on_ok ())
+    ~on_err
+;;
+
+(* Run [k] with the signed-in user's doc in place, as far as the client can see to that.
+   The /login sent at sign-in may have failed — the server briefly unreachable — and
+   nothing else sends it again, so a first-time player would be refused every lobby until
+   they reloaded. A retry that fails still runs [k]: the action reports its own error, and
+   whatever its caller is showing meanwhile gets cleared either way. *)
+let ensure_login k =
+  match Auth.current_user (auth ()) with
+  | Some user
+    when not ([%equal: string option] !logged_in_uid (Some (Auth.User.uid user))) ->
+    login user ~on_ok:k ~on_err:(fun (_ : string) -> k ())
+  | Some _ | None -> k ()
+;;
+
 (* ---- subscription bookkeeping ---- *)
 let user_doc_unsub : (unit -> unit) option ref = ref None
 
@@ -545,6 +579,7 @@ let user_doc_updated snap =
     | None -> update ~f:(fun m -> { m with user = synthetic_user () })
     | Some d ->
       let u = Parse.user_data d in
+      logged_in_uid := Some u.uid;
       update ~f:(fun m -> { m with user = Some u });
       let m = model () in
       (match
@@ -602,8 +637,9 @@ let on_auth_state_changed (user : Auth.User.t option) =
        first snapshot resubscribe with the new uid. No-op on a fresh sign-in. *)
     unsubscribe_from_lobby ();
     (* Call login unconditionally (even for anonymous users with no email) so the server
-       creates the user doc; otherwise createLobby fails with "No such user". *)
-    Api.login ~auth:(auth ()) (Auth.User.email user) ~on_err:(fun _ ->
+       creates the user doc; otherwise createLobby fails with "No such user". Should it
+       fail, [ensure_login] has another go when it matters. *)
+    login user ~on_err:(fun _ ->
       Toast.show "Couldn't reach the game server. Some actions may fail — try reloading.");
     let unsub =
       Firestore.on_snapshot
@@ -655,9 +691,6 @@ let init () =
 let noop_ok () = ()
 let noop_err (_ : string) = ()
 
-(* Who is signed in, to tell whether a response still belongs to whoever is. *)
-let current_uid () = Option.map (Auth.current_user (auth ())) ~f:Auth.User.uid
-
 (* Default error handler for fire-and-observe actions whose callers don't show an inline
    error: surface the failure as a toast rather than silently dropping it. *)
 let toast_err (msg : string) = Toast.show msg
@@ -691,10 +724,16 @@ let subscribe_from_response json ~on_ok ~on_err =
 let enter_lobby ~on_ok ~on_err request =
   let requester = current_uid () in
   let stale () = not ([%equal: string option] requester (current_uid ())) in
-  request
-    ~on_ok:(fun json ->
-      if stale () then on_ok () else subscribe_from_response json ~on_ok ~on_err)
-    ~on_err:(fun msg -> if stale () then on_ok () else on_err msg)
+  ensure_login (fun () ->
+    (* [request] goes out as whoever is signed in by now, which must not be someone who
+       never asked for a lobby. *)
+    if stale ()
+    then on_ok ()
+    else
+      request
+        ~on_ok:(fun json ->
+          if stale () then on_ok () else subscribe_from_response json ~on_ok ~on_err)
+        ~on_err:(fun msg -> if stale () then on_ok () else on_err msg))
 ;;
 
 let create_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name () =
