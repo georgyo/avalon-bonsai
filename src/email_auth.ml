@@ -8,6 +8,9 @@ module Email = Avalon_core.Email
 let noop_ok () = ()
 let noop_err (_ : string) = ()
 
+(* How long to wait for the optional mailcheck.ai screen before going ahead without it. *)
+let mailcheck_timeout_ms = 5_000.
+
 let send_sign_in_link ~auth ~email ~on_ok ~on_err =
   let hostname = Ffi.window_origin () ^ "/" in
   (* Percent-encode only the email value: [encodeURI] leaves [+] alone, and the URL param
@@ -28,20 +31,20 @@ let submit_email_addr ?(on_ok = noop_ok) ?(on_err = noop_err) ~auth email =
   | Email.Needs_check domain ->
     (* The mailcheck.ai screen is best-effort: Firebase's emailed link is the real
        verification, so an outage (or schema change) at this third-party API must not lock
-       custom-domain users out of email sign-in. FAIL OPEN — any fetch or parse failure
-       proceeds with sending the link — and block only when mailcheck positively reports
-       the domain as invalid (no MX) or disposable. *)
-    Ffi.fetch
+       custom-domain users out of email sign-in. FAIL OPEN — any fetch or parse failure,
+       and no answer within a few seconds, proceeds with sending the link — and block only
+       when mailcheck positively reports the domain as invalid (no MX) or disposable. *)
+    Ffi.fetch_json
       ("https://api.mailcheck.ai/domain/" ^ domain)
-      ~on_err:(fun _ -> proceed ())
+      ~timeout_ms:mailcheck_timeout_ms
+      ~on_err:(fun (_ : Ffi.fetch_failure) -> proceed ())
       ~on_ok:(fun resp ->
-        Ffi.promise_then
-          (Js.Unsafe.meth_call resp "json" [||])
-          ~on_err:(fun _ -> proceed ())
-          ~on_ok:(fun data ->
-            let mx = Ffi.field_bool ~default:true data "mx" in
-            let disposable = Ffi.field_bool ~default:false data "disposable" in
-            if mx && not disposable
-            then proceed ()
-            else on_err "This email address appears to be invalid or disposable"))
+        match resp.body with
+        | None -> proceed ()
+        | Some data ->
+          let mx = Ffi.field_bool ~default:true data "mx" in
+          let disposable = Ffi.field_bool ~default:false data "disposable" in
+          if mx && not disposable
+          then proceed ()
+          else on_err "This email address appears to be invalid or disposable")
 ;;

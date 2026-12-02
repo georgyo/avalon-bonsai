@@ -1,9 +1,9 @@
 open! Core
 open Js_of_ocaml
 
-(** Low-level js_of_ocaml helpers for [fetch], promises, the window/location, and reading
-    fields out of plain JS objects. Firebase SDK bindings live in the {!Firebase} library.
-    Only the helpers used by other modules are exposed. *)
+(** Low-level js_of_ocaml helpers for [fetch], the window/location, and reading fields out
+    of plain JS objects. Firebase SDK bindings live in the {!Firebase} library. Only the
+    helpers used by other modules are exposed. *)
 
 (** An opaque JavaScript value. *)
 type any = Js.Unsafe.any
@@ -31,11 +31,34 @@ val of_bool : bool -> any
 val of_int : int -> any
 val of_str_list : string list -> any
 
-(* promises / fetch *)
-val promise_then : any -> on_ok:(any -> unit) -> on_err:(any -> unit) -> unit
+(* fetch *)
 
-(** [fetch ?opts url] — the single raw Fetch-API call site; [on_ok] receives the Response. *)
-val fetch : ?opts:any -> string -> on_ok:(any -> unit) -> on_err:(any -> unit) -> unit
+(** What came back from a {!fetch_json} request, whatever its status. *)
+type response =
+  { ok : bool (** [Response.ok]: the status is 2xx. *)
+  ; status : int
+  ; status_text : string (** Always [""] over HTTP/2 and HTTP/3. *)
+  ; body : any option
+  (** The body parsed as JSON; [None] when it is empty, not JSON, or JSON [null]. *)
+  }
+
+(** Why a {!fetch_json} request produced no response at all. *)
+type fetch_failure =
+  | Timed_out (** Nothing (or not all of the body) arrived within [timeout_ms]. *)
+  | Unreachable (** The browser rejected the request: offline, DNS, CORS, reset. *)
+
+(** [fetch_json ?opts ~timeout_ms url] — the single raw Fetch-API call site. Sends the
+    request ([opts] are the fields of the fetch init object) and reads the response body
+    as JSON. Exactly one of the callbacks runs, exactly once, and no later than
+    [timeout_ms] after the call: the deadline covers the headers and the body read, and a
+    request still pending when it passes is aborted and reported as [Timed_out]. *)
+val fetch_json
+  :  ?opts:(string * any) list
+  -> timeout_ms:float
+  -> string
+  -> on_ok:(response -> unit)
+  -> on_err:(fetch_failure -> unit)
+  -> unit
 
 (* window / location *)
 val window_origin : unit -> string

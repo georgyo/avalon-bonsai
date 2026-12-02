@@ -12,13 +12,21 @@ open Js_of_ocaml
    cross-origin from those. *)
 let api_base = "https://api.avalon.onl/api"
 
-(* The text for a non-2xx response; [body_message] is the [message] of its JSON error
-   body, when it has one. *)
-let error_message ~endpoint (resp : Ffi.any) ~(body_message : string option) : string =
+(* How long a call may take before it is reported as failed. Generous, because a false
+   alarm costs a spurious error on a slow mobile connection; finite, because without it a
+   stalled connection leaves the caller's spinner or optimistic state up indefinitely. *)
+let request_timeout_ms = 30_000.
+
+(* The text for a non-2xx response. *)
+let error_message ~endpoint (resp : Ffi.response) : string =
+  (* The [message] of the server's JSON error body, when it sent one. *)
+  let body_message =
+    Option.bind resp.body ~f:(fun json -> Ffi.field_string_opt json "message")
+  in
   let msg =
     Avalon_core.Api_error.message
-      ~status:(Ffi.field_int resp "status")
-      ~status_text:(Ffi.field_string resp "statusText")
+      ~status:resp.status
+      ~status_text:resp.status_text
       ~body_message
   in
   (* When the player is shown something other than the server's own words (see
@@ -46,7 +54,6 @@ let post
       ~force_refresh:false
       ~on_err:(fun _ -> on_err "Could not get auth token")
       ~on_ok:(fun id_token ->
-        let url = api_base ^ "/" ^ endpoint in
         let headers =
           Ffi.obj
             [ "Content-Type", Ffi.of_string "application/json"
@@ -54,37 +61,27 @@ let post
             ]
         in
         let body = Js._JSON##stringify (Ffi.obj data) in
-        let opts =
-          Ffi.obj
+        Ffi.fetch_json
+          (api_base ^ "/" ^ endpoint)
+          ~opts:
             [ "method", Ffi.of_string "POST"
-            ; "headers", Ffi.inject headers
+            ; "headers", headers
             ; "body", Ffi.inject body
             ]
-        in
-        Ffi.fetch
-          url
-          ~opts
-          ~on_err:(fun _ -> on_err "Network error")
+          ~timeout_ms:request_timeout_ms
+          ~on_err:(fun failure ->
+            on_err
+              (match failure with
+               | Ffi.Timed_out ->
+                 "The game server didn't respond. Check your connection and try again."
+               | Ffi.Unreachable -> "Network error"))
           ~on_ok:(fun resp ->
-            let ok = Ffi.to_bool (Ffi.get resp "ok") in
-            Ffi.promise_then
-              (Js.Unsafe.meth_call resp "json" [||])
-              ~on_err:(fun _ ->
-                (* No JSON body. Normal for a 2xx (most endpoints answer with a bare
-                   [res.end()]); on an error it is the rate limiter or the proxy talking
-                   rather than the game server. *)
-                if ok
-                then on_ok (Ffi.obj [])
-                else on_err (error_message ~endpoint resp ~body_message:None))
-              ~on_ok:(fun json ->
-                if ok
-                then on_ok json
-                else
-                  on_err
-                    (error_message
-                       ~endpoint
-                       resp
-                       ~body_message:(Ffi.field_string_opt json "message")))))
+            if resp.ok
+            then
+              (* No JSON body is normal for a 2xx: most endpoints answer with a bare
+                 [res.end()]. *)
+              on_ok (Option.value resp.body ~default:(Ffi.obj []))
+            else on_err (error_message ~endpoint resp)))
 ;;
 
 let ignore_ok _ = ()

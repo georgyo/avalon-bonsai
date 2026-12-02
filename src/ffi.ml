@@ -97,17 +97,6 @@ let promise_then (p : any) ~(on_ok : any -> unit) ~(on_err : any -> unit) : unit
   ()
 ;;
 
-(* The Fetch API has no typed binding in js_of_ocaml, so confine the one raw [fetch] call
-   here. [on_ok] receives the (untyped) Response. *)
-let fetch ?opts (url : string) ~(on_ok : any -> unit) ~(on_err : any -> unit) : unit =
-  let args =
-    match opts with
-    | Some (o : any) -> [| inject (str url); inject o |]
-    | None -> [| inject (str url) |]
-  in
-  promise_then (Js.Unsafe.fun_call (Js.Unsafe.js_expr "fetch") args) ~on_ok ~on_err
-;;
-
 (* ---- window / location / url (typed js_of_ocaml DOM bindings) ---- *)
 
 let window = Dom_html.window
@@ -127,6 +116,85 @@ let reload_page () : unit = ignore (Js.Unsafe.meth_call location "reload" [||] :
 let set_timeout ~ms (f : unit -> unit) : unit -> unit =
   let id = Dom_html.window##setTimeout (Js.wrap_callback f) (Js.number_of_float ms) in
   fun () -> Dom_html.window##clearTimeout id
+;;
+
+(* ---- fetch ---- *)
+
+type response =
+  { ok : bool
+  ; status : int
+  ; status_text : string
+  ; body : any option
+  }
+
+type fetch_failure =
+  | Timed_out
+  | Unreachable
+
+(* The Fetch API has no typed binding in js_of_ocaml, so confine the one raw [fetch] call
+   here.
+
+   A fetch has no timeout of its own: on a connection that stalls instead of failing,
+   neither the request promise nor the body read ever settles, and whatever the caller is
+   showing in the meantime (a spinner, an optimistic "sent") stays up for good. So one
+   deadline covers the whole exchange, headers and body. When it passes, the timer itself
+   reports [Timed_out] — it does not wait for the browser to reject the aborted promise —
+   and the request is aborted so the connection is released. [settle] makes whichever
+   comes first, the deadline or the response, the only outcome reported; whatever arrives
+   afterwards (the abort's own rejection, a late response) is dropped. *)
+let fetch_json
+  ?(opts = [])
+  ~(timeout_ms : float)
+  (url : string)
+  ~(on_ok : response -> unit)
+  ~(on_err : fetch_failure -> unit)
+  : unit
+  =
+  let settled = ref false in
+  let cancel_timer = ref (fun () -> ()) in
+  let settle report =
+    if not !settled
+    then (
+      settled := true;
+      !cancel_timer ();
+      report ())
+  in
+  (* Without AbortController (browsers older than any this app otherwise runs on) the
+     deadline is still reported; the stalled request is merely left to the browser. *)
+  let controller =
+    let ctor = Js.Unsafe.get Js.Unsafe.global (str "AbortController") in
+    if is_nullish ctor then None else Some (Js.Unsafe.new_obj ctor [||] : any)
+  in
+  let opts =
+    match controller with
+    | Some c -> ("signal", get c "signal") :: opts
+    | None -> opts
+  in
+  cancel_timer
+  := set_timeout ~ms:timeout_ms (fun () ->
+       settle (fun () ->
+         Option.iter controller ~f:(fun c ->
+           ignore (Js.Unsafe.meth_call c "abort" [||] : any));
+         on_err Timed_out));
+  promise_then
+    (Js.Unsafe.fun_call
+       (Js.Unsafe.js_expr "fetch")
+       [| inject (str url); inject (obj opts) |])
+    ~on_err:(fun _ -> settle (fun () -> on_err Unreachable))
+    ~on_ok:(fun resp ->
+      let finish body =
+        settle (fun () ->
+          on_ok
+            { ok = to_bool (get resp "ok")
+            ; status = field_int resp "status"
+            ; status_text = field_string resp "statusText"
+            ; body
+            })
+      in
+      promise_then
+        (Js.Unsafe.meth_call resp "json" [||])
+        ~on_err:(fun _ -> finish None)
+        ~on_ok:(fun json -> finish (if is_nullish json then None else Some json)))
 ;;
 
 (* GET arguments of the current URL, decoded — [Url.Current.arguments] replaces a manual
