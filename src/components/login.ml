@@ -12,7 +12,7 @@ module Style =
   [%css
   stylesheet
     {|
-  .welcome_heading { font-size: 1.75rem; font-weight: 400; line-height: 1.3; }
+  .welcome_heading { margin: 0; font-size: 1.75rem; font-weight: 400; line-height: 1.3; }
   /* the "Online" suffix: thin + muted, matching the original's one-line lockup */
   .online { font-weight: 200; color: rgba(0,0,0,0.45); }
   .alert_error { background: #ffcdd2; color: #b71c1c; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; }
@@ -113,7 +113,7 @@ let user_login (local_ graph) =
       [ btn ~attrs:[ Ui.primary ] ~on_click:anon [ N.text "Login" ]; field_err ]
   in
   let heading =
-    {%html|<span *{[ Style.welcome_heading ]}>Avalon: The Resistance <span *{[ Style.online ]}>Online</span></span>|}
+    {%html|<h1 *{[ Style.welcome_heading ]}>Avalon: The Resistance <span *{[ Style.online ]}>Online</span></h1>|}
   in
   let subtitle =
     {%html|<p *{[ Ui.mt_4 ]}><span *{[ Ui.subtitle ]}>A game of social deduction for 5 to 10 people, now on desktop and mobile.</span></p>|}

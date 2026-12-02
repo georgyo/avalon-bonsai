@@ -254,6 +254,7 @@ const VIEWS = [
     check: async v => {
       await v.shown(v.spinner, 'the spinner');
       await v.shown(v.page.getByRole('progressbar', { name: 'Loading Avalon' }), 'the spinner, named for assistive tech');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
       await v.lacks(['Login', 'Create Lobby', 'Connection problem']);
     },
     then: async v => {
@@ -279,12 +280,17 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Connection problem', 'Lost connection to the lobby. Please reload.']);
       await v.shown(v.button('Reload'), 'the Reload button');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
     } },
 
   // -- login --
   { name: 'login', scene: 'login',
     check: async v => {
       await v.sees(['Avalon: The Resistance', 'A game of social deduction for 5 to 10 people', 'Send feedback']);
+      // landmarks and a heading to navigate by: the title is the page's level-1 heading
+      await v.count(v.page.getByRole('heading', { name: 'Avalon: The Resistance Online', level: 1, exact: true }), 1, 'the level-1 heading');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
+      await v.count(v.page.getByRole('banner'), 0, 'a toolbar banner (signed out)');
       await v.shown(v.exact('Email'), 'the Email tab');
       await v.shown(v.exact('Anonymous'), 'the Anonymous tab');
       await v.shown(v.page.locator('input[type="email"][placeholder="Email Address"]'), 'the email field');
@@ -359,6 +365,9 @@ const VIEWS = [
   { name: 'lobby-select', scene: 'lobby-select',
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
+      await v.count(v.page.getByRole('banner').filter({ hasText: 'alice@example.com' }), 1, 'the toolbar, as the banner landmark');
+      await v.count(v.page.getByRole('banner'), 1, 'banner landmarks');
       // each number is read with its column and row
       for (const name of ['Good', 'Evil', 'Total']) await v.count(v.page.getByRole('columnheader', { name, exact: true }), 1, `the column header ${name}`);
       for (const name of ['Games', 'Wins', 'Losses', 'Win Rate', 'All Users']) await v.count(v.page.getByRole('rowheader', { name, exact: true }), 1, `the row header ${name}`);
@@ -450,6 +459,8 @@ const VIEWS = [
       await v.sees(['Players', 'Need at least 5 players']);
       await v.count(v.exact(LOBBY), 2, 'lobby code (toolbar and invitation)');
       await v.shown(v.page.locator('.lobby-name', { hasText: LOBBY }), 'the toolbar lobby name');
+      await v.count(v.page.getByRole('banner').locator('.lobby-name'), 1, 'the toolbar, as the banner landmark');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
       await v.lacks('Special Roles Available');
       await v.count(v.button('Start Game'), 0, 'Start Game button');
     } },
@@ -839,6 +850,8 @@ const VIEWS = [
   { name: 'game-vote', scene: 'game-vote',
     check: async v => {
       await v.sees(['Team Proposal Vote (1/5)', "Voting for ALICE's team of ALICE and BOB"]);
+      await v.count(v.page.getByRole('main').getByRole('button', { name: 'Approve' }), 1, 'the board, in the main landmark');
+      await v.count(v.page.getByRole('banner').locator('.lobby-name'), 1, 'the toolbar, as the banner landmark');
       await v.enabled(v.button('Approve'), 'Approve');
       await v.enabled(v.button('Reject'), 'Reject');
       await v.count(v.tickableBoxes, 0, 'selectable players');
