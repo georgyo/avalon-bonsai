@@ -19,20 +19,57 @@ let is_nullish : any -> bool =
 
 (* ---- readers ---- *)
 
+(* The readers check what they are handed. js_of_ocaml's own conversions do not: an
+   unchecked [Js.to_string] of a number "succeeds" and hands back a value that blows up at
+   its first use as a string, somewhere in a render, far from the [try] around the parse
+   that was supposed to contain bad remote data. Raising here keeps the failure at the
+   parse. *)
+
 let get (obj : any) (key : string) : any = Js.Unsafe.get obj (str key)
-let to_string (v : any) : string = Js.to_string (Js.Unsafe.coerce v)
-let to_float (v : any) : float = Js.float_of_number (Js.Unsafe.coerce v)
+
+(* [typeof], except that it tells [null] and arrays apart from other objects. *)
+let type_name : any -> string =
+  let f =
+    Js.Unsafe.js_expr
+      "(function(x){return x===null?'null':Array.isArray(x)?'array':typeof x;})"
+  in
+  fun v -> Js.to_string (Js.Unsafe.fun_call f [| inject v |])
+;;
+
+let expect ~(typ : string) (v : any) : unit =
+  let actual = type_name v in
+  if not (String.equal actual typ) then failwithf "Ffi: expected %s, got %s" typ actual ()
+;;
+
+let to_string (v : any) : string =
+  expect ~typ:"string" v;
+  Js.to_string (Js.Unsafe.coerce v)
+;;
+
+let to_float (v : any) : float =
+  expect ~typ:"number" v;
+  Js.float_of_number (Js.Unsafe.coerce v)
+;;
 
 (* Total, unlike [Int.of_float]: a NaN, infinite or out-of-range number (ints are 32-bit
    under js_of_ocaml) saturates instead of raising, so one bad counter — say a stat the UI
    only displays — cannot fail the parse of the whole document around it. *)
 let to_int (v : any) : int = Avalon_core.Numeric.int_of_float_saturating (to_float v)
-let to_bool (v : any) : bool = Js.to_bool (Js.Unsafe.coerce v)
+
+(* Booleans are the exception: coerced by truthiness, never rejected. A mission vote is
+   stored exactly as some client sent it, and both the server ([!v]) and the original
+   client read it by truthiness — one player posting a non-boolean vote must not make the
+   lobby unparseable for everyone else in the game. *)
+let to_bool : any -> bool =
+  let f = Js.Unsafe.js_expr "(function(x){return !!x;})" in
+  fun v -> Js.to_bool (Js.Unsafe.fun_call f [| inject v |])
+;;
 
 let to_list (v : any) : any list =
   if is_nullish v
   then []
   else (
+    expect ~typ:"array" v;
     let len = to_int (get v "length") in
     List.init len ~f:(fun i -> Js.Unsafe.get v i))
 ;;
@@ -40,10 +77,11 @@ let to_list (v : any) : any list =
 let keys (obj : any) : string list =
   if is_nullish obj
   then []
-  else
+  else (
+    expect ~typ:"object" obj;
     List.map
       (Array.to_list (Js.to_array (Js.object_keys (Js.Unsafe.coerce obj))))
-      ~f:Js.to_string
+      ~f:Js.to_string)
 ;;
 
 let field_string ?(default = "") obj key =

@@ -12,6 +12,13 @@ val inject : 'a -> any
 val is_nullish : any -> bool
 
 (* readers *)
+
+(** The readers check the JS type of what they read and raise [Failure] on a mismatch (a
+    number where a string is expected, an object where an array is, ...), so that
+    malformed remote data fails at the parse and not at some later use of the value. The
+    [field_*] variants return their default for a missing, [null] or [undefined] field and
+    check anything else. Only booleans are lenient: {!to_bool} is JS truthiness. *)
+
 val get : any -> string -> any
 val to_bool : any -> bool
 val to_list : any -> any list

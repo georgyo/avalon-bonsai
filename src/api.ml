@@ -19,9 +19,12 @@ let request_timeout_ms = 30_000.
 
 (* The text for a non-2xx response. *)
 let error_message ~endpoint (resp : Ffi.response) : string =
-  (* The [message] of the server's JSON error body, when it sent one. *)
+  (* The [message] of the server's JSON error body, when it sent one. An error body of
+     some other shape — a [message] that is not a string — counts as not having one. *)
   let body_message =
-    Option.bind resp.body ~f:(fun json -> Ffi.field_string_opt json "message")
+    Option.bind resp.body ~f:(fun json ->
+      try Ffi.field_string_opt json "message" with
+      | _ -> None)
   in
   let msg =
     Avalon_core.Api_error.message

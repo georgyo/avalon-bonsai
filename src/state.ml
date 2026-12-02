@@ -218,9 +218,11 @@ let unsubscribe_from_lobby () =
     })
 ;;
 
-(* Exception barrier for Firebase snapshot/get callbacks: the Parse functions can raise on
-   type-malformed remote data, and an exception escaping into the Firebase observer kills
-   the listener silently. Log it and tell the user instead. *)
+(* Exception barrier for Firebase snapshot/get callbacks: the Parse functions raise on
+   type-malformed remote data — a missing sub-object, or a string, number, array or object
+   field holding some other type (booleans are read by truthiness and never raise) — and
+   an exception escaping into the Firebase observer kills the listener silently. Log it
+   and tell the user instead. *)
 let on_callback_exn exn =
   Console.console##error (Js.string (Exn.to_string exn));
   Toast.show "Received malformed data from the server"
@@ -584,10 +586,14 @@ let noop_err (_ : string) = ()
 let toast_err (msg : string) = Toast.show msg
 
 (* A 2xx response whose body isn't the expected JSON (Api hands us an empty object when
-   the body fails to parse) has no usable "lobby" field; subscribing with the resulting
-   empty string would make the Firestore [doc] call throw. Treat it as an error instead. *)
+   the body fails to parse) has no usable "lobby" field — nor has one where it is not a
+   string, which the reader rejects by raising. Subscribing with the resulting empty
+   string would make the Firestore [doc] call throw. Treat it as an error instead. *)
 let subscribe_from_response json ~on_ok ~on_err =
-  let lobby = Ffi.field_string json "lobby" in
+  let lobby =
+    try Ffi.field_string json "lobby" with
+    | _ -> ""
+  in
   if String.is_empty lobby
   then on_err "Unexpected response from the game server"
   else (
