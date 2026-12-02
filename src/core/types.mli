@@ -110,6 +110,11 @@ type game_data =
   ; missions : mission list
   ; outcome : game_outcome option
   ; in_game_log : bool
+  ; time_created : string option
+  (** [game.timeCreated], as ["<seconds>.<nanoseconds>"]. The server stamps it in
+      [startGame] and carries it through every later write of that game, so it is the one
+      thing that tells a game from the next one in the same lobby. [None] before the first
+      game, or when it cannot be read. *)
   }
 [@@deriving sexp, equal, compare]
 

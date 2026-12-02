@@ -41,10 +41,23 @@ let phase_events (game : Game.t) : event list =
   | Unknown_phase _ -> []
 ;;
 
+(* Whether the two snapshots are known to hold different games. With a stamp missing on
+   either side — no game yet, or one that could not be read — nothing is known, and they
+   are compared as one game; that can miss a restart, but never invents one mid-game. *)
+let different_game ~(old : game_data) ~(new_ : game_data) : bool =
+  match old.time_created, new_.time_created with
+  | Some old, Some new_ -> not (String.equal old new_)
+  | None, _ | _, None -> false
+;;
+
 let game_events ~(old : game_data) ~(new_ : game_data) : event list =
-  if not (equal_game_state old.state new_.state)
+  (* A snapshot is the latest state, not the next write: one that arrives after the tab
+     was suspended, or after the listen stream reconnected, can be many writes on. A
+     cancel and restart then looks like ACTIVE -> ACTIVE, and a start and cancel like
+     ENDED -> ENDED, so the state alone does not show that the game was replaced. *)
+  if (not (equal_game_state old.state new_.state)) || different_game ~old ~new_
   then [ (if equal_game_state new_.state Active then Game_started else Game_ended) ]
-  else if not (equal_phase old.phase new_.phase)
+  else if equal_game_state new_.state Active && not (equal_phase old.phase new_.phase)
   then phase_events (Game.create new_ ~role_map:Avalonlib.role_map)
   else []
 ;;

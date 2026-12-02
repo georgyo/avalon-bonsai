@@ -325,7 +325,14 @@ let lobby_doc_updated snap =
                  | Users_changed ->
                    update_player_list ~users:new_data.users ~notify:true m
                  | Game_started ->
-                   { (update_roles ~roles:new_data.game.roles m) with modal = Start_game }
+                   (* Also close the role sheet: a restart seen in one step skips the game
+                      end that would have closed it, and it must not show the new secret
+                      role under the dialog that asks whether the player is ready to see
+                      it. *)
+                   { (update_roles ~roles:new_data.game.roles m) with
+                     modal = Start_game
+                   ; show_role_sheet = false
+                   }
                  | Game_ended -> { m with modal = End_game; show_role_sheet = false }
                  | Mission_result -> { m with modal = Model.Mission_result }
                  | Proposal_rejected proposer ->

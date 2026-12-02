@@ -19,19 +19,21 @@ module Style =
 
 let game_board (local_ graph) =
   let selected, set_selected = Bonsai.state [] graph ~equal:(List.equal String.equal) in
-  (* clear the team selection whenever the phase or the game lifecycle changes: keying on
-     the phase alone would let a proposer's checked players survive a canceled game into
-     the next game's first proposal (a canceled game keeps its last phase) *)
-  let phase_and_state =
+  (* clear the team selection whenever the phase, the game lifecycle or the game itself
+     changes: keying on the phase alone would let a proposer's checked players survive a
+     canceled game into the next game's first proposal (a canceled game keeps its last
+     phase), and without the game's identity they would survive a cancel and restart that
+     reaches this client as one snapshot, in the same phase and state *)
+  let phase_state_and_game =
     let%arr m = State.value () in
     match D.game m with
-    | Some g -> Game.phase g, Some (Game.state g)
-    | None -> Types.Unknown_phase "", None
+    | Some g -> Game.phase g, Some (Game.state g), (Game.data g).time_created
+    | None -> Types.Unknown_phase "", None, None
   in
   let () =
     Bonsai.Edge.on_change
-      phase_and_state
-      ~equal:[%equal: Types.phase * Types.game_state option]
+      phase_state_and_game
+      ~equal:[%equal: Types.phase * Types.game_state option * string option]
       ~callback:
         (let%arr set_selected in
          fun _ -> set_selected [])

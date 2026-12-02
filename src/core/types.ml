@@ -135,6 +135,7 @@ type game_data =
   ; missions : mission list
   ; outcome : game_outcome option
   ; in_game_log : bool
+  ; time_created : string option
   }
 [@@deriving sexp, equal, compare]
 

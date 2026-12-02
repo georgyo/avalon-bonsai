@@ -37,8 +37,15 @@ let mission_0 ~proposals =
 
 let team = [ "ALICE"; "BOB" ]
 
+(* [game.timeCreated] of the [n]th game played in the lobby *)
+let game_no n (game : game_data) : game_data =
+  { game with time_created = Some (sprintf "%d.000000000" (1_700_000_000 + (600 * n))) }
+;;
+
+let unstamped (game : game_data) : game_data = { game with time_created = None }
+
 (* startGame: mission 1, ALICE to propose *)
-let started = Fixtures.mid_game
+let started = game_no 1 Fixtures.mid_game
 
 (* proposeTeam *)
 let proposed =
@@ -84,8 +91,8 @@ let next_proposed =
 ;;
 
 (* the third mission succeeded: the assassin picks a target *)
-let assassination = { Fixtures.good_win with state = Active; outcome = None }
-let ended = Fixtures.good_win
+let assassination = game_no 1 { Fixtures.good_win with state = Active; outcome = None }
+let ended = game_no 1 Fixtures.good_win
 
 let canceled (game : game_data) : game_data =
   { game with
@@ -109,6 +116,7 @@ let init : game_data =
   ; missions = []
   ; outcome = None
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -183,9 +191,11 @@ let%test_unit "an unknown phase is no event" =
 
 let%test_unit "a game starts from a fresh lobby and after an earlier game" =
   [%test_result: string] (detect ~old:init ~new_:started) ~expect:"Game_started";
-  [%test_result: string] (detect ~old:ended ~new_:started) ~expect:"Game_started";
   [%test_result: string]
-    (detect ~old:(canceled proposed) ~new_:started)
+    (detect ~old:ended ~new_:(game_no 2 started))
+    ~expect:"Game_started";
+  [%test_result: string]
+    (detect ~old:(canceled proposed) ~new_:(game_no 2 started))
     ~expect:"Game_started"
 ;;
 
@@ -242,25 +252,111 @@ let%test_unit "every write of a simulated lobby yields exactly its event" =
 
 (* ---- writes missed in between: what a client sees that was away ---- *)
 
-(* Nothing in these comparisons tells one game from the next or looks at what happened in
-   between, so the three cases below go wrong. They are pinned as they are. *)
+(* A cancel and restart leaves the lobby ACTIVE and a start and cancel leaves it ENDED, so
+   it takes the game's own identity to see that it was replaced. *)
 
-let%test_unit "cancel and restart seen as one step is taken for a mission result" =
-  [%test_result: string] (detect ~old:proposed ~new_:started) ~expect:"Mission_result";
+let%test_unit "cancel and restart seen as one step is a game start" =
+  let restarted = game_no 2 started in
+  [%test_result: string] (detect ~old:proposed ~new_:restarted) ~expect:"Game_started";
+  [%test_result: string] (detect ~old:approved ~new_:restarted) ~expect:"Game_started";
   [%test_result: string]
-    (detect ~old:assassination ~new_:started)
-    ~expect:"Mission_result";
-  [%test_result: string] (detect ~old:proposed ~new_:proposed) ~expect:""
+    (detect ~old:assassination ~new_:restarted)
+    ~expect:"Game_started";
+  (* however far the new game has got: at the very point the old one was left at, where
+     not one other field differs, or in a phase whose own event must not be reported *)
+  [%test_result: string]
+    (detect ~old:proposed ~new_:(game_no 2 proposed))
+    ~expect:"Game_started";
+  [%test_result: string]
+    (detect ~old:started ~new_:(game_no 2 approved))
+    ~expect:"Game_started"
 ;;
 
-let%test_unit "start and cancel seen as one step is not taken for a game end" =
+let%test_unit "start and cancel seen as one step is a game end" =
   [%test_result: string]
-    (detect ~old:ended ~new_:(canceled started))
-    ~expect:"Mission_result";
+    (detect ~old:ended ~new_:(game_no 2 (canceled started)))
+    ~expect:"Game_ended";
   [%test_result: string]
-    (detect ~old:ended ~new_:(canceled proposed))
-    ~expect:"(Team_proposed ALICE)"
+    (detect ~old:ended ~new_:(game_no 2 (canceled proposed)))
+    ~expect:"Game_ended";
+  [%test_result: string]
+    (detect ~old:(canceled proposed) ~new_:(game_no 2 (canceled proposed)))
+    ~expect:"Game_ended"
 ;;
+
+let%test_unit "a whole game missed, into the next or out of the last, is one event" =
+  [%test_result: string]
+    (detect ~old:proposed ~new_:(game_no 3 (canceled approved)))
+    ~expect:"Game_ended";
+  [%test_result: string]
+    (detect ~old:ended ~new_:(game_no 3 next_proposed))
+    ~expect:"Game_started"
+;;
+
+let%test_unit "an ended game seen again is not another game end" =
+  let old = lobby ended in
+  let new_ = lobby ended ~users:(Fixtures.players @ [ "FRAN" ]) in
+  [%test_result: string] (show (Transition.detect ~old ~new_)) ~expect:"Users_changed"
+;;
+
+(* A false "Game Started" in the middle of a game would be worse than a missed one, so a
+   game counts as replaced only when both stamps are there to say so. *)
+let%test_unit "without both stamps the snapshots are compared as one game" =
+  [%test_result: string] (detect ~old:(unstamped proposed) ~new_:proposed) ~expect:"";
+  [%test_result: string] (detect ~old:proposed ~new_:(unstamped proposed)) ~expect:"";
+  [%test_result: string]
+    (detect ~old:(unstamped ended) ~new_:(game_no 2 (canceled proposed)))
+    ~expect:"";
+  [%test_result: string]
+    (detect ~old:(unstamped proposed) ~new_:(unstamped approved))
+    ~expect:"(Proposal_approved ALICE)";
+  [%test_result: string]
+    (detect ~old:(unstamped ended) ~new_:(unstamped started))
+    ~expect:"Game_started"
+;;
+
+let%test_unit "a phase is reported only for an active game" =
+  (* two unstamped ended games in different phases: not a mission result, not a proposal *)
+  [%test_result: string]
+    (detect ~old:(unstamped ended) ~new_:(unstamped (canceled started)))
+    ~expect:"";
+  [%test_result: string]
+    (detect ~old:(unstamped ended) ~new_:(unstamped (canceled proposed)))
+    ~expect:""
+;;
+
+let%test_unit "whichever writes were missed, a new game and its end are reported" =
+  List.iter (List.range 1 21) ~f:(fun seed ->
+    let writes = Array.of_list (Lobby_sim.lobby_writes ~seed) in
+    Array.iteri writes ~f:(fun i (old : Lobby_sim.write) ->
+      for j = i + 1 to Array.length writes - 1 do
+        let new_ = writes.(j) in
+        let events = Transition.detect ~old:old.data ~new_:new_.data in
+        (* the client was already in this game, in this state *)
+        let was state =
+          old.game_no = new_.game_no && equal_game_state old.data.game.state state
+        in
+        let ok =
+          match new_.data.game.state with
+          | Active when not (was Active) ->
+            [%equal: Transition.event list] events [ Game_started ]
+          | Game_ended when not (was Game_ended) ->
+            [%equal: Transition.event list] events [ Game_ended ]
+          | Game_ended | Init -> List.is_empty events
+          | Active ->
+            not
+              (List.exists events ~f:(function
+                | Game_started | Game_ended -> true
+                | _ -> false))
+        in
+        if not ok
+        then
+          failwithf "seed %d: %s, then %s: %s" seed old.label new_.label (show events) ()
+      done))
+;;
+
+(* Within one game nothing looks at what happened in between yet, so this case goes wrong.
+   It is pinned as it is. *)
 
 let%test_unit "waking after the next leader has proposed misses the mission result" =
   [%test_result: string] (detect ~old:proposed ~new_:next_proposed) ~expect:"";

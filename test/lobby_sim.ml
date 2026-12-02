@@ -80,6 +80,8 @@ let play_game rs ~game_no ~(roster : string list) ~emit =
       ; missions
       ; outcome = None
       ; in_game_log = false
+      ; (* [FieldValue.serverTimestamp ()]: a later time for each game *)
+        time_created = Some (sprintf "%d.000000000" (1_700_000_000 + (600 * game_no)))
       }
   in
   let finish ~label outcome_state =
@@ -227,6 +229,7 @@ let lobby_writes ~seed : write list =
     ; missions = []
     ; outcome = None
     ; in_game_log = false
+    ; time_created = None
     };
   for game_no = 1 to 2 + Random.State.int rs 3 do
     play_game rs ~game_no ~roster ~emit:(emit ~game_no)

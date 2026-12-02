@@ -18,8 +18,14 @@ type event =
 [@@deriving sexp_of, equal]
 
 (** The events for going from [old] to [new_], in the order they are to be acted on: the
-    admin change, then the roster change, then at most one game event. A change of game
-    state ([Game_started] / [Game_ended]) takes precedence over a change of phase. *)
+    admin change, then the roster change, then at most one game event.
+
+    [new_] need not be the write after [old]: a client that was away gets the latest state
+    only. So [Game_started] and [Game_ended] are reported not just when the game state
+    changed but also when the game is another one than in [old] (by
+    {!Types.game_data.time_created}) — a cancel and restart seen in one step is a game
+    start, a start and cancel a game end. They take precedence over a change of phase,
+    which is reported only within one active game. *)
 val detect : old:lobby_data -> new_:lobby_data -> event list
 
 type roster_change =

@@ -27,22 +27,25 @@ let waiting_row text =
   {%html|<div *{[ Style.waiting ]}><span *{[ Ui.spinner ]}></span>#{text}</div>|}
 ;;
 
-(* Fire [reset] whenever the active (mission, proposal) changes, to clear optimistic
+(* Fire [reset] whenever the active (game, mission, proposal) changes, to clear optimistic
    per-proposal local state. match%sub does not reset inactive-branch state in this Bonsai
    version, so without this a vote/proposal on one round leaks into the next. Also fire it
    on activation: on_change's stored previous key survives deactivation, so a new game
-   that reaches the same (mission, proposal) indices would otherwise never reset. *)
+   that reaches the same (mission, proposal) indices would otherwise never reset. The
+   game's identity is in the key for the case activation does not cover: a cancel and
+   restart that reaches this client as one snapshot, with the pane active throughout and
+   the new game at the same indices. *)
 let on_proposal_change (local_ graph) ~reset =
   let key =
     let%arr m = State.value () in
     match D.game m with
-    | Some g -> g.current_mission_idx, g.current_proposal_idx
-    | None -> -1, -1
+    | Some g -> (Game.data g).time_created, g.current_mission_idx, g.current_proposal_idx
+    | None -> None, -1, -1
   in
   Bonsai.Edge.lifecycle ~on_activate:reset graph;
   Bonsai.Edge.on_change
     key
-    ~equal:[%equal: int * int]
+    ~equal:[%equal: string option * int * int]
     ~callback:
       (let%arr reset in
        fun _ -> reset)
@@ -182,14 +185,15 @@ let mission_action (local_ graph) =
   let done_, set_done = Bonsai.state false graph in
   let error, set_error = Bonsai.state "" graph in
   (* reset the optimistic "already submitted" flag and any stale error banner whenever the
-     mission changes, so a vote (or failure) on one mission doesn't leak into the next —
-     and on activation, since on_change's stored previous key survives deactivation (a new
-     game at the same mission index would otherwise never reset) *)
-  let midx =
+     mission (or the game it belongs to) changes, so a vote (or failure) on one mission
+     doesn't leak into the next — and on activation, since on_change's stored previous key
+     survives deactivation (a new game at the same mission index would otherwise never
+     reset) *)
+  let game_and_mission =
     let%arr m = State.value () in
     match D.game m with
-    | Some g -> g.current_mission_idx
-    | None -> -1
+    | Some g -> (Game.data g).time_created, g.current_mission_idx
+    | None -> None, -1
   in
   let reset =
     let%arr set_done and set_error in
@@ -198,8 +202,8 @@ let mission_action (local_ graph) =
   let () = Bonsai.Edge.lifecycle ~on_activate:reset graph in
   let () =
     Bonsai.Edge.on_change
-      midx
-      ~equal:Int.equal
+      game_and_mission
+      ~equal:[%equal: string option * int]
       ~callback:
         (let%arr reset in
          fun _ -> reset)
