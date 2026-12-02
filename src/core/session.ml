@@ -50,3 +50,23 @@ module Problem = struct
 
   let showing set = List.min_elt set ~compare:(fun a b -> compare_scope a.scope b.scope)
 end
+
+type pointer_move =
+  | Stay
+  | Subscribe of string
+  | Dropped of
+      { lobby : string
+      ; by_request : bool
+      }
+  | Moved of string
+[@@deriving sexp_of, equal, compare]
+
+let follow_pointer ~pointer ~subscribed ~leaving =
+  match pointer, subscribed with
+  | None, None -> Stay
+  | Some lobby, None -> Subscribe lobby
+  | None, Some lobby ->
+    Dropped { lobby; by_request = [%equal: string option] leaving (Some lobby) }
+  | Some lobby, Some subscribed ->
+    if String.equal lobby subscribed then Stay else Moved lobby
+;;

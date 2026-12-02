@@ -104,3 +104,46 @@ let%test_unit "scopes stand independently, and the widest is the one shown" =
     (shown (Problem.clear (Problem.clear app Lobby) Profile))
     ~expect:(Some "App: dead")
 ;;
+
+(* ---- following the user document's lobby pointer ---- *)
+
+let follow ?leaving ~pointer ~subscribed () =
+  Session.follow_pointer ~pointer ~subscribed ~leaving
+;;
+
+let%test_unit "the subscription follows the pointer" =
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:None ~subscribed:None ())
+    ~expect:Stay;
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:(Some "ABC") ~subscribed:None ())
+    ~expect:(Subscribe "ABC");
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:(Some "ABC") ~subscribed:(Some "ABC") ())
+    ~expect:Stay;
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:(Some "XYZ") ~subscribed:(Some "ABC") ())
+    ~expect:(Moved "XYZ")
+;;
+
+let%test_unit "being dropped from a lobby is news unless the player asked to leave it" =
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:None ~subscribed:(Some "ABC") ())
+    ~expect:(Dropped { lobby = "ABC"; by_request = false });
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:None ~subscribed:(Some "ABC") ~leaving:"ABC" ())
+    ~expect:(Dropped { lobby = "ABC"; by_request = true });
+  (* a leave still in flight for some other lobby explains nothing *)
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:None ~subscribed:(Some "ABC") ~leaving:"XYZ" ())
+    ~expect:(Dropped { lobby = "ABC"; by_request = false })
+;;
+
+let%test_unit "a leave in flight does not stop the subscription from following" =
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:(Some "ABC") ~subscribed:None ~leaving:"ABC" ())
+    ~expect:(Subscribe "ABC");
+  [%test_result: Session.pointer_move]
+    (follow ~pointer:(Some "XYZ") ~subscribed:(Some "ABC") ~leaving:"ABC" ())
+    ~expect:(Moved "XYZ")
+;;

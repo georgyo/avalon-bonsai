@@ -63,3 +63,28 @@ module Problem : sig
       still leave it standing. *)
   val showing : set -> t option
 end
+
+(** What a new user document means for the lobby subscription. *)
+type pointer_move =
+  | Stay
+  | Subscribe of string
+  | Dropped of
+      { lobby : string
+      ; by_request : bool
+      }
+  (** No longer in [lobby]: drop the subscription. [by_request] when that is the leave the
+      player asked for — otherwise they were kicked, or left from another session, and are
+      to be told. *)
+  | Moved of string
+  (** Another session took the player to a different lobby: drop the subscription and
+      follow. *)
+[@@deriving sexp_of, equal, compare]
+
+(** Follow the user document's lobby [pointer] — the server's word on where the player is
+    — from the lobby the client is [subscribed] to. [leaving] is the lobby the player has
+    asked to leave, while that request is in flight. *)
+val follow_pointer
+  :  pointer:string option
+  -> subscribed:string option
+  -> leaving:string option
+  -> pointer_move

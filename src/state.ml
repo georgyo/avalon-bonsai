@@ -187,6 +187,9 @@ let unsubscribe_user_doc () =
 
 let lobby_unsubs : (unit -> unit) list ref = ref []
 
+(* The lobby the player has asked to leave, while the POST /leaveLobby is in flight. *)
+let leaving : string option ref = ref None
+
 let lobby_name () =
   match (model ()).lobby with
   | Some l -> l.name
@@ -535,18 +538,21 @@ let user_doc_updated snap =
       let u = Parse.user_data d in
       update ~f:(fun m -> { m with user = Some u });
       let m = model () in
-      (match u.lobby, m.lobby with
-       | None, Some lob ->
-         let old = lob.name in
+      (match
+         Session.follow_pointer
+           ~pointer:u.lobby
+           ~subscribed:(Option.map m.lobby ~f:(fun l -> l.name))
+           ~leaving:!leaving
+       with
+       | Stay -> ()
+       | Subscribe lobby -> subscribe_to_lobby lobby
+       | Dropped { lobby; by_request } ->
          unsubscribe_from_lobby ();
-         Toast.show (sprintf "You've been disconnected from %s" old)
-       | Some lobby_name, None -> subscribe_to_lobby lobby_name
-       | Some lobby_name, Some lob when not (String.equal lob.name lobby_name) ->
-         (* Another session moved this user to a different lobby: drop the old
-            subscription and follow. *)
+         if not by_request
+         then Toast.show (sprintf "You've been disconnected from %s" lobby)
+       | Moved lobby ->
          unsubscribe_from_lobby ();
-         subscribe_to_lobby lobby_name
-       | _ -> ())
+         subscribe_to_lobby lobby)
   with
   | exn -> on_callback_exn exn
 ;;
@@ -640,6 +646,9 @@ let init () =
 let noop_ok () = ()
 let noop_err (_ : string) = ()
 
+(* Who is signed in, to tell whether a response still belongs to whoever is. *)
+let current_uid () = Option.map (Auth.current_user (auth ())) ~f:Auth.User.uid
+
 (* Default error handler for fire-and-observe actions whose callers don't show an inline
    error: surface the failure as a toast rather than silently dropping it. *)
 let toast_err (msg : string) = Toast.show msg
@@ -677,12 +686,39 @@ let join_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name ~lobby () =
     ~on_err
 ;;
 
+(* The response and the snapshots that the leave causes arrive in either order. Whichever
+   comes first takes the player to the lobby picker, quietly: the user-doc snapshot is
+   told by [leaving] that this drop was asked for, and the response drops the local
+   pointer along with the subscription — the server has dropped its own — where waiting
+   for the snapshot to do it would put the loading spinner up in between. *)
 let leave_lobby () =
+  let name = lobby_name () in
+  let requester = current_uid () in
+  let settled () = if [%equal: string option] !leaving (Some name) then leaving := None in
+  leaving := Some name;
   Api.leave_lobby
     ~auth:(auth ())
-    ~lobby:(lobby_name ())
-    ~on_ok:(fun _ -> unsubscribe_from_lobby ())
-    ~on_err:(fun msg -> Toast.show msg)
+    ~lobby:name
+    ~on_ok:(fun _ ->
+      settled ();
+      (* Only for who asked, and only if they are still where they asked to leave from:
+         the response may find another account signed in, or the player in another lobby. *)
+      if [%equal: string option] requester (current_uid ())
+      then (
+        (match (model ()).lobby with
+         | Some l when String.equal l.name name -> unsubscribe_from_lobby ()
+         | Some _ | None -> ());
+        update ~f:(fun m ->
+          { m with
+            user =
+              Option.map m.user ~f:(fun u ->
+                if [%equal: string option] u.lobby (Some name)
+                then { u with lobby = None }
+                else u)
+          })))
+    ~on_err:(fun msg ->
+      settled ();
+      Toast.show msg)
     ()
 ;;
 
