@@ -45,3 +45,10 @@ val merge_player_list
   :  current:string list
   -> users:string list
   -> string list * roster_change list
+
+(** Reorder the local player list [current] to follow [last], the seating of the lobby's
+    last game ([game.players]): those of [last] who are still in [current] come first, in
+    [last]'s order, and everybody else follows in the order they had. Always a permutation
+    of [current] — a name that is in [last] twice is seated once — and [current] itself
+    when [last] is empty (no game yet). *)
+val seat_like : last:string list -> string list -> string list

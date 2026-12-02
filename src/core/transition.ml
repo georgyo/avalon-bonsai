@@ -103,3 +103,11 @@ let merge_player_list ~(current : string list) ~(users : string list)
     , List.map left ~f:(fun name -> Left name)
       @ List.map joined ~f:(fun name -> Joined name) ))
 ;;
+
+let seat_like ~(last : string list) (current : string list) : string list =
+  let present = String.Set.of_list current in
+  let seated =
+    List.stable_dedup (List.filter last ~f:(Set.mem present)) ~compare:String.compare
+  in
+  seated @ Util.difference current seated
+;;

@@ -465,3 +465,46 @@ let%test_unit "the first roster is adopted as it is, with nobody reported as joi
     (show_merge (Transition.merge_player_list ~current:[] ~users:[ "B"; "A" ]))
     ~expect:"B A | "
 ;;
+
+let seat ~last current = String.concat ~sep:" " (Transition.seat_like ~last current)
+
+let%test_unit "the list is seated like the last game" =
+  [%test_result: string]
+    (seat ~last:[ "E"; "D"; "C"; "B"; "A" ] [ "A"; "B"; "C"; "D"; "E" ])
+    ~expect:"E D C B A"
+;;
+
+let%test_unit "leavers of the last game are skipped and newcomers keep their order behind"
+  =
+  [%test_result: string]
+    (seat ~last:[ "E"; "D"; "C"; "B"; "A" ] [ "G"; "A"; "B"; "F"; "D"; "E" ])
+    ~expect:"E D B A G F"
+;;
+
+let%test_unit "without a last game the list stays as it is" =
+  [%test_result: string] (seat ~last:[] [ "C"; "A"; "B" ]) ~expect:"C A B";
+  [%test_result: string] (seat ~last:[ "X"; "Y" ] [ "C"; "A"; "B" ]) ~expect:"C A B";
+  [%test_result: string] (seat ~last:[ "B"; "A" ] []) ~expect:""
+;;
+
+let%test_unit "a seating that names a player twice still seats everybody once" =
+  (* the server only checks the length and that every name is in the lobby *)
+  [%test_result: string]
+    (seat ~last:[ "B"; "A"; "B"; "C"; "A" ] [ "A"; "B"; "C"; "D"; "E" ])
+    ~expect:"B A C D E"
+;;
+
+let%test_unit "seating is always a permutation of the list" =
+  let rs = Random.State.make [| 221 |] in
+  let names = [ "A"; "B"; "C"; "D"; "E"; "F"; "G" ] in
+  let some_of l =
+    List.filter (List.permute l ~random_state:rs) ~f:(fun _ -> Random.State.bool rs)
+  in
+  for _ = 1 to 500 do
+    let current = some_of names in
+    let last = some_of names @ some_of names in
+    [%test_result: string list]
+      (List.sort (Transition.seat_like ~last current) ~compare:String.compare)
+      ~expect:(List.sort current ~compare:String.compare)
+  done
+;;

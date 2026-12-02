@@ -194,6 +194,15 @@ let update_roles ~roles (m : Model.t) : Model.t =
   { m with selected_roles = String.Set.of_list roles }
 ;;
 
+(* Take over the seating of the lobby's latest game, as [update_roles] takes over its
+   roles. The list is local, and [update_player_list] only ever merges the roster into it,
+   so without this only the admin who arranged the seating holds it, and only until they
+   reload or hand over: everybody else — the next admin included — has the roster's key
+   order, and the next game would silently be seated by that. *)
+let update_seating ~(game : game_data) (m : Model.t) : Model.t =
+  { m with player_list = Transition.seat_like ~last:game.players m.player_list }
+;;
+
 (* ---- lobby subscription lifecycle ---- *)
 let stop_lobby () =
   List.iter !lobby_unsubs ~f:(fun u -> u ());
@@ -286,6 +295,7 @@ let lobby_doc_updated snap =
              }
            in
            let m = update_player_list ~users:new_data.users ~notify:false m in
+           let m = update_seating ~game:new_data.game m in
            let m =
              if List.is_empty new_data.game.roles
              then m
@@ -326,10 +336,9 @@ let lobby_doc_updated snap =
                       end that would have closed it, and it must not show the new secret
                       role under the dialog that asks whether the player is ready to see
                       it. *)
-                   { (update_roles ~roles:new_data.game.roles m) with
-                     modal = Start_game
-                   ; show_role_sheet = false
-                   }
+                   let m = update_roles ~roles:new_data.game.roles m in
+                   let m = update_seating ~game:new_data.game m in
+                   { m with modal = Start_game; show_role_sheet = false }
                  | Game_ended -> { m with modal = End_game; show_role_sheet = false }
                  | Mission_result -> { m with modal = Model.Mission_result }
                  | Proposal_rejected proposer ->
