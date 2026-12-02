@@ -179,7 +179,17 @@ let modals (local_ graph) : unit =
     | M.End_game -> Some (`End, m)
     | M.No_modal -> None
   in
+  (* as in the Vue client, the game-started and end-game dialogs are persistent: a stray
+     tap beside them must not skip the role reveal, or throw away the end-game summary,
+     which cannot be reopened (Esc and their own buttons still close them) *)
+  let persistent =
+    let%arr tag_and_model in
+    match tag_and_model with
+    | Some ((`Start | `End), _) -> true
+    | Some (`Mission, _) | None -> false
+  in
   Ui.modal
+    ~persistent
     tag_and_model
     ~label:(fun (which, _) ->
       match which with

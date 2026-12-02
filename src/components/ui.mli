@@ -43,9 +43,12 @@ val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
     accessible name from the payload (what a screen reader announces when the dialog
     opens): pass it for every dialog. A click outside closes the dialog, also on touch
     WebKit (the dialog renders its own scrim to catch it), except a click on another
-    top-layer element such as a toast. *)
+    top-layer element such as a toast. A [persistent] dialog (default [false]) is not
+    closed by a click outside, only by Esc and its own [~close] buttons: for a dialog that
+    must be acknowledged, so give it one. *)
 val modal
   :  ?box_attrs:Vdom.Attr.t list
+  -> ?persistent:bool Bonsai.t
   -> ?label:('a -> string)
   -> 'a option Bonsai.t
   -> on_close:unit Effect.t Bonsai.t

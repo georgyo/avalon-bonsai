@@ -189,6 +189,10 @@ const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => (
     await v.sees([title, message, ...sees], v.dialog);
     await v.lacks(lacks, v.dialog);
     await v.dialogNamed('Game over');
+    // the summary cannot be reopened: a tap beside it must not throw it away
+    await v.pressOutside();
+    await sleep(300);
+    await v.sees(title, v.dialog);
     // the summary table: one row per player, each with the role that was revealed
     await v.count(v.dialog.locator('table tr'), players, 'summary table rows');
     await v.sees(['MERLIN', 'MORGANA'], v.dialog.locator('table'));
@@ -564,6 +568,9 @@ const VIEWS = [
       await v.sees(['Game Started', 'A new game has started.'], v.dialog);
       await v.dialogNamed('Game started');
       await v.shown(v.button('View Role', v.dialog), 'View Role');
+      await v.pressOutside();   // persistent: only View Role (or Esc) gets past it
+      await sleep(300);
+      await v.sees('Game Started', v.dialog);
     },
     then: async v => {
       await v.press(v.button('View Role', v.dialog));
@@ -718,9 +725,24 @@ const VIEWS = [
       await v.press(v.button('Close', v.dialog));
       await v.gone(v.dialog, 'the mission dialog');
       await v.sees(['Mission 2', 'Waiting for BOB to propose a team of 3']);
+      await v.page.evaluate(() => __scene('game-mission-succeeded-dialog'));
+      await v.sees('Mission Succeeded!', v.dialog);
+      await v.pressOutside();   // not persistent
+      await v.gone(v.dialog, 'the mission dialog');
     } },
   { name: 'game-mission-failed-dialog', scene: 'game-mission-failed-dialog',
-    check: async v => { await v.sees(['Mission Failed!', 'ALICE, BOB and CARL had 1 failure vote.'], v.dialog); } },
+    check: async v => { await v.sees(['Mission Failed!', 'ALICE, BOB and CARL had 1 failure vote.'], v.dialog); },
+    then: async v => {
+      // the game ends while the mission result is up: the same dialog turns into the
+      // end-game summary, which a tap outside no longer closes; Esc still does
+      await v.page.evaluate(() => __scene('end-evil-missions'));
+      await v.sees('Evil wins!', v.dialog);
+      await v.pressOutside();
+      await sleep(300);
+      await v.sees('Evil wins!', v.dialog);
+      await v.key('Escape');
+      await v.gone(v.dialog, 'the end-game dialog');
+    } },
   { name: 'game-log', scene: 'game-log',
     check: async v => {
       await v.sees(['Mission 3', 'Team Size: 2', 'Waiting for DAVE to propose a team of 2']);
