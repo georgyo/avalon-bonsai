@@ -31,11 +31,13 @@ val btn
     assistive tech ([aria-hidden]), as decoration beside a text label, unless [label] is
     given: then it is an image with that accessible name. An icon-only button needs an
     [aria-label] of its own instead (see [icon_button]). [fixed_width] (default [false])
-    gives every icon the same width, for icons in a column. *)
+    gives every icon the same width, for icons in a column. [attrs] are added to the [<i>]
+    (e.g. [layer_grow]). *)
 val fa
   :  ?color:string
   -> ?fixed_width:bool
   -> ?label:string
+  -> ?attrs:Vdom.Attr.t list
   -> string
   -> string
   -> Vdom.Node.t
@@ -112,9 +114,16 @@ val error_text : string -> Vdom.Node.t
     the page announced (as [error_text] does). *)
 val alert_attrs : Vdom.Attr.t list
 
-(** A styled, touch-capable hover tooltip attribute (toplayer), for use in place of a bare
-    [title=] attribute. *)
+(** A styled hover tooltip attribute (toplayer), for use in place of a bare [title=]
+    attribute. It opens on pointer hover only, not on a tap, and is not exposed to
+    assistive tech: to explain an icon, use {!explained}. *)
 val tooltip_text : string -> Vdom.Attr.t
+
+(** The attributes of an icon (or {!fa_layers} stack) that carries meaning, explained by
+    [text]: an image named [label] (default: [text]) for assistive tech, with [text] in a
+    tooltip on hover and in a toast when it is tapped on a device without hover. Keep it
+    out of a [<label>]: a tap there would also toggle the labelled control. *)
+val explained : ?label:string -> string -> Vdom.Attr.t list
 
 (** A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
     underline indicator, and clicking tab [i] runs [on_select i]. [tab_attrs] are extra
@@ -187,5 +196,12 @@ val welcome : Vdom.Attr.t
 val overlay_card : Vdom.Attr.t
 val modal_box : Vdom.Attr.t
 val layers_text : Vdom.Attr.t
+
+(** In a {!fa_layers} stack: [layer_grow] draws an icon (a ring, a disc) around the
+    others, 1.8x their size without changing the layout; the layers that go over it need
+    [layer_front], or it paints above them. *)
+val layer_grow : Vdom.Attr.t
+
+val layer_front : Vdom.Attr.t
 val spinner : Vdom.Attr.t
 val spinner_lg : Vdom.Attr.t

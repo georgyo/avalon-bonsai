@@ -190,12 +190,12 @@ let game_toolbar (local_ graph) =
   then (
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|
-      <div *{[ Style.toolbar ]}>
+      <header *{[ Style.toolbar ]}>
         <div *{[ Ui.row; Ui.center_v ]}>%{fa "fas" "fa-location-dot"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
         <div *{[ Ui.spacer ]}></div>
         %{view_role}
         %{quit}
-      </div>
+      </header>
     |})
   else (
     let email = Option.value (Option.bind m.user ~f:(fun u -> u.email)) ~default:"" in
@@ -206,10 +206,10 @@ let game_toolbar (local_ graph) =
         [ fa "fas" "fa-right-from-bracket"; N.text "Logout" ]
     in
     {%html|
-      <div *{[ Style.toolbar ]}>
+      <header *{[ Style.toolbar ]}>
         <span *{[ Style.toolbar_email ]}>#{email}</span>
         <div *{[ Ui.spacer ]}></div>
         %{logout}
-      </div>
+      </header>
     |})
 ;;

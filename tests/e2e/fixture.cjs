@@ -219,7 +219,15 @@ async function sheetSpansViewport(v) {
   if (Math.abs(got[0] - got[1]) > 1) throw new Error(`the sheet is ${got[0]} px wide in a ${got[1]} px page`);
 }
 
-const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => ({
+// The mission panel's header reads [text] as text (to a screen reader, in a copy), not
+// only with the chip's spacing.
+async function missionHeader(v, text) {
+  let got;
+  await until(`the mission header ${text}`, async () => (got = await v.page.locator('[class*="panel_header"]').evaluate(h => h.textContent)) === text, TIMEOUT)
+    .catch(() => { throw new Error(`the mission header reads ${JSON.stringify(got)}, expected ${JSON.stringify(text)}`); });
+}
+
+const endGame = (scene, { title, message, players, sees = [], lacks = [], cells = [] }) => ({
   name: scene, scene,
   check: async v => {
     await v.sees([title, message, ...sees], v.dialog);
@@ -232,6 +240,14 @@ const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => (
     // the summary table: one row per player, each with the role that was revealed
     await v.count(v.dialog.locator('table tr'), players, 'summary table rows');
     await v.sees(['MERLIN', 'MORGANA'], v.dialog.locator('table'));
+    // read by assistive tech as a table: each row headed by its player, and the icon
+    // cells named by what they show
+    const table = v.page.getByRole('table', { name: 'Mission summary', exact: true });
+    await v.count(table.getByRole('rowheader'), players, 'row headers');
+    await v.count(table.getByRole('rowheader', { name: 'ALICE', exact: true }), 1, 'the row header ALICE');
+    for (const [name, n] of cells) await v.count(table.getByRole('img', { name, exact: true }), n, `cells named ${name}`);
+    // the achievements are a section a screen reader can jump to
+    if (sees.includes('Achievements')) await v.count(v.dialog.getByRole('heading', { name: 'Achievements', level: 4 }), 1, 'the heading Achievements');
   },
   then: async v => {
     await v.press(v.button('Close', v.dialog));
@@ -246,6 +262,7 @@ const VIEWS = [
     check: async v => {
       await v.shown(v.spinner, 'the spinner');
       await v.shown(v.page.getByRole('progressbar', { name: 'Loading Avalon' }), 'the spinner, named for assistive tech');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
       await v.lacks(['Login', 'Create Lobby', 'Connection problem']);
     },
     then: async v => {
@@ -271,12 +288,17 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Connection problem', 'Lost connection to the lobby. Please reload.']);
       await v.shown(v.button('Reload'), 'the Reload button');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
     } },
 
   // -- login --
   { name: 'login', scene: 'login',
     check: async v => {
       await v.sees(['Avalon: The Resistance', 'A game of social deduction for 5 to 10 people', 'Send feedback']);
+      // landmarks and a heading to navigate by: the title is the page's level-1 heading
+      await v.count(v.page.getByRole('heading', { name: 'Avalon: The Resistance Online', level: 1, exact: true }), 1, 'the level-1 heading');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
+      await v.count(v.page.getByRole('banner'), 0, 'a toolbar banner (signed out)');
       await v.shown(v.exact('Email'), 'the Email tab');
       await v.shown(v.exact('Anonymous'), 'the Anonymous tab');
       await v.shown(v.page.locator('input[type="email"][placeholder="Email Address"]'), 'the email field');
@@ -441,6 +463,12 @@ const VIEWS = [
   { name: 'lobby-select', scene: 'lobby-select',
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
+      await v.count(v.page.getByRole('banner').filter({ hasText: 'alice@example.com' }), 1, 'the toolbar, as the banner landmark');
+      await v.count(v.page.getByRole('banner'), 1, 'banner landmarks');
+      // each number is read with its column and row
+      for (const name of ['Good', 'Evil', 'Total']) await v.count(v.page.getByRole('columnheader', { name, exact: true }), 1, `the column header ${name}`);
+      for (const name of ['Games', 'Wins', 'Losses', 'Win Rate', 'All Users']) await v.count(v.page.getByRole('rowheader', { name, exact: true }), 1, `the row header ${name}`);
       await v.value('input[placeholder="Your Name"]', 'ALICE');   // pre-filled from the user document
       await v.focused('input[placeholder="Your Name"]', 'the name field');
       await v.enabled(v.button('Create Lobby'), 'Create Lobby');
@@ -644,6 +672,8 @@ const VIEWS = [
       await v.sees(['Players', 'Need at least 5 players']);
       await v.count(v.exact(LOBBY), 2, 'lobby code (toolbar and invitation)');
       await v.shown(v.page.locator('.lobby-name', { hasText: LOBBY }), 'the toolbar lobby name');
+      await v.count(v.page.getByRole('banner').locator('.lobby-name'), 1, 'the toolbar, as the banner landmark');
+      await v.count(v.page.getByRole('main'), 1, 'the main landmark');
       await v.lacks('Special Roles Available');
       await v.count(v.button('Start Game'), 0, 'Start Game button');
       // the start option can be set while the lobby fills
@@ -1094,6 +1124,24 @@ const VIEWS = [
       await v.disabled(v.button('Propose Team'), 'Propose Team');
     },
     then: async v => {
+      // each box is named by the player's name alone (not "1 ALICE": the crown's numeral
+      // stays out of it), and the crown and the hammer say what they mean
+      for (const name of ['ALICE', 'BOB', 'EVE']) await v.count(v.page.getByRole('checkbox', { name, exact: true }), 1, `the checkbox named ${name}`);
+      await v.count(v.page.getByRole('img', { name: 'ALICE is proposing the next team (proposal 1 of 5)', exact: true }), 1, 'the named crown');
+      await v.count(v.page.getByRole('img', { name: /^EVE has the hammer: / }), 1, 'the named hammer');
+      // a tap on the crown explains it on a touch screen (where its tooltip cannot
+      // open), and leaves the box alone
+      await v.press(v.page.getByRole('img', { name: /^ALICE is proposing/ }));
+      if (v.touch) await v.shown(v.toast.filter({ hasText: 'ALICE is proposing the next team' }), 'the crown explained in a toast');
+      else await v.sees('ALICE is proposing the next team');   // the tooltip of the hovered crown
+      await sleep(300);
+      if (!v.touch) await v.count(v.toast, 0, 'toasts after a click with a mouse');
+      if (await v.playerBox('ALICE').isChecked()) throw new Error('a tap on the crown ticked ALICE');
+      // a tap on a name ticks that player
+      await v.press(v.exact('CARL'));
+      await until('CARL ticked', () => v.playerBox('CARL').isChecked(), TIMEOUT);
+      await v.press(v.exact('CARL'));
+      await until('CARL unticked', async () => !(await v.playerBox('CARL').isChecked()), TIMEOUT);
       await v.press(v.playerBox('ALICE'));
       await v.press(v.playerBox('BOB'));
       await v.enabled(v.button('Propose Team'), 'Propose Team');
@@ -1113,6 +1161,11 @@ const VIEWS = [
       await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
       await v.sees(['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION']);
       await v.lacks(['MORDRED', 'OBERON']);
+      // in catalogue order, good first, although the game document lists evil first
+      const order = ['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION'];
+      let rows;
+      await until('the roles in catalogue order', async () => JSON.stringify(rows = await v.page.locator('.v-list-item').evaluateAll(items => items.map(i => i.textContent.trim()))) === JSON.stringify(order), TIMEOUT)
+        .catch(() => { throw new Error(`the Roles tab lists ${JSON.stringify(rows)}, expected ${JSON.stringify(order)}`); });
     },
     then: async v => {
       await v.press(v.exact('Players'));
@@ -1122,17 +1175,52 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Mission 2', 'Team Size: 3', 'Team Proposal (2/5)', 'Propose a team of 3']);
       await v.count(v.tickableBoxes, 5, 'selectable players');
+      // the ring around the vote of those on the last team (BOB, DAVE, EVE) is drawn
+      // larger than the vote icon, which stays painted above it
+      const layers = await v.page.locator('.v-list [class*="li_append"] .fa-layers').evaluateAll(ls => ls.map(l => [...l.children].map(i => `${i.classList.contains('fa-circle') ? 'ring' : 'vote'}:${getComputedStyle(i).transform !== 'none' ? 'grown' : getComputedStyle(i).position}`).join(' ')));
+      const expected = ['vote:relative', 'ring:grown vote:relative', 'vote:relative', 'ring:grown vote:relative', 'ring:grown vote:relative'];
+      if (JSON.stringify(layers) !== JSON.stringify(expected)) throw new Error(`status layers ${JSON.stringify(layers)}, expected ${JSON.stringify(expected)}`);
+    },
+    then: async v => {
+      // three ticks before the next frame (a stalled phone, queued taps) all count, and
+      // the boxes stay in step with the selection
+      await v.page.evaluate(() => { const b = [...document.querySelectorAll('.v-list input[type="checkbox"]:not([disabled])')]; b[0].click(); b[2].click(); b[3].click(); });
+      await v.enabled(v.button('Propose Team'), 'Propose Team');
+      const ticks = () => v.tickableBoxes.evaluateAll(b => b.map(x => x.checked));
+      let got;
+      await until('the ticked boxes', async () => JSON.stringify(got = await ticks()) === JSON.stringify([true, false, true, true, false]), TIMEOUT)
+        .catch(() => { throw new Error(`ticked: ${JSON.stringify(got)}`); });
+      // a fourth drops the oldest
+      await v.press(v.tickableBoxes.nth(4));
+      await until('the oldest tick dropped', async () => JSON.stringify(got = await ticks()) === JSON.stringify([false, false, true, true, true]), TIMEOUT)
+        .catch(() => { throw new Error(`ticked after a fourth: ${JSON.stringify(got)}`); });
+      await v.press(v.button('Propose Team'));
+      await v.called('proposeTeam', { lobby: LOBBY, name: 'CARL', mission: 1, proposal: 1, team: ['CARL', 'DAVE', 'EVE'] });
     } },
   { name: 'game-proposal-hammer', scene: 'game-proposal-hammer',
-    check: async v => { await v.sees(['Mission 3', 'Team Proposal (5/5)', 'Propose a team of 2']); } },
+    check: async v => {
+      await v.sees(['Mission 3', 'Team Proposal (5/5)', 'Propose a team of 2']);
+      await v.count(v.page.getByRole('checkbox', { name: 'CARL', exact: true }), 1, 'the checkbox named CARL');
+      await v.count(v.page.getByRole('img', { name: 'CARL is proposing the next team (proposal 5 of 5)', exact: true }), 1, 'the named crown');
+    } },
 
   // -- a game: proposal vote --
   { name: 'game-vote', scene: 'game-vote',
     check: async v => {
       await v.sees(['Team Proposal Vote (1/5)', "Voting for ALICE's team of ALICE and BOB"]);
+      await v.count(v.page.getByRole('main').getByRole('button', { name: 'Approve' }), 1, 'the board, in the main landmark');
+      await v.count(v.page.getByRole('banner').locator('.lobby-name'), 1, 'the toolbar, as the banner landmark');
       await v.enabled(v.button('Approve'), 'Approve');
       await v.enabled(v.button('Reject'), 'Reject');
       await v.count(v.tickableBoxes, 0, 'selectable players');
+      // the proposed team is ticked with a coloured mark, not a grey disabled checkbox
+      await v.count(v.page.locator('.v-list input[type="checkbox"]'), 0, 'checkboxes');
+      await v.count(v.playerRow('ALICE').getByRole('img', { name: 'On the proposed team' }), 1, 'team mark on ALICE');
+      await v.count(v.playerRow('BOB').getByRole('img', { name: 'On the proposed team' }), 1, 'team mark on BOB');
+      await v.count(v.page.getByRole('img', { name: 'On the proposed team' }), 2, 'team marks');
+      // (the inner height: the last row has no bottom rule)
+      const heights = await v.page.locator('.v-list-item').evaluateAll(rows => rows.map(r => Math.round(r.clientHeight)));
+      if (new Set(heights).size !== 1) throw new Error(`the player rows differ in height: ${heights}`);
     },
     then: async v => {
       await v.press(v.button('Approve'));
@@ -1148,6 +1236,68 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Team Proposal Vote (1/5)', "Voting for ALICE's team of ALICE and BOB"]);
       await v.shown(v.button('Approve'), 'Approve');
+      // opened with the vote already cast (a reload): which way is not known, so both
+      // stay disabled, as in the Vue client
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+    } },
+  { name: 'game-player-status', scene: 'game-vote-cast',
+    check: async v => {
+      // who has voted is told in words, not only by icons
+      const status = {
+        ALICE: 'ALICE was on the last proposed team and has submitted a vote for the proposed team',
+        BOB: 'BOB was on the last proposed team and is currently voting on the proposal',
+        EVE: 'EVE is currently voting on the proposal',
+      };
+      for (const [name, text] of Object.entries(status)) await v.count(v.playerRow(name).getByRole('img', { name: text, exact: true }), 1, `the status of ${name}`);
+    },
+    then: async v => {
+      // a tap explains the icons on a touch screen; a mouse gets the tooltip instead
+      const bob = 'BOB was on the last proposed team and is currently voting on the proposal';
+      await v.press(v.playerRow('BOB').getByRole('img', { name: bob }));
+      if (v.touch) {
+        await v.shown(v.toast.filter({ hasText: bob }), 'the status explained in a toast');
+      } else {
+        await v.shown(v.exact(bob), 'the tooltip');
+        await sleep(300);
+        await v.count(v.toast, 0, 'toasts after a click with a mouse');
+      }
+    } },
+  { name: 'game-vote-change', scene: 'game-vote',
+    check: async v => {
+      // the vote is in flight: both buttons hold, the chosen one spins
+      await v.respond(call => (call.name === 'voteTeam' ? new Promise(resolve => { window.ackVote = () => resolve({ status: 200, body: {} }); }) : undefined));
+      await v.press(v.button('Approve'));
+      await v.called('voteTeam', { lobby: LOBBY, name: 'CARL', mission: 0, proposal: 0, vote: true });
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.shown(v.button('Approve').locator('[class*="spinner"]'), 'the spinner on Approve');
+      // the snapshot with the vote arrives, then the answer (icons are counted, not looked
+      // at: without CDN=allow the icon font is stubbed and they have no size)
+      await v.page.evaluate(() => __scene('game-vote-cast'));
+      await sleep(200);
+      await v.disabled(v.button('Reject'), 'Reject (still in flight)');
+      await v.page.evaluate(() => window.ackVote());
+      await v.enabled(v.button('Reject'), 'Reject');
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.count(v.button('Approve').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Approve');
+    },
+    then: async v => {
+      // the vote can be changed until the last one is in (the server overwrites it)
+      await v.respond(call => (call.name === 'voteTeam' ? { status: 200, body: {} } : undefined));
+      await v.press(v.button('Reject'));
+      await v.called('voteTeam', { lobby: LOBBY, name: 'CARL', mission: 0, proposal: 0, vote: false });
+      await v.enabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.count(v.button('Reject').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Reject');
+      await v.count(v.button('Approve').locator('.fa-vote-yea'), 0, 'cast-vote icons on Approve');
+      // a change that fails keeps the vote the server still holds
+      await v.respond(() => undefined);
+      await v.press(v.button('Approve'));
+      await v.shown(v.toast, 'the error toast');
+      await v.enabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.count(v.button('Reject').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Reject');
     } },
   { name: 'game-quit-dialog', scene: 'game-vote',
     check: async v => {
@@ -1171,6 +1321,9 @@ const VIEWS = [
       await v.press(v.button('SUCCESS'));
       await v.called('doMission', { lobby: LOBBY, name: 'ALICE', mission: 0, proposal: 0, vote: true });
       await v.enabled(v.button('SUCCESS'), 'SUCCESS');   // the offline failure brought the cards back
+      // with a sentence that says what to do, not the transport's error
+      await v.shown(v.page.getByRole('alert').filter({ hasText: 'Vote failed, please try again' }), 'the vote failure, as an alert');
+      await v.lacks('Network error');
     } },
   { name: 'game-mission-evil', scene: 'game-mission-evil',
     check: async v => {
@@ -1178,8 +1331,13 @@ const VIEWS = [
       await v.enabled(v.button('FAIL'), 'FAIL');
     },
     then: async v => {
+      // a refusal by the server shows the same sentence, not the server's validation text
+      await v.respond(call => (call.name === 'doMission' ? { status: 400, body: { message: 'game.phase should be MISSION_VOTE but was TEAM_PROPOSAL' } } : undefined));
       await v.press(v.button('FAIL'));
       await v.called('doMission', { lobby: LOBBY, name: 'BOB', mission: 0, proposal: 0, vote: false });
+      await v.sees('Vote failed, please try again');
+      await v.lacks('game.phase');
+      await v.enabled(v.button('FAIL'), 'FAIL');
     } },
   { name: 'game-mission-waiting', scene: 'game-mission-waiting',
     check: async v => {
@@ -1225,6 +1383,7 @@ const VIEWS = [
       // the icon-only mission tabs are named by what they show
       const missions = ['Mission 1: succeeded', 'Mission 2: failed', 'Mission 3: current, team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
       await v.tabs('Missions', missions, missions[2]);
+      await missionHeader(v, 'Mission 3: CURRENT');
     },
     then: async v => {
       // earlier missions stay reachable from the mission tabs
@@ -1238,6 +1397,12 @@ const VIEWS = [
       await v.sees(['Mission 1', 'SUCCESS', 'Team: ALICE and BOB']);
       await v.press(v.missionTabs.nth(1));
       await v.sees(['Mission 2', 'FAIL', 'Team: ALICE, BOB and CARL']);
+      await missionHeader(v, 'Mission 2: FAIL (1 fail)');
+      await v.press(v.missionTabs.nth(3));
+      await missionHeader(v, 'Mission 4: PENDING');
+      // white on the PENDING chip is readable (5.4:1)
+      const chip = await v.page.locator('[class*="chip_pending"]').evaluate(c => getComputedStyle(c).backgroundColor);
+      if (chip !== 'rgb(84, 110, 122)') throw new Error(`the PENDING chip is ${chip}`);
     } },
 
   // -- a game: assassination --
@@ -1269,8 +1434,34 @@ const VIEWS = [
     } },
 
   // -- the end of a game --
-  endGame('end-good-win', { title: 'Good wins!', message: 'Three successful missions', players: 5, sees: ['CARL was assassinated by DAVE', 'Achievements'] }),
+  endGame('end-good-win', { title: 'Good wins!', message: 'Three successful missions', players: 5, sees: ['CARL was assassinated by DAVE', 'Achievements'],
+    cells: [['proposer, on the team, approved', 5], ['on the team, rejected', 1], ['rejected', 3], ['played success', 9], ['played fail', 1]] }),
   endGame('end-good-win-10', { title: 'Good wins!', message: 'Three successful missions', players: 10, sees: ['CARL was assassinated by DAVE', 'Achievements', 'OBERON'] }),
+  { name: 'end-table-scrolled', scene: 'end-good-win-10',
+    check: async v => {
+      await v.sees('Good wins!', v.dialog);
+      const table = v.dialog.locator('table');
+      const wrap = table.locator('xpath=..');
+      const phone = v.page.viewportSize().width < 600;
+      // compact on a phone (Vue's small-screen rules): narrower cells, shorter names
+      const sizes = await table.evaluate(t => {
+        const name = t.querySelector('th'), cell = t.querySelector('td:not([class])');
+        return { name: name.getBoundingClientRect().width, nameFont: parseFloat(getComputedStyle(name).fontSize), cell: cell.getBoundingClientRect().width };
+      });
+      const [cellMax, nameMax, font] = phone ? [25.5, 80.5, 12] : [32, 120.5, 14];
+      if (sizes.cell > cellMax || sizes.name > nameMax || Math.abs(sizes.nameFont - font) > 0.2) throw new Error(`summary cells ${JSON.stringify(sizes)}, expected a cell of at most ${cellMax} px and a name of at most ${nameMax} px in ${font} px type`);
+      // scrolled sideways, the names stay at the left edge, painted over what slides under
+      // (the wrapper is narrowed to make it scroll whatever the width of the icon glyphs,
+      // which are stubbed without CDN=allow)
+      await wrap.evaluate(w => { w.style.width = '200px'; w.scrollLeft = 150; });
+      const got = await wrap.evaluate(w => {
+        const name = w.querySelector('th');
+        const r = name.getBoundingClientRect(), wr = w.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+        return { scrolled: w.scrollLeft, offset: r.left - wr.left, onTop: !!hit && name.contains(hit), background: getComputedStyle(name).backgroundColor };
+      });
+      if (got.scrolled < 100 || Math.abs(got.offset) > 1 || !got.onTop || got.background === 'rgba(0, 0, 0, 0)') throw new Error(`the scrolled name column: ${JSON.stringify(got)}`);
+    } },
   endGame('end-evil-missions', { title: 'Evil wins!', message: 'Three failed missions', players: 5, sees: ['Achievements'], lacks: ['was assassinated'] }),
   endGame('end-evil-assassination', { title: 'Evil wins!', message: 'Merlin assassinated', players: 5, sees: ['ALICE was assassinated by DAVE', 'Achievements'] }),
   endGame('end-evil-rejections', { title: 'Evil wins!', message: 'Five team proposals in a row rejected', players: 5, lacks: ['was assassinated'] }),

@@ -21,6 +21,16 @@ let state t = t.data.state
 let phase t = t.data.phase
 let players t = t.data.players
 let roles t = t.data.roles
+
+(* Vue's [Game.roleInfos]: the server stores the roles evil first (in the order it dealt
+   them); the Roles tab lists them in catalogue order. [stable_sort] keeps duplicates (two
+   LOYAL FOLLOWERs) together in a deterministic order. *)
+let role_infos t =
+  List.filter_map t.data.roles ~f:(Map.find Avalonlib.role_map)
+  |> List.stable_sort ~compare:(fun (a : role) (b : role) ->
+    Int.compare (Avalonlib.role_index a.name) (Avalonlib.role_index b.name))
+;;
+
 let missions t = t.data.missions
 let outcome t = t.data.outcome
 

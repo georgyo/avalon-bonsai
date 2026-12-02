@@ -185,6 +185,11 @@ module Style =
   /* FontAwesome layering; .fa-layers itself is global (index.html) — a centering grid,
      so the numeral needs no manual offset */
   .layers_text { font-size: 0.55em; font-weight: 700; color: #212121; }
+  /* a marker drawn around the other layers (Font Awesome's transform="grow-13", which the
+     Vue client used: 1 + 13/16); a transform leaves the layout alone. A transformed layer
+     paints above unpositioned siblings, so the layers drawn over it are positioned. */
+  .layer_grow { transform: scale(1.8125); }
+  .layer_front { position: relative; }
 
   /* spinners (border-top picks up currentColor, so it reads on dark and light buttons alike) */
   .spinner { display: inline-block; border: 3px solid rgba(0,0,0,0.2); border-top-color: currentColor; border-radius: 50%; width: 18px; height: 18px; animation: spin 0.8s linear infinite; }
@@ -259,7 +264,7 @@ let btn ?(attrs = []) ?(disabled = false) ?(loading = false) ~on_click children 
 (* An icon-font glyph. It is decorative (hidden from assistive tech, so the font's
    private-use character does not end up in the name of the button or row around it)
    unless it carries meaning of its own: then [label] says what it shows. *)
-let fa ?(color = "") ?(fixed_width = false) ?label kind name =
+let fa ?(color = "") ?(fixed_width = false) ?label ?(attrs = []) kind name =
   let classes = if fixed_width then [ kind; name; "fa-fw" ] else [ kind; name ] in
   let style =
     if String.is_empty color then [] else [ A.style (Css_gen.color (`Name color)) ]
@@ -269,7 +274,7 @@ let fa ?(color = "") ?(fixed_width = false) ?label kind name =
     | None -> [ A.create "aria-hidden" "true" ]
     | Some label -> [ A.create "role" "img"; A.create "aria-label" label ]
   in
-  N.create "i" ~attrs:((A.classes classes :: style) @ a11y) []
+  N.create "i" ~attrs:((A.classes classes :: style) @ a11y @ attrs) []
 ;;
 
 (* a button showing only an icon: [label] is its accessible name (the icon is hidden) *)
@@ -514,11 +519,30 @@ let error_text error =
   else {%html|<div *{Style.field_error :: alert_attrs}>#{error}</div>|}
 ;;
 
-(* A styled, touch-capable hover tooltip (toplayer), replacing bare [title=] attributes:
-   it renders a real positioned box that also works on tap, unlike the native browser
-   title. *)
+(* A styled hover tooltip (toplayer), replacing bare [title=] attributes. It opens on
+   pointer hover only: a tap does not open it (the light-dismiss popover is closed by the
+   same tap), and it exposes nothing to assistive tech. Where the text explains an icon,
+   use [explained] instead. *)
 let tooltip_text (s : string) : Vdom.Attr.t =
   Bonsai_web_toplayer.tooltip ~show_delay:(Time_ns.Span.of_ms 200.) (N.text s)
+;;
+
+(* the primary pointer can hover (a mouse), as opposed to a touch screen *)
+let can_hover () =
+  let open Js_of_ocaml in
+  Js.to_bool (Dom_html.window##matchMedia (Js.string "(hover: hover)"))##.matches
+;;
+
+(* An icon (or icon stack) that means something: an image named [label] (default: [text])
+   for assistive tech, [text] in a tooltip on hover, and in a toast on a tap where there
+   is no hover, since the tooltip cannot open there. *)
+let explained ?label text =
+  [ tooltip_text text
+  ; A.create "role" "img"
+  ; A.create "aria-label" (Option.value label ~default:text)
+  ; A.on_click (fun _ ->
+      if can_hover () then Effect.Ignore else eff (fun () -> Toast.show text))
+  ]
 ;;
 
 (* A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
@@ -613,5 +637,7 @@ let welcome = Style.welcome
 let overlay_card = Style.overlay_card
 let modal_box = Style.modal_box
 let layers_text = Style.layers_text
+let layer_grow = Style.layer_grow
+let layer_front = Style.layer_front
 let spinner = Style.spinner
 let spinner_lg = Style.spinner_lg

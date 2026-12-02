@@ -140,7 +140,7 @@ let app (local_ graph) =
   let content =
     match D.problem m with
     | Some problem ->
-      div
+      N.main
         ~attrs:[ Ui.container; Ui.center; Ui.fill ]
         [ card
             ~attrs:[ Ui.welcome ]
@@ -155,22 +155,22 @@ let app (local_ graph) =
     | None ->
       if not (D.initialized m)
       then
-        div
+        N.main
           ~attrs:[ Ui.container; Ui.center; Ui.fill ]
           [ {%html|<div *{[ Ui.spinner_lg; Vdom.Attr.create "role" "progressbar"; Vdom.Attr.create "aria-label" "Loading Avalon" ]}></div>|}
           ; div ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.mt_4 ] ways_out
           ]
       else if not (D.is_logged_in m)
-      then div ~attrs:[ Ui.container; Ui.center ] [ login ]
+      then N.main ~attrs:[ Ui.container; Ui.center ] [ login ]
       else (
-        let main =
+        let screen =
           if not (D.is_in_lobby m)
           then lobby_sel
           else if not (D.is_game_in_progress m)
           then lobby
           else board
         in
-        {%html|<div>%{toolbar}<div *{[ Ui.container ]}>%{main}</div></div>|})
+        {%html|<div>%{toolbar}<main *{[ Ui.container ]}>%{screen}</main></div>|})
   in
   {%html|<div *{[ Ui.app ]}>%{content}</div>|}
 ;;
