@@ -9,10 +9,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Cancel superseded runs on the same ref — a cold OxCaml build is too expensive to waste.
+# Cancel superseded pull-request runs — a cold OxCaml build is too expensive to waste. A
+# run on master is never cancelled mid-flight, because it deploys to Pages: a newer push
+# waits for it, and only a run that is still pending gets replaced by a newer one.
 concurrency:
   group: nix-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege by default: a job that needs more (nix-build, deploy-pages) declares its
 # own block, which replaces this one entirely.
