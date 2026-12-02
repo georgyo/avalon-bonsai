@@ -18,13 +18,23 @@ module Style =
   .summary_table td, .summary_table th { width: 1.7em; padding: 0 4px; text-align: center; font-weight: inherit; }
   .summary_table tr:nth-child(even) { background: #ffffff; }
   .summary_table tr:nth-child(odd) { background: #eceff1; }
-  /* (scoped like the cell rule above, or its centring wins) */
-  .summary_table .player_name { border-left: 1px solid rgba(0,0,0,0.25); white-space: nowrap; text-align: left; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  /* (scoped like the cell rule above, or its centring wins). The names stay in view when
+     a wide table is scrolled sideways (on a phone): the cell sticks to the left edge, on
+     the row's own opaque stripe, and the other cells slide under it. */
+  .summary_table .player_name { border-left: 1px solid rgba(0,0,0,0.25); white-space: nowrap; text-align: left; max-width: 120px; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; z-index: 1; background-color: inherit; }
   .role_cell { border-right: 1px solid rgba(0,0,0,0.25); white-space: nowrap; }
   .mission_result { border-right: 1px solid rgba(0,0,0,0.25); }
-  /* allegiance tint on the reveal columns: the table communicates teams at a glance */
-  .team_good { background: rgba(21,101,192,0.10); }
-  .team_evil { background: rgba(198,40,40,0.12); }
+  /* allegiance tint on the reveal columns: the table communicates teams at a glance. An
+     overlay, not a background colour, which would take the place of the opaque stripe
+     the sticky name cell needs. */
+  .team_good { background-image: linear-gradient(rgba(21,101,192,0.10), rgba(21,101,192,0.10)); }
+  .team_evil { background-image: linear-gradient(rgba(198,40,40,0.12), rgba(198,40,40,0.12)); }
+  /* Vue's small-screen compaction: narrower cells and a shorter name column (after the
+     rules above, which it overrides) */
+  @media (max-width: 599px) {
+    .summary_table td, .summary_table th { padding: 0 2px; width: 1.5em; }
+    .summary_table .player_name { max-width: 80px; font-size: 0.85em; }
+  }
 |}]
 
 let mission_summary_table

@@ -1061,6 +1061,31 @@ const VIEWS = [
   endGame('end-good-win', { title: 'Good wins!', message: 'Three successful missions', players: 5, sees: ['CARL was assassinated by DAVE', 'Achievements'],
     cells: [['proposer, on the team, approved', 5], ['on the team, rejected', 1], ['rejected', 3], ['played success', 9], ['played fail', 1]] }),
   endGame('end-good-win-10', { title: 'Good wins!', message: 'Three successful missions', players: 10, sees: ['CARL was assassinated by DAVE', 'Achievements', 'OBERON'] }),
+  { name: 'end-table-scrolled', scene: 'end-good-win-10',
+    check: async v => {
+      await v.sees('Good wins!', v.dialog);
+      const table = v.dialog.locator('table');
+      const wrap = table.locator('xpath=..');
+      const phone = v.page.viewportSize().width < 600;
+      // compact on a phone (Vue's small-screen rules): narrower cells, shorter names
+      const sizes = await table.evaluate(t => {
+        const name = t.querySelector('th'), cell = t.querySelector('td:not([class])');
+        return { name: name.getBoundingClientRect().width, nameFont: parseFloat(getComputedStyle(name).fontSize), cell: cell.getBoundingClientRect().width };
+      });
+      const [cellMax, nameMax, font] = phone ? [25.5, 80.5, 12] : [32, 120.5, 14];
+      if (sizes.cell > cellMax || sizes.name > nameMax || Math.abs(sizes.nameFont - font) > 0.2) throw new Error(`summary cells ${JSON.stringify(sizes)}, expected a cell of at most ${cellMax} px and a name of at most ${nameMax} px in ${font} px type`);
+      // scrolled sideways, the names stay at the left edge, painted over what slides under
+      // (the wrapper is narrowed to make it scroll whatever the width of the icon glyphs,
+      // which are stubbed without CDN=allow)
+      await wrap.evaluate(w => { w.style.width = '200px'; w.scrollLeft = 150; });
+      const got = await wrap.evaluate(w => {
+        const name = w.querySelector('th');
+        const r = name.getBoundingClientRect(), wr = w.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+        return { scrolled: w.scrollLeft, offset: r.left - wr.left, onTop: !!hit && name.contains(hit), background: getComputedStyle(name).backgroundColor };
+      });
+      if (got.scrolled < 100 || Math.abs(got.offset) > 1 || !got.onTop || got.background === 'rgba(0, 0, 0, 0)') throw new Error(`the scrolled name column: ${JSON.stringify(got)}`);
+    } },
   endGame('end-evil-missions', { title: 'Evil wins!', message: 'Three failed missions', players: 5, sees: ['Achievements'], lacks: ['was assassinated'] }),
   endGame('end-evil-assassination', { title: 'Evil wins!', message: 'Merlin assassinated', players: 5, sees: ['ALICE was assassinated by DAVE', 'Achievements'] }),
   endGame('end-evil-rejections', { title: 'Evil wins!', message: 'Five team proposals in a row rejected', players: 5, lacks: ['was assassinated'] }),
