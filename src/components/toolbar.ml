@@ -134,7 +134,8 @@ let view_role_button (local_ graph) =
    inert background, body-scroll lock); its open state is local. Once confirmed, the
    button waits for the server's answer, as the Vue client's did: on a slow connection a
    second press would otherwise send the request again, and its answer ("You are not in
-   that lobby") would report a failure of what had in fact worked. *)
+   that lobby") would report a failure of what had in fact worked. It is busy rather than
+   disabled, so that the dialog's close can return the keyboard focus to it. *)
 let quit_button (local_ graph) =
   let is_open, set_open = Bonsai.state false graph in
   let quitting, set_quitting = Bonsai.state false graph in
@@ -184,7 +185,7 @@ let quit_button (local_ graph) =
     (* named for when the label is hidden (phones), and for its icon *)
     btn
       ~attrs:[ Ui.outlined; Style.quit_btn; A.create "aria-label" "Quit" ]
-      ~loading:quitting
+      ~busy:quitting
       ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]

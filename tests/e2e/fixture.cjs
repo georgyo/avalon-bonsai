@@ -889,12 +889,23 @@ const VIEWS = [
     check: async v => {
       // a kick under way cannot be sent again (the second would fail: "No such user")
       await v.respond(call => (call.name === 'kickPlayer' ? new Promise(() => {}) : undefined));
-      await v.press(v.button('Kick CARL'));
-      await v.press(v.button('Kick CARL', v.dialog));
+      // by keyboard, which the dialog's close returns to the row's button: that waits,
+      // but stays focusable (a disabled one would leave the focus on the page root)
+      const kickCarl = 'ul.v-list button[aria-label="Kick CARL"]';
+      await v.page.locator(kickCarl).focus();
+      await v.key('Enter');
+      await v.dialogNamed('Kick CARL?');
+      await v.button('Kick CARL', v.dialog).first().focus();
+      await v.key('Enter');
       await v.gone(v.dialog, 'the kick dialog');
       await v.disabled(v.button('Kick CARL'), 'Kick CARL');
-      await v.shown(v.page.locator('button[aria-busy="true"][aria-label="Kick CARL"]'), 'Kick CARL, busy');
+      await v.shown(v.page.locator('button[aria-busy="true"][aria-disabled="true"][aria-label="Kick CARL"]'), 'Kick CARL, busy');
+      await v.focused(kickCarl, 'Kick CARL');
       await v.enabled(v.button('Kick BOB'), 'Kick BOB');
+      // and pressing it again does nothing
+      await v.key('Enter');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
       await v.called('kickPlayer', { lobby: LOBBY, name: 'CARL' });
     } },
   { name: 'lobby-role-info-dialog', scene: 'lobby-admin-5',
@@ -977,11 +988,20 @@ const VIEWS = [
       // would send the request again, and its "You are not in that lobby" would report a
       // failure of what had worked
       await v.respond(call => (call.name === 'leaveLobby' ? new Promise(() => {}) : undefined));
-      await v.press(v.quitButton);
-      await v.press(v.button('Leave Lobby', v.dialog));
+      // by keyboard: the dialog's close returns the focus to Quit, which waits but stays
+      // focusable
+      await v.quitButton.first().focus();
+      await v.key('Enter');
+      await v.dialogNamed('Leave Lobby?');
+      await v.button('Leave Lobby', v.dialog).first().focus();
+      await v.key('Enter');
       await v.gone(v.dialog, 'the quit dialog');
       await v.disabled(v.quitButton, 'the Quit button');
       await v.shown(v.quitButton.locator('[class*="spinner"]'), 'its spinner');
+      await v.focused('header button[aria-label="Quit"]', 'the Quit button');
+      await v.key('Enter');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
       await v.called('leaveLobby', { lobby: LOBBY });
     } },
   { name: 'lobby-toast', scene: 'lobby-admin-5',

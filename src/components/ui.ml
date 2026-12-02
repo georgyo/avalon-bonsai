@@ -79,19 +79,20 @@ module Style =
   /* hover fills only on devices with real hover: on touch, the :hover state sticks
      after a tap and leaves buttons looking permanently pressed */
   @media (hover: hover) {
-    .btn:hover:not(:disabled) { background: #d0d0d0; }
-    .primary:hover:not(:disabled) { background: #303f9f; }
-    .success:hover:not(:disabled) { background: #1b5e20; }
-    .danger:hover:not(:disabled) { background: #b71c1c; }
-    .cta_on_dark:hover:not(:disabled) { background: #e8eaf6; }
-    .outlined:hover:not(:disabled) { background: rgba(255,255,255,0.12); }
+    .btn:hover:not(:disabled, [aria-disabled="true"]) { background: #d0d0d0; }
+    .primary:hover:not(:disabled, [aria-disabled="true"]) { background: #303f9f; }
+    .success:hover:not(:disabled, [aria-disabled="true"]) { background: #1b5e20; }
+    .danger:hover:not(:disabled, [aria-disabled="true"]) { background: #b71c1c; }
+    .cta_on_dark:hover:not(:disabled, [aria-disabled="true"]) { background: #e8eaf6; }
+    .outlined:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(255,255,255,0.12); }
   }
   /* the keyboard focus ring, two-tone so that it reads on every surface: the navy inner
      band on the light cards, tabs and title bars (9.8:1 or better), the white outer band
      on the indigo page and toolbar (7.7:1 or better) */
   .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 2px #1a237e; }
   .btn:active:not(:disabled):not(:focus-visible) { box-shadow: none; }
-  .btn:disabled { background: #e0e0e0; color: rgba(0,0,0,0.38); box-shadow: none; cursor: default; }
+  /* a busy button (see [btn ~busy]) looks disabled, but stays focusable */
+  .btn:disabled, .btn[aria-disabled="true"] { background: #e0e0e0; color: rgba(0,0,0,0.38); box-shadow: none; cursor: default; }
   .primary { background: #3949ab; color: #fff; }
   .primary:disabled { background: #9fa8da; color: rgba(255,255,255,0.8); }
   .success { background: #2e7d32; color: #fff; }
@@ -100,7 +101,7 @@ module Style =
      indigo would disappear into the background */
   .cta_on_dark { background: #fff; color: #303f9f; }
   .icon_btn { background: transparent; box-shadow: none; padding: 4px 6px; min-width: 0; }
-  .icon_btn:disabled { background: transparent; }
+  .icon_btn:disabled, .icon_btn[aria-disabled="true"] { background: transparent; }
   .outlined { background: transparent; border: 1px solid rgba(255,255,255,0.6); color: #fff; }
   .actions { justify-content: flex-end; gap: 8px; padding: 8px 16px; }
 
@@ -249,13 +250,26 @@ let card_text ?(attrs = []) children =
   {%html|<div *{Style.card_text :: attrs}>*{children}</div>|}
 ;;
 
-let btn ?(attrs = []) ?(disabled = false) ?(loading = false) ~on_click children =
+let btn
+  ?(attrs = [])
+  ?(disabled = false)
+  ?(loading = false)
+  ?(busy = false)
+  ~on_click
+  children
+  =
   let attrs =
-    (Style.btn :: attrs) @ if disabled || loading then [ A.disabled' true ] else []
+    (Style.btn :: attrs)
+    @ (if disabled || loading then [ A.disabled' true ] else [])
+    @
+    if busy then [ A.create "aria-disabled" "true"; A.create "aria-busy" "true" ] else []
   in
+  let on_click = if busy then Effect.Ignore else on_click in
   (* keep the label while loading (prepend the spinner) so the button doesn't collapse *)
   let children =
-    if loading then {%html|<span *{[ Style.spinner ]}></span>|} :: children else children
+    if loading || busy
+    then {%html|<span *{[ Style.spinner ]}></span>|} :: children
+    else children
   in
   {%html|<button *{attrs} on_click=%{fun _ -> on_click}>*{children}</button>|}
 ;;
@@ -287,12 +301,14 @@ let fa ?(color = "") ?(fixed_width = false) ?label ?(attrs = []) kind name =
 ;;
 
 (* a button showing only an icon: [label] is its accessible name (the icon is hidden) *)
-let icon_button ?(attrs = []) ?disabled ~label ~on_click icon =
+let icon_button ?(attrs = []) ?disabled ?(busy = false) ~label ~on_click icon =
   btn
     ~attrs:(Style.icon_btn :: A.create "aria-label" label :: attrs)
     ?disabled
+    ~busy
     ~on_click
-    [ icon ]
+    (* busy, the spinner takes the icon's place *)
+    (if busy then [] else [ icon ])
 ;;
 
 (* the only good/evil cue in the role lists and the role dialogs' titles *)

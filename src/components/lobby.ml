@@ -478,15 +478,14 @@ let lobby_player_list (local_ graph) =
     in
     let kick_btn =
       if D.is_admin m && (not (String.equal player me)) && not (D.is_game_in_progress m)
-      then (
-        let busy = Set.mem kicking player in
-        [ icon_button
-            ~attrs:(if busy then [ A.create "aria-busy" "true" ] else [])
-            ~disabled:busy
+      then
+        [ (* busy, not disabled: the dialog's close returns the keyboard focus here *)
+          icon_button
+            ~busy:(Set.mem kicking player)
             ~label:(sprintf "Kick %s" player)
             ~on_click:(set_kick_target (Some player))
-            (if busy then spanc ~attrs:[ Ui.spinner ] [] else fa "fas" "fa-xmark")
-        ])
+            (fa "fas" "fa-xmark")
+        ]
       else []
     in
     let prepend = div ~attrs:[ Ui.li_prepend ] (reorder @ [ prepend_icon ]) in

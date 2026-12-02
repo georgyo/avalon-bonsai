@@ -23,11 +23,16 @@ val card_title : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 val card_text : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 
 (** A button. [loading] (default [false]) disables it and puts a spinner before its label;
-    [disabled] (default [false]) only disables it. *)
+    [disabled] (default [false]) only disables it. [busy] (default [false]) shows the
+    spinner too and ignores clicks, but leaves the button focusable ([aria-disabled] and
+    [aria-busy] instead of [disabled]): for a button that opens a dialog, so that the
+    dialog's close can still return the keyboard focus to it while the request it
+    confirmed is on its way. *)
 val btn
   :  ?attrs:Vdom.Attr.t list
   -> ?disabled:bool
   -> ?loading:bool
+  -> ?busy:bool
   -> on_click:unit Effect.t
   -> Vdom.Node.t list
   -> Vdom.Node.t
@@ -59,10 +64,11 @@ val fa
 
 (** A button that shows only [icon] (e.g. [fa "fas" "fa-xmark"]), named [label] for
     assistive tech and voice control ("Kick BOB"). [attrs] are added after the [icon_btn]
-    class and the name. *)
+    class and the name. [busy] is {!btn}'s, with the spinner in place of the icon. *)
 val icon_button
   :  ?attrs:Vdom.Attr.t list
   -> ?disabled:bool
+  -> ?busy:bool
   -> label:string
   -> on_click:unit Effect.t
   -> Vdom.Node.t
