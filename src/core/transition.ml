@@ -70,9 +70,7 @@ let game_events ~(old : game_data) ~(new_ : game_data) : event list =
       if completed_missions new_ > completed_missions old then [ Mission_result ] else []
     in
     let phase =
-      if equal_phase old.phase new_.phase
-      then []
-      else phase_events (Game.create new_ ~role_map:Avalonlib.role_map)
+      if equal_phase old.phase new_.phase then [] else phase_events (Game.create new_)
     in
     mission_result @ phase)
   else []

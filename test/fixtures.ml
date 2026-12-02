@@ -230,6 +230,7 @@ let rejection_loss_after (completed : mission list) : game_data =
         ; votes = []
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -458,6 +459,7 @@ let ten_evil_win : game_data =
         ; votes = []
         }
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 

@@ -98,6 +98,7 @@ let start ?(in_game_log = false) ~first_proposer assignments =
       ; missions
       ; outcome = None
       ; in_game_log
+      ; time_created = None
       }
   ; secret_roles
   ; mission_votes = []

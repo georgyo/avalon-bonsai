@@ -15,7 +15,7 @@ let lobby_code = "XKQ"
 let uid name = "uid-" ^ String.lowercase name
 
 let my_stats =
-  { games = 42; good = 27; wins = 23; good_wins = 16; playtime_seconds = 61_200 }
+  { games = 42; good = 27; wins = 23; good_wins = 16; playtime_seconds = 61_200. }
 ;;
 
 let global_stats =
@@ -23,7 +23,7 @@ let global_stats =
   ; good = 5_700
   ; wins = 4_610
   ; good_wins = 3_830
-  ; playtime_seconds = 16_400_000
+  ; playtime_seconds = 16_400_000.
   }
 ;;
 
@@ -59,6 +59,7 @@ let no_game =
   ; missions = []
   ; outcome = None
   ; in_game_log = false
+  ; time_created = None
   }
 ;;
 
@@ -80,8 +81,7 @@ let lobby
     | Some sim -> { (Sim.game sim) with in_game_log }
   in
   let data : lobby_data =
-    { name = ""
-    ; admin = { uid = uid admin; name = admin }
+    { admin = { uid = uid admin; name = admin }
     ; users =
         List.map members ~f:(fun name ->
           name, ({ name; uid = Some (uid name) } : lobby_user))
@@ -104,7 +104,7 @@ let lobby
         ; connected = true
         ; data = Some data
         ; role = Option.bind game ~f:(fun sim -> Sim.role_doc sim me)
-        ; game = Some (Game.create game_data ~role_map:Avalonlib.role_map)
+        ; game = Some (Game.create game_data)
         }
   ; global_stats = Some global_stats
   ; player_list = members
@@ -275,7 +275,13 @@ let all =
       "connection-problem"
       "the persistent reload card shown after a terminal listener error"
       { (signed_in returning_user) with
-        connection_error = Some "Lost connection to the lobby. Please reload."
+        problems =
+          Session.Problem.report
+            Session.Problem.none
+            { scope = Lobby
+            ; message = "Lost connection to the lobby. Please reload."
+            ; provisional = false
+            }
       }
   ; scene "login" "signed out: the login card (email tab)" signed_out
   ; scene
