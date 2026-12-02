@@ -90,7 +90,9 @@ let success_by_team ~size ~team ~proposer : mission =
   make_mission ~state:Success ~size ~team ~proposals:[ approved_by team proposer team ] ()
 ;;
 
-(* A completed good win in which evil was never sent on a mission (good teams only). *)
+(* A completed good win in which evil was never sent on a mission (good teams only). With
+   MERLIN in the game a good win always goes through the assassination, so the outcome
+   names the assassin's (wrong) target: CARL, a loyal follower, which earns no badge. *)
 let good_win : game_data =
   let mission_votes =
     [ all_true [ "ALICE"; "BOB" ]
@@ -115,12 +117,20 @@ let good_win : game_data =
       Some
         { state = Good_win
         ; message = "Good wins!"
-        ; assassinated = None
+        ; assassinated = Some "CARL"
         ; roles = roles_assignment
         ; votes = mission_votes
         }
   ; in_game_log = false
   }
+;;
+
+(* The ASSASSINATION phase as the server leaves it after the third successful mission
+   (server/avalon-server.ts, [succeededMissions == 3] with MERLIN in the game): the game
+   is still ACTIVE with no outcome, and the next mission is PENDING with NO proposals,
+   because none is appended once the missions are decided. *)
+let assassination_phase : game_data =
+  { good_win with state = Active; phase = Assassination; outcome = None }
 ;;
 
 (* A completed EVIL win by assassination: good ran 3 successful missions (evil rode along
@@ -256,7 +266,7 @@ let psychic_tie : game_data =
       Some
         { state = Good_win
         ; message = "Good wins!"
-        ; assassinated = None
+        ; assassinated = Some "CARL"
         ; roles = roles_assignment
         ; votes =
             [ all_true [ "ALICE"; "BOB" ]
@@ -376,6 +386,75 @@ let seven_two_fail : game_data =
       ()
   in
   seven_game ~missions:[ m1; m2; m3; m4; m5 ] ~outcome_state:Good_win
+;;
+
+(* ----- 10-player fixtures (4 evil, mission sizes 3,4,4,5,5, mission 4 requires TWO
+   fails) ----- *)
+
+let ten_players =
+  [ "ALICE"; "BOB"; "CARL"; "DAVE"; "EVE"; "FRAN"; "GREG"; "HEIDI"; "IVAN"; "JUDY" ]
+;;
+
+let ten_roles_assignment : role_assignment list =
+  [ { name = "ALICE"; role = "MERLIN"; assassin = false }
+  ; { name = "BOB"; role = "PERCIVAL"; assassin = false }
+  ; { name = "CARL"; role = "LOYAL FOLLOWER"; assassin = false }
+  ; { name = "DAVE"; role = "MORGANA"; assassin = false }
+  ; { name = "EVE"; role = "ASSASSIN"; assassin = true }
+  ; { name = "FRAN"; role = "LOYAL FOLLOWER"; assassin = false }
+  ; { name = "GREG"; role = "MORDRED"; assassin = false }
+  ; { name = "HEIDI"; role = "LOYAL FOLLOWER"; assassin = false }
+  ; { name = "IVAN"; role = "LOYAL FOLLOWER"; assassin = false }
+  ; { name = "JUDY"; role = "OBERON"; assassin = false }
+  ]
+;;
+
+(* A completed 10-player EVIL win by three failed missions (S,F,F,S,F), each mission
+   approved on its first proposal by a 6-of-10 majority. Mission 3 is all four evil
+   players together; mission 4, the two-fail mission, survives GREG's single fail vote;
+   mission 5 is one of the two largest (5 players). The phase stays at MISSION_VOTE, where
+   the third fail ended the game. *)
+let ten_evil_win : game_data =
+  let m ?fails_required ?num_fails ~state ~proposer team =
+    make_mission
+      ?fails_required
+      ?num_fails
+      ~state
+      ~size:(List.length team)
+      ~team
+      ~proposals:[ approved_by (List.take ten_players 6) proposer team ]
+      ()
+  in
+  { state = Game_ended
+  ; phase = Mission_vote
+  ; players = ten_players
+  ; roles = List.map ten_roles_assignment ~f:(fun ra -> ra.role)
+  ; missions =
+      [ m ~state:Success ~proposer:"IVAN" [ "ALICE"; "BOB"; "CARL" ]
+      ; m ~state:Fail ~num_fails:1 ~proposer:"JUDY" [ "ALICE"; "BOB"; "DAVE"; "EVE" ]
+      ; m ~state:Fail ~num_fails:3 ~proposer:"ALICE" [ "DAVE"; "EVE"; "GREG"; "JUDY" ]
+      ; m
+          ~state:Success
+          ~fails_required:2
+          ~num_fails:1
+          ~proposer:"BOB"
+          [ "ALICE"; "BOB"; "CARL"; "FRAN"; "GREG" ]
+      ; m
+          ~state:Fail
+          ~num_fails:1
+          ~proposer:"CARL"
+          [ "ALICE"; "BOB"; "HEIDI"; "IVAN"; "JUDY" ]
+      ]
+  ; outcome =
+      Some
+        { state = Evil_win
+        ; message = "Three failed missions"
+        ; assassinated = None
+        ; roles = ten_roles_assignment
+        ; votes = []
+        }
+  ; in_game_log = false
+  }
 ;;
 
 (* An in-progress game: mission 1, first proposal pending, proposed by ALICE. *)

@@ -1394,3 +1394,49 @@ let%test_unit "Biding my time: not for an evil player who also went on a failed 
        "Biding my time")
     ~expect:(lines [ "DAVE was evil, but only went on successful missions"; "<absent>" ])
 ;;
+
+(* ===== game shapes the server really writes ===== *)
+
+(* Evil wins because the table rejected five proposals in a row on mission 1: no mission
+   ever ran. The rejection streak is the story of this game. The 5th proposal existing is
+   not "Hammer time" (it was rejected, not approved), and nothing may be claimed about
+   missions: see the Lockdown test above. *)
+let%test_unit "five-rejection loss: rejection streak, but no Hammer time" =
+  let t = analyze Fixtures.five_rejection_loss in
+  [%test_result: string]
+    (bodies t [ "Nobody likes anyone"; "Hammer time"; "Lockdown"; "Hard pass" ])
+    ~expect:
+      (lines [ "5 proposals were rejected in a row"; "<absent>"; "<absent>"; "<absent>" ])
+;;
+
+(* A 10-player table has four evil players, 5-player missions and a 6-vote majority. All
+   four evil players go on mission 3 together (Oberon among allies who cannot see him),
+   which is also the first majority-evil team; of the two 5-player missions the failed one
+   is mission 5; and GREG's lone fail vote on the two-fail mission 4 is neither a dodged
+   bullet nor a long con. *)
+let%test_unit "badges on a 10-player evil win" =
+  let t = analyze Fixtures.ten_evil_win in
+  [%test_result: string]
+    (bodies
+       t
+       [ "With our powers combined"
+       ; "Trojan horse"
+       ; "Oberon's gambit"
+       ; "Who did that?"
+       ; "Et tu, Brute?"
+       ; "Dodged a bullet"
+       ; "Playing the long con"
+       ; "Universal acclaim"
+       ])
+    ~expect:
+      (lines
+         [ "All evil players went on mission 3 together"
+         ; "Mission 3 had a majority evil team (4 of 4)"
+         ; "Oberon went on mission 3 with evil allies who couldn't see them"
+         ; "Oberon failed mission 3 alongside evil allies who didn't know they were there"
+         ; "The largest mission (5 players) on mission 5 was failed"
+         ; "<absent>"
+         ; "<absent>"
+         ; "<absent>"
+         ])
+;;

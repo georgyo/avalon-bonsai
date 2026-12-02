@@ -40,6 +40,10 @@ val evil_win : game_data
 val psychic_tie : game_data
 val mid_game : game_data
 
+(* the ASSASSINATION phase after three successes: still active, the next mission has no
+   proposals *)
+val assassination_phase : game_data
+
 (* evil win by five rejected proposals in a row, in the shape the server writes: on the
    mission after the given completed ones / on mission 1 *)
 val rejection_loss_after : mission list -> game_data
@@ -52,3 +56,9 @@ val seven_roles_assignment : role_assignment list
 val seven_role_names : string list
 val seven_game : missions:mission list -> outcome_state:outcome_state -> game_data
 val seven_two_fail : game_data
+
+(* 10-player fixtures: 4 evil (DAVE=MORGANA, EVE=ASSASSIN, GREG=MORDRED, JUDY=OBERON),
+   mission sizes 3,4,4,5,5 *)
+val ten_players : string list
+val ten_roles_assignment : role_assignment list
+val ten_evil_win : game_data

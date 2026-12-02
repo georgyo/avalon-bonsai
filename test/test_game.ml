@@ -211,10 +211,78 @@ let%test_unit "all missions resolved derives no current mission/proposer/hammer"
   in
   [%test_result: string]
     (sprintf
-       "num_players=%d mission_idx=%d proposer=%s hammer=%s"
+       "num_players=%d mission_idx=%d proposal_idx=%d proposer=%s hammer=%s last=%s"
        g.num_players
        g.current_mission_idx
+       g.current_proposal_idx
        (Option.value g.current_proposer ~default:"-")
-       (Option.value g.hammer ~default:"-"))
-    ~expect:"num_players=5 mission_idx=-1 proposer=- hammer=-"
+       (Option.value g.hammer ~default:"-")
+       (last_proposer g))
+    ~expect:"num_players=5 mission_idx=-1 proposal_idx=-1 proposer=- hammer=- last=-"
+;;
+
+(* ----- game shapes the server really writes ----- *)
+
+let derived (g : Game.t) =
+  sprintf
+    "mission_idx=%d proposal_idx=%d proposer=%s hammer=%s last=%s"
+    g.current_mission_idx
+    g.current_proposal_idx
+    (Option.value g.current_proposer ~default:"-")
+    (Option.value g.hammer ~default:"-")
+    (last_proposer g)
+;;
+
+(* ASSASSINATION phase: the current (first PENDING) mission has no proposals at all, so
+   there is no current proposal, proposer or hammer, and the proposal index is -1. This
+   must not raise: every player's board is derived from it while the assassin picks a
+   target. The last proposal is the approved team of the mission before. *)
+let%test_unit "assassination phase: pending mission without proposals" =
+  let g = Game.create Fixtures.assassination_phase ~role_map:Fixtures.role_map in
+  [%test_result: string]
+    (derived g)
+    ~expect:"mission_idx=3 proposal_idx=-1 proposer=- hammer=- last=CARL";
+  [%test_result: bool] (Option.is_none g.current_proposal) ~expect:true
+;;
+
+(* Game lost to five rejections: the stuck mission is still PENDING and none of its five
+   proposals is, so the current proposal falls back to the fifth. EVE proposed it and, it
+   being the hammer proposal, also holds the hammer. *)
+let%test_unit "five rejected proposals: falls back to the fifth proposal" =
+  let g = Game.create Fixtures.five_rejection_loss ~role_map:Fixtures.role_map in
+  [%test_result: string]
+    (derived g)
+    ~expect:"mission_idx=0 proposal_idx=4 proposer=EVE hammer=EVE last=DAVE"
+;;
+
+(* A 10-player table: the hammer is four seats on modulo the table size, not modulo 5.
+   FRAN (seat 5) opening a mission puts the hammer on JUDY (seat 9); IVAN (seat 8) wraps
+   around to CARL (seat 2). *)
+let%test_unit "hammer on a 10-player table" =
+  let opened_by proposer =
+    let missions =
+      Fixtures.make_mission
+        ~state:M_pending
+        ~size:3
+        ~team:[]
+        ~proposals:[ Fixtures.pending proposer ]
+        ()
+      :: List.map [ 4; 4; 5; 5 ] ~f:(fun size -> Fixtures.pending_mission ~size)
+    in
+    Game.create
+      { Fixtures.ten_evil_win with
+        state = Active
+      ; phase = Team_proposal
+      ; missions
+      ; outcome = None
+      }
+      ~role_map:Fixtures.role_map
+  in
+  [%test_result: string]
+    (lines [ derived (opened_by "FRAN"); derived (opened_by "IVAN") ])
+    ~expect:
+      (lines
+         [ "mission_idx=0 proposal_idx=0 proposer=FRAN hammer=JUDY last=-"
+         ; "mission_idx=0 proposal_idx=0 proposer=IVAN hammer=CARL last=-"
+         ])
 ;;
