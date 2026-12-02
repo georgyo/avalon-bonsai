@@ -77,7 +77,7 @@ const HELD = Symbol('held');
 
 // A scenario's world. [api] and [mailcheck] decide how the game server and the mailcheck
 // lookup answer: return { status, json } or { status, body } to respond, 'abort' for a
-// network failure. [emailLink] is the Auth error code for a refused sign-in link. [docs]
+// network failure ([api] may also return a promise of one, to answer late). [emailLink] is the Auth error code for a refused sign-in link. [docs]
 // maps document paths to what Firestore holds there (see firestore.cjs: the fields, null
 // for none, undefined to never answer, or HELD), over [defaultDoc]; with [firestore]
 // 'down' it cannot be reached at all. [origin] is the page's.
@@ -129,7 +129,7 @@ function world({ api = {}, mailcheck, emailLink, docs = {}, firestore: firestore
     } else if (url.hostname === API && url.pathname.startsWith('/api/')) {
       // login is called on every sign-in; scenarios only care about it when they say so
       const handler = api[name] || (name === 'login' ? () => ({ json: {} }) : null);
-      done = handler ? reply(route, handler(body)) : false;
+      done = handler ? Promise.resolve(handler(body)).then(r => reply(route, r)) : false;
     } else if (url.hostname === MAILCHECK && mailcheck) {
       done = reply(route, mailcheck(name));
     } else if (url.hostname === FIRESTORE && firestoreState !== 'down') {
@@ -439,6 +439,37 @@ const SCENARIOS = [
       await app.shown(app.button('Leave Lobby'), 'a way out of the loading screen', LOADING_PATIENCE + WATCHDOG_SLACK);
       app.notSent(API, 'createLobby');
       app.notSent(API, 'joinLobby');
+    } },
+
+  { name: 'sign-in: leaving the lobby from the loading screen waits for the answer, and is sent once',
+    world: {
+      docs: { [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'GWEN', email: EMAIL, lobby: 'XKQ', stats: null } },
+      // a slow first leave; a second would be refused, the first having worked
+      api: { leaveLobby: (() => {
+        let calls = 0;
+        return () => (calls++ === 0
+          ? new Promise(resolve => setTimeout(() => resolve({ json: {} }), 2000))
+          : { status: 404, json: { message: 'You are not in that lobby' } });
+      })() },
+    },
+    path: `/?confirmEmail=${encodeURIComponent(EMAIL)}&apiKey=k&oobCode=CODE&mode=signIn`,
+    run: async app => {
+      await app.shown(app.button('Leave Lobby'), 'a way out of the loading screen', SIGN_IN_TIMEOUT + LOADING_PATIENCE);
+      await app.button('Leave Lobby').click();
+      const confirm = app.page.getByRole('dialog', { name: 'Leave XKQ?', exact: true });
+      await app.shown(confirm, 'the leave confirmation');
+      await confirm.getByRole('button', { name: 'Leave Lobby' }).click();
+      // the way out waits for the answer, and another press opens nothing
+      const waiting = app.page.locator('button[aria-busy="true"][aria-disabled="true"]', { hasText: 'Leave Lobby' });
+      await app.shown(waiting, 'the Leave Lobby button, waiting');
+      await waiting.first().click({ force: true });
+      await app.page.waitForTimeout(300);
+      if (await confirm.count()) throw new Error('the waiting Leave Lobby button opened its dialog again');
+      await app.shown(app.button('Create Lobby'), 'the lobby selection screen');
+      const [request] = await app.sent(API, 'leaveLobby');
+      if (!isDeepStrictEqual(request.body, { lobby: 'XKQ' })) throw new Error(`unexpected /api/leaveLobby body ${JSON.stringify(request.body)}`);
+      const toasts = await app.page.locator('.toast').allInnerTexts();
+      if (toasts.length) throw new Error(`toasts after a leave that worked: ${JSON.stringify(toasts)}`);
     } },
 
   { name: 'sign-in: with the user document withheld, the connection problem is reported, and heals when it comes',

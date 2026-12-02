@@ -51,7 +51,12 @@ let loading_for_long (local_ graph) =
 (* The ways off the loading or connection-problem screen that are on offer (see
    [State.Derived.ways_out]), and the dialog that has the player confirm one: leaving
    cancels a game in progress for everybody, and logging out loses a guest account for
-   good. Returns the buttons for the screen. *)
+   good. Returns the buttons for the screen.
+
+   A confirmed leave holds its button until the server answers, as the toolbar's Quit
+   does: the screen stays up until then, and these screens are the ones a slow connection
+   brings up, so a second press is likely; its request would be refused ("You are not in
+   that lobby") and report a failure of the leave that had worked. *)
 let ways_out (local_ graph) =
   let loading_for_long = loading_for_long graph in
   let offered =
@@ -60,6 +65,7 @@ let ways_out (local_ graph) =
     if Option.is_some (D.problem m) || loading_for_long then D.ways_out m else []
   in
   let confirming, set_confirming = Bonsai.state_opt graph in
+  let leaving, set_leaving = Bonsai.state false graph in
   (* A confirmation left open is about a screen that has gone. *)
   Bonsai.Edge.on_change
     offered
@@ -73,42 +79,54 @@ let ways_out (local_ graph) =
     | Leave_lobby lobby -> sprintf "Leave %s?" lobby
     | Log_out -> "Logout?"
   in
+  let dialog_model =
+    let%arr confirming and set_leaving in
+    Option.map confirming ~f:(fun way -> way, set_leaving)
+  in
   Ui.modal
-    confirming
-    ~label:title
+    dialog_model
+    ~label:(fun (way, _) -> title way)
     ~on_close:
       (let%arr set_confirming in
        set_confirming None)
-    ~content:(fun (way : Session.way_out) ~close ->
+    ~content:(fun ((way : Session.way_out), set_leaving) ~close ->
       let warning, action, act =
         match way with
         | Leave_lobby lobby ->
           ( "A game in progress there will be canceled! "
           , "Leave Lobby"
-          , fun () -> State.leave_lobby ~lobby () )
+          , Effect.Many
+              [ set_leaving true
+              ; eff (fun () ->
+                  State.leave_lobby
+                    ~lobby
+                    ~on_ok:(fun () -> run (set_leaving false))
+                    ~on_err:(fun msg ->
+                      Toast.show ~kind:`Error msg;
+                      run (set_leaving false))
+                    ())
+              ] )
         | Log_out ->
           ( "If you are playing as a guest, you won't be able to log back in to this \
              account. "
           , "Logout"
-          , State.logout )
+          , eff State.logout )
       in
       dialog
         ~title:[ N.h3 [ N.text (title way) ] ]
         ~actions:
-          [ btn ~on_click:(Effect.Many [ eff act; close ]) [ N.text action ]
+          [ btn ~on_click:(Effect.Many [ act; close ]) [ N.text action ]
           ; btn ~on_click:close [ N.text "Nevermind" ]
           ]
         [ N.text (warning ^ "Are you sure you want to proceed?") ])
     graph;
-  let%arr offered and set_confirming in
+  let%arr offered and set_confirming and leaving in
   List.map offered ~f:(fun (way : Session.way_out) ->
-    btn
-      ~on_click:(set_confirming (Some way))
-      [ N.text
-          (match way with
-           | Leave_lobby _ -> "Leave Lobby"
-           | Log_out -> "Logout")
-      ])
+    match way with
+    (* busy, not disabled: the dialog's close returns the keyboard focus here *)
+    | Leave_lobby _ ->
+      btn ~busy:leaving ~on_click:(set_confirming (Some way)) [ N.text "Leave Lobby" ]
+    | Log_out -> btn ~on_click:(set_confirming (Some way)) [ N.text "Logout" ])
 ;;
 
 (* The screen under the toolbar. Exactly one is mounted at a time: like the Vue client's
