@@ -17,10 +17,11 @@
 //   2. The browser is given this process as its proxy for every non-loopback host, so
 //      traffic that never reaches a route handler (preconnects, WebSockets, a worker) ends
 //      here too: it is refused, and reported as a leak.
-// The one exception is the static assets index.html links from public CDNs (the Roboto,
-// Font Awesome and Material Design Icons stylesheets and their font files). By default
-// they are answered with an empty stylesheet, so pages render without icon glyphs; with
-// CDN=allow exactly those hosts are let through, which is what you want for screenshots.
+// The one exception is the static assets index.html links from public CDNs (the Roboto
+// and Font Awesome stylesheets and their font files). By default they are answered with
+// an empty stylesheet (which fails Font Awesome's integrity check, to the same effect),
+// so pages render without icon glyphs; with CDN=allow exactly those hosts are let
+// through, which is what you want for screenshots.
 
 const http = require('http');
 const net = require('net');
@@ -30,7 +31,7 @@ const path = require('path');
 const PW = process.env.PLAYWRIGHT || 'playwright';
 const ENGINE = process.env.BROWSER || 'chromium';
 const CDN_ALLOWED = process.env.CDN === 'allow';
-const ASSET_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
+const ASSET_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];
 // Traffic of the browser itself, not of a page: about half a minute after it starts,
 // Firefox asks its update service (aus5.mozilla.org) for component updates. The proxy
 // refuses these like anything else, but does not blame the page under test for them.
@@ -126,7 +127,7 @@ async function launch(roots) {
       const url = new URL(request.url());
       if (url.origin === origin || !/^https?:$/.test(url.protocol)) return route.continue();
       if (ASSET_HOSTS.includes(url.hostname) && ['stylesheet', 'font'].includes(request.resourceType())) {
-        return CDN_ALLOWED ? route.continue() : route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+        return CDN_ALLOWED ? route.continue() : route.fulfill({ status: 200, contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: '' });
       }
       if (intercept && await intercept(route, url)) return;
       leaks.push(`${request.method()} ${url.href}`);

@@ -59,8 +59,8 @@ class View {
   get toast() { return this.page.locator('.toast'); }
   get spinner() { return this.page.locator('[class*="spinner"]'); }
   get inlineError() { return this.page.locator('[class*="field_error"]').locator('visible=true'); }
-  get userButton() { return this.page.locator('button:has(.mdi-account)'); }      // toolbar: role / stats sheet
-  get quitButton() { return this.page.locator('button:has(.mdi-exit-to-app)'); }  // toolbar: quit / logout
+  get userButton() { return this.page.locator('button:has(.fa-user)'); }                 // toolbar: role / stats sheet
+  get quitButton() { return this.page.locator('button:has(.fa-right-from-bracket)'); }   // toolbar: quit / logout
   get missionTabs() { return this.page.locator('button[class*="tab_mission"]'); }
   // a player's row in the in-game list, and its checkbox when it can be ticked (the
   // selectors play.cjs uses)

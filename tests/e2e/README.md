@@ -91,9 +91,9 @@ A run is confined by two independent guards, and fails if either is hit:
    (WebSockets, preconnects). Firefox's own update check to `mozilla.org` is refused the
    same way, but is not held against the page.
 
-The stylesheets `index.html` links from public CDNs (Roboto, Font Awesome, Material
-Design Icons) are the one exception: they are answered with an empty stylesheet, so by
-default pages render without icon glyphs. For screenshots worth looking at, run
+The stylesheets `index.html` links from public CDNs (Roboto, Font Awesome) are the one
+exception: they are answered with an empty stylesheet, so by default pages render without
+icon glyphs. For screenshots worth looking at, run
 `CDN=allow SHOTS_DIR=/tmp/avalon-shots node tests/e2e/fixture.cjs`, which lets exactly
 those stylesheet and font requests through.
 

@@ -101,7 +101,7 @@ let view_role_button (local_ graph) =
     btn
       ~attrs:[ Ui.outlined ]
       ~on_click:(eff (fun () -> State.set_show_role_sheet true))
-      [ mdi "account"; N.span [ N.text (D.user_name m) ] ]
+      [ fa "fas" "fa-user"; N.span [ N.text (D.user_name m) ] ]
   in
   {%html|<div>%{activator}</div>|}
 ;;
@@ -150,7 +150,9 @@ let quit_button (local_ graph) =
     btn
       ~attrs:[ Ui.outlined ]
       ~on_click:open_
-      [ mdi "exit-to-app"; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ] ]
+      [ fa "fas" "fa-right-from-bracket"
+      ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]
+      ]
   in
   {%html|<div>%{activator}</div>|}
 ;;
@@ -172,7 +174,7 @@ let game_toolbar (local_ graph) =
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|
       <div *{[ Style.toolbar ]}>
-        <div *{[ Ui.row; Ui.center_v ]}>%{mdi "map-marker"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
+        <div *{[ Ui.row; Ui.center_v ]}>%{fa "fas" "fa-location-dot"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
         <div *{[ Ui.spacer ]}></div>
         %{view_role}
         %{quit}
@@ -184,7 +186,7 @@ let game_toolbar (local_ graph) =
       btn
         ~attrs:[ Ui.outlined ]
         ~on_click:(eff State.logout)
-        [ mdi "exit-to-app"; N.text "Logout" ]
+        [ fa "fas" "fa-right-from-bracket"; N.text "Logout" ]
     in
     {%html|
       <div *{[ Style.toolbar ]}>

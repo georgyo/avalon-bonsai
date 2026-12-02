@@ -29,7 +29,6 @@ val btn
   -> Vdom.Node.t
 
 val fa : ?color:string -> string -> string -> Vdom.Node.t
-val mdi : string -> Vdom.Node.t
 val team_icon : team -> Vdom.Node.t
 val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 (** A centered, dimmed, focus-trapped, Esc/click-outside-closable modal (toplayer), shown

@@ -226,11 +226,13 @@ let lobby_player_list (local_ graph) =
   let n = List.length m.player_list in
   let item idx player =
     let prepend_icon =
+      (* fixed width, so that the names line up whichever icon precedes them *)
+      let icon kind name = N.create "i" ~attrs:[ A.classes [ kind; name; "fa-fw" ] ] [] in
       if String.equal player admin_name
-      then mdi "star"
+      then icon "fas" "fa-star"
       else if String.equal player me
-      then mdi "account"
-      else mdi "account-outline"
+      then icon "fas" "fa-user"
+      else icon "far" "fa-user"
     in
     let reorder =
       if can_reorder
@@ -241,18 +243,18 @@ let lobby_player_list (local_ graph) =
               ; Dnd.source dnd ~id:player
               ; Ui.tooltip_text "Drag to reorder seating"
               ]
-            [ mdi "drag-horizontal-variant" ]
+            [ fa "fas" "fa-grip-lines" ]
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s up" player) ]
             ~disabled:(idx = 0)
             ~on_click:
               (eff (fun () -> State.set_player_list (swap_at m.player_list (idx - 1))))
-            [ mdi "chevron-up" ]
+            [ fa "fas" "fa-chevron-up" ]
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s down" player) ]
             ~disabled:(idx = n - 1)
             ~on_click:(eff (fun () -> State.set_player_list (swap_at m.player_list idx)))
-            [ mdi "chevron-down" ]
+            [ fa "fas" "fa-chevron-down" ]
         ]
       else []
     in
@@ -262,7 +264,7 @@ let lobby_player_list (local_ graph) =
         [ btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Kick %s" player) ]
             ~on_click:(set_kick_target (Some player))
-            [ mdi "close" ]
+            [ fa "fas" "fa-xmark" ]
         ]
       else []
     in
@@ -360,7 +362,7 @@ let game_lobby (local_ graph) =
         ~attrs:[ Ui.cta_on_dark ]
         ~loading:starting
         ~on_click:start
-        [ mdi "play"; N.text "Start Game" ]
+        [ fa "fas" "fa-play"; N.text "Start Game" ]
     | Some reason ->
       card ~attrs:[ Ui.info_card ] [ card_text ~attrs:[ Ui.center ] [ reason ] ]
   in

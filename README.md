@@ -26,7 +26,7 @@ test/        avalon_tests — inline_test suites over avalon_core
 bin/
   main.ml             entry point
 web/
-  index.html          loads FontAwesome/MDI fonts, the global CSS, and the bundle
+  index.html          loads the Roboto and FontAwesome fonts, the global CSS, and the bundle
 ```
 
 ## Prerequisites
@@ -135,8 +135,9 @@ custom domain is configured in the repo's Pages settings). The REST API at
   ahead of the OCaml code in `main.bc.js` and exposes its exports on `globalThis.__fb`;
   if that global is missing the app shows an error instead of hanging on a spinner (it
   indicates a broken build, not a blocked CDN).
-- Icons use FontAwesome 6 + Material Design Icons web fonts (loaded via CDN in
-  `index.html`) instead of Vuetify's bundled icon sets.
+- Icons use the FontAwesome 6 web font (loaded via CDN in `index.html`, pinned with
+  Subresource Integrity) instead of Vuetify's bundled icon sets; the original's few
+  Material Design Icons are drawn with their FontAwesome counterparts.
 - Browser support: Safari/iOS 17, Chrome/Edge 114, Firefox 125 or later. Every dialog
   and tooltip is a toplayer popover, so the Popover API sets the floor (ppx_css's
   constructable stylesheets need less). The startup script in `web/index.html` checks

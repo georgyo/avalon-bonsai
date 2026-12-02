@@ -18,7 +18,7 @@ module A = Vdom.Attr
     A handful of class names are kept as literal (un-hashed) strings because the
     Playwright e2e suite and imperative DOM code select on them ([v-list], [v-list-item],
     [lobby-name], [bottom-sheet], the FontAwesome [fa-layers] helper, and the icon-font
-    classes from [fa]/[mdi]); those live as plain CSS in [web/index.html]. *)
+    classes from [fa]); those live as plain CSS in [web/index.html]. *)
 
 module Style =
   [%css
@@ -208,8 +208,6 @@ let fa ?(color = "") kind name =
   in
   N.create "i" ~attrs:(A.classes [ kind; name ] :: style) []
 ;;
-
-let mdi name = N.create "i" ~attrs:[ A.classes [ "mdi"; "mdi-" ^ name ] ] []
 
 let team_icon (t : team) =
   match t with
