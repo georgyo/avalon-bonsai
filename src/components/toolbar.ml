@@ -168,19 +168,15 @@ let quit_button (local_ graph) =
           ; close
           ]
       in
-      div
-        ~attrs:[ Ui.overlay_card ]
-        [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "%s?" (action_desc m) ] ]
-        ; card_text
-            [ N.text
-                ((if in_game then "The current game will be canceled! " else "")
-                 ^ "Are you sure you want to proceed?")
-            ]
-        ; div
-            ~attrs:[ Ui.row; Ui.actions ]
-            [ btn ~on_click:confirm [ N.text (action_desc m) ]
-            ; btn ~on_click:close [ N.text "Nevermind" ]
-            ]
+      dialog
+        ~title:[ N.h3 [ textf "%s?" (action_desc m) ] ]
+        ~actions:
+          [ btn ~on_click:confirm [ N.text (action_desc m) ]
+          ; btn ~on_click:close [ N.text "Nevermind" ]
+          ]
+        [ N.text
+            ((if in_game then "The current game will be canceled! " else "")
+             ^ "Are you sure you want to proceed?")
         ])
     graph;
   let%arr set_open and quitting in

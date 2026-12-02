@@ -32,6 +32,16 @@ val btn
   -> Vdom.Node.t list
   -> Vdom.Node.t
 
+(** The content card of a dialog ({!modal}): [title] in a title bar ([title_attrs]
+    replaces its default style, e.g. for a tinted bar), [body] as its text, and [actions]
+    (its buttons) in a row at the end. *)
+val dialog
+  :  ?title_attrs:Vdom.Attr.t list
+  -> title:Vdom.Node.t list
+  -> actions:Vdom.Node.t list
+  -> Vdom.Node.t list
+  -> Vdom.Node.t
+
 (** [fa kind name] is a Font Awesome icon ([fa "fas" "fa-user"]). It is hidden from
     assistive tech ([aria-hidden]), as decoration beside a text label, unless [label] is
     given: then it is an image with that accessible name. An icon-only button needs an
@@ -198,7 +208,6 @@ val li_append : Vdom.Attr.t
 val li_label : Vdom.Attr.t
 val field_error : Vdom.Attr.t
 val welcome : Vdom.Attr.t
-val overlay_card : Vdom.Attr.t
 val layers_text : Vdom.Attr.t
 
 (** In a {!fa_layers} stack: [layer_grow] draws an icon (a ring, a disc) around the

@@ -27,6 +27,13 @@ let waiting_row text =
   {%html|<div *{[ Style.waiting ]}><span *{[ Ui.spinner ]}></span>#{text}</div>|}
 ;;
 
+(* the pane's card: its title in the title bar, then its body *)
+let action_card title body =
+  card
+    ~attrs:[ Style.action ]
+    [ card_title ~attrs:[ Style.action_title ] [ title ]; card_text body ]
+;;
+
 (* Fire [reset] whenever the active (game, mission, proposal) changes, to clear optimistic
    per-proposal local state. match%sub does not reset inactive-branch state in this Bonsai
    version, so without this a vote/proposal on one round leaks into the next. Also fire it
@@ -100,13 +107,7 @@ let team_proposal_action ~selected (local_ graph) =
              (Option.value g.current_proposer ~default:"")
              team_size)
     in
-    card
-      ~attrs:[ Style.action ]
-      [ card_title
-          ~attrs:[ Style.action_title ]
-          [ textf "Team Proposal (%d/5)" (g.current_proposal_idx + 1) ]
-      ; card_text [ body ]
-      ]
+    action_card (textf "Team Proposal (%d/5)" (g.current_proposal_idx + 1)) [ body ]
 ;;
 
 let team_vote_action (local_ graph) =
@@ -195,43 +196,23 @@ let team_vote_action (local_ graph) =
             ]
         ]
     in
-    card
-      ~attrs:[ Style.action ]
-      [ card_title
-          ~attrs:[ Style.action_title ]
-          [ textf "Team Proposal Vote (%d/5)" (g.current_proposal_idx + 1) ]
-      ; card_text
-          [ N.div [ textf "Voting for %s team of %s" proposer_label team ]; buttons ]
-      ]
+    action_card
+      (textf "Team Proposal Vote (%d/5)" (g.current_proposal_idx + 1))
+      [ N.div [ textf "Voting for %s team of %s" proposer_label team ]; buttons ]
 ;;
 
 let mission_action (local_ graph) =
   let done_, set_done = Bonsai.state false graph in
   let error, set_error = Bonsai.state "" graph in
-  (* reset the optimistic "already submitted" flag and any stale error banner whenever the
-     mission (or the game it belongs to) changes, so a vote (or failure) on one mission
-     doesn't leak into the next — and on activation, since on_change's stored previous key
-     survives deactivation (a new game at the same mission index would otherwise never
-     reset) *)
-  let game_and_mission =
-    let%arr m = State.value () in
-    match D.game m with
-    | Some g -> (Game.data g).time_created, g.current_mission_idx
-    | None -> None, -1
-  in
-  let reset =
-    let%arr set_done and set_error in
-    Effect.Many [ set_done false; set_error "" ]
-  in
-  let () = Bonsai.Edge.lifecycle ~on_activate:reset graph in
+  (* reset the optimistic "already submitted" flag and any stale error banner, so a vote
+     (or failure) on one mission doesn't leak into the next (the proposal cannot change
+     while a mission is under way, so this is per mission) *)
   let () =
-    Bonsai.Edge.on_change
-      game_and_mission
-      ~equal:[%equal: string option * int]
-      ~callback:
-        (let%arr reset in
-         fun _ -> reset)
+    on_proposal_change
       graph
+      ~reset:
+        (let%arr set_done and set_error in
+         Effect.Many [ set_done false; set_error "" ])
   in
   let%arr m = State.value ()
   and done_
@@ -297,11 +278,7 @@ let mission_action (local_ graph) =
              ^ " to play their mission card"
            else "Waiting for results...")
     in
-    card
-      ~attrs:[ Style.action ]
-      [ card_title ~attrs:[ Style.action_title ] [ N.text "Mission in Progress" ]
-      ; card_text [ body ]
-      ]
+    action_card (N.text "Mission in Progress") [ body ]
 ;;
 
 let assassination_action ~selected (local_ graph) =
@@ -353,11 +330,7 @@ let assassination_action ~selected (local_ graph) =
           ]
       else waiting_row "Waiting for the assassin to pick a target"
     in
-    card
-      ~attrs:[ Style.action ]
-      [ card_title ~attrs:[ Style.action_title ] [ N.text "Assassination Attempt" ]
-      ; card_text [ body ]
-      ]
+    action_card (N.text "Assassination Attempt") [ body ]
   | None, _ -> N.none
 ;;
 
@@ -371,10 +344,10 @@ type action_kind =
 
 (* Only the active action component is instantiated (via [match%sub]). Note that match%sub
    does NOT reset the inactive branch's state in this Bonsai version, so each pane
-   explicitly resets its own optimistic flags via [on_proposal_change] (or an equivalent
-   on-change hook) to avoid state leaking across rounds, plus an on-activate lifecycle
-   reset — on_change's remembered key survives deactivation, so the activation reset is
-   what keeps state from leaking across games that reuse the same round indices. *)
+   explicitly resets its own optimistic flags via [on_proposal_change] to avoid state
+   leaking across rounds, plus an on-activate lifecycle reset — on_change's remembered key
+   survives deactivation, so the activation reset is what keeps state from leaking across
+   games that reuse the same round indices. *)
 let action_pane ~selected (local_ graph) =
   let kind =
     let%arr m = State.value () in

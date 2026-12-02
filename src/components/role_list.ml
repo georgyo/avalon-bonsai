@@ -23,14 +23,10 @@ let role_info_dialog (local_ graph) =
       (let%arr set_info in
        set_info None)
     ~content:(fun (role : role) ~close ->
-      div
-        ~attrs:[ Ui.overlay_card ]
-        [ card_title
-            ~attrs:[ Ui.title_bar ]
-            [ team_icon role.team; N.h3 [ N.text role.name ] ]
-        ; card_text [ N.text role.description ]
-        ; div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
-        ])
+      dialog
+        ~title:[ team_icon role.team; N.h3 [ N.text role.name ] ]
+        ~actions:[ btn ~on_click:close [ N.text "Close" ] ]
+        [ N.text role.description ])
     graph;
   set_info
 ;;

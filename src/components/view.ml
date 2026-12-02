@@ -88,16 +88,13 @@ let ways_out (local_ graph) =
           , "Logout"
           , State.logout )
       in
-      div
-        ~attrs:[ Ui.overlay_card ]
-        [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ N.text title ] ]
-        ; card_text [ N.text (warning ^ "Are you sure you want to proceed?") ]
-        ; div
-            ~attrs:[ Ui.row; Ui.actions ]
-            [ btn ~on_click:(Effect.Many [ eff act; close ]) [ N.text action ]
-            ; btn ~on_click:close [ N.text "Nevermind" ]
-            ]
-        ])
+      dialog
+        ~title:[ N.h3 [ N.text title ] ]
+        ~actions:
+          [ btn ~on_click:(Effect.Many [ eff act; close ]) [ N.text action ]
+          ; btn ~on_click:close [ N.text "Nevermind" ]
+          ]
+        [ N.text (warning ^ "Are you sure you want to proceed?") ])
     graph;
   let%arr offered and set_confirming in
   List.map offered ~f:(fun (way : Session.way_out) ->

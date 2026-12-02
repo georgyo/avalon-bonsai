@@ -257,6 +257,16 @@ let btn ?(attrs = []) ?(disabled = false) ?(loading = false) ~on_click children 
   {%html|<button *{attrs} on_click=%{fun _ -> on_click}>*{children}</button>|}
 ;;
 
+(* The content card of every dialog: a title bar, the text, and the row of buttons. *)
+let dialog ?(title_attrs = [ Style.title_bar ]) ~title ~actions body =
+  div
+    ~attrs:[ Style.overlay_card ]
+    [ card_title ~attrs:title_attrs title
+    ; card_text body
+    ; div ~attrs:[ Style.row; Style.actions ] actions
+    ]
+;;
+
 (* An icon-font glyph. It is decorative (hidden from assistive tech, so the font's
    private-use character does not end up in the name of the button or row around it)
    unless it carries meaning of its own: then [label] says what it shows. *)
@@ -630,7 +640,6 @@ let li_append = Style.li_append
 let li_label = Style.li_label
 let field_error = Style.field_error
 let welcome = Style.welcome
-let overlay_card = Style.overlay_card
 let layers_text = Style.layers_text
 let layer_grow = Style.layer_grow
 let layer_front = Style.layer_front

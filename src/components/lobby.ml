@@ -402,16 +402,13 @@ let lobby_player_list (local_ graph) =
                 settled ()))
           ]
       in
-      div
-        ~attrs:[ Ui.overlay_card ]
-        [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "Kick %s?" player ] ]
-        ; card_text [ textf "Do you wish to kick %s from the lobby?" player ]
-        ; div
-            ~attrs:[ Ui.row; Ui.actions ]
-            [ btn ~on_click:(Effect.Many [ kick; close ]) [ textf "Kick %s" player ]
-            ; btn ~on_click:close [ N.text "Cancel" ]
-            ]
-        ])
+      dialog
+        ~title:[ N.h3 [ textf "Kick %s?" player ] ]
+        ~actions:
+          [ btn ~on_click:(Effect.Many [ kick; close ]) [ textf "Kick %s" player ]
+          ; btn ~on_click:close [ N.text "Cancel" ]
+          ]
+        [ textf "Do you wish to kick %s from the lobby?" player ])
     graph;
   let moved, set_moved =
     Bonsai.state_opt graph ~sexp_of_model:[%sexp_of: string * [ `Up | `Down ]]
