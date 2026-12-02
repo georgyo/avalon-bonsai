@@ -54,8 +54,6 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   ES2015 generators.
 - `dune fmt` reflows files via promotion — accept its output. It skips
   `src/components/ui.mli` (pre-existing ocamlformat warning 50); that's known.
-- The release jsoo build prints a benign `caml_array_create_float` missing-primitive
-  warning; ignore it.
 
 ## Architecture
 
@@ -84,8 +82,7 @@ Six dune units, layered bottom-up:
   Temporal API; Safari has no native `globalThis.Temporal`, and without the
   `globalThis.TemporalPolyfill` fallback this provides, the app crashes at startup on
   iOS with `"unknown zone" <local zone>` (blank page).
-- `bin/` — entry point; jsoo compiled with `--effects cps`; `runtime_avalon.js` stubs a
-  missing jsoo primitive.
+- `bin/` — entry point; jsoo compiled with `--effects cps`.
 
 Data flow: `State.init` initializes Firebase once (app/auth/firestore handles live in a
 `services` ref inside `state.ml`; access via `State.auth ()` etc., which raise before

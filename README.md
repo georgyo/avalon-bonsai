@@ -25,7 +25,6 @@ extjs/temporal/  temporal_shim — vendored Temporal polyfill (core's jsoo timez
 test/        avalon_tests — inline_test suites over avalon_core
 bin/
   main.ml             entry point
-  runtime_avalon.js   runtime stub for a primitive missing in the jsoo runtime
 web/
   index.html          loads FontAwesome/MDI fonts, the global CSS, and the bundle
 ```
