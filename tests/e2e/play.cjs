@@ -16,7 +16,8 @@
 // Exit status: 0 only if the expected side won and no app-level failure was seen (uncaught
 // page errors, console.error output from the app, failed or 4xx/5xx API calls); 1 for
 // anything else ("Game Canceled", the wrong winner, a setup step failing, the tick budget
-// running out); 2 for a bad MODE value.
+// running out); 2 for a bad MODE value. On the way out it leaves the lobby (canceling a
+// game that is still running) and always closes the browser.
 //
 // Usage:
 //   node tests/e2e/serve.cjs &              # in one terminal (serves _build/default/bin)
@@ -56,12 +57,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 const team = {};
 let evilNames = [];
+const joined = new Set(); // players the server has put in the lobby (cleanup must get them out)
 
 const btn = (page, text) => page.locator(`button:has-text("${text}")`);
 const endTitle = page => page.getByText(END_TITLE).first();
 
-// ---- tolerant helpers: for the polling loop only, where "not there (yet)" is normal.
-// They never wait long and never throw. ----
+// ---- tolerant helpers: for the polling loop and cleanup only, where "not there (yet)" is
+// normal. They never wait long and never throw. ----
 async function vis(loc) { try { return await loc.first().isVisible(); } catch { return false; } }
 async function click(loc) {
   try {
@@ -182,85 +184,160 @@ async function describe(page) {
   } catch { return '(page unreadable)'; }
 }
 
-(async () => {
-  const fs = require('fs'); fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: CHROME,
-  });
-  const pages = []; const errs = []; const noise = [];
-  for (let i = 0; i < NAMES.length; i++) {
-    const ctx = await browser.newContext(); const p = await ctx.newPage(); const who = NAMES[i];
-    p.setDefaultTimeout(5000); // no stray probe may hang for Playwright's default 30 s
-    // The client turns its worst failures into non-exceptions (a console.error plus a
-    // toast for malformed server data, a toast for a rejected API call), so an uncaught
-    // exception is not the only failure signal.
-    p.on('pageerror', e => errs.push(`[${who}] pageerror: ${e.message}`));
-    p.on('console', m => {
-      if (m.type() !== 'error') return;
-      const t = m.text();
-      (isNoise(t) ? noise : errs).push(`[${who}] console.error: ${t}`);
-    });
-    p.on('response', r => {
-      if (r.url().startsWith(API) && r.status() >= 400) errs.push(`[${who}] HTTP ${r.status()} ${r.request().method()} ${r.url()}`);
-    });
-    p.on('requestfailed', r => {
-      if (r.url().startsWith(API)) errs.push(`[${who}] request failed: ${r.method()} ${r.url()} (${(r.failure() || {}).errorText || '?'})`);
-    });
-    pages.push(p);
+// ---- cleanup: best effort, never throws ----
+async function closeDialogs(page) {
+  for (let n = 0; n < 3; n++) {
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(200);
+    if (!(await click(btn(page, 'Close')))) break;
   }
-  for (let i = 0; i < NAMES.length; i++) { await loginAnon(pages[i], NAMES[i]); log(`${NAMES[i]} logged in`); }
+}
 
-  await pages[0].locator('input[placeholder="Your Name"]').fill(NAMES[0]);
-  await clickAndPost(pages[0], pages[0].getByText('Create Lobby', { exact: true }), 'createLobby', `${NAMES[0]}: Create Lobby`);
-  const lobbyName = pages[0].locator('.lobby-name').first();
-  await must(`${NAMES[0]}: enter the new lobby`, lobbyName.waitFor({ timeout: 30000 }));
-  const code = ((await lobbyName.textContent()) || '').trim();
-  if (!code) throw new Error(`step failed: ${NAMES[0]}: the toolbar shows no lobby code`);
-  log('lobby', code);
-  for (let i = 1; i < NAMES.length; i++) {
-    const p = pages[i]; const who = NAMES[i];
-    await p.locator('input[placeholder="Your Name"]').fill(who);
-    await mustClick(p.getByText('Join Lobby', { exact: true }), `${who}: open the join form`);
-    await must(`${who}: lobby code field`, p.locator('input[placeholder="Lobby"]').fill(code));
-    await clickAndPost(p, p.getByText('Join Lobby', { exact: true }), 'joinLobby', `${who}: Join Lobby ${code}`);
-    await must(`${who}: enter lobby ${code}`, p.locator('.lobby-name', { hasText: code }).first().waitFor({ timeout: 30000 }));
-    log(`${who} joined`);
-  }
-  // The button only exists for the admin once 5-10 players are in their copy of the lobby.
-  await clickAndPost(pages[0], btn(pages[0], 'Start Game'), 'startGame', `${NAMES[0]}: Start Game (needs all ${NAMES.length} players in the lobby)`);
-  await Promise.all(pages.map((p, i) => must(`${NAMES[i]}: game-started dialog`, btn(p, 'View Role').first().waitFor({ timeout: 30000 }))));
-  log('game started');
-  for (let i = 0; i < NAMES.length; i++) await readRole(pages[i], NAMES[i]);
-  evilNames = NAMES.filter(n => team[n] === 'evil');
-  log('evil:', evilNames.join(', '));
-  if (evilNames.length !== NUM_EVIL) throw new Error(`step failed: expected ${NUM_EVIL} evil players, read ${evilNames.length}`);
+// The lobby-select screen: the name field, or the lobby-code field once "Join Lobby" has
+// been opened (that form state survives a visit to a lobby).
+const LOBBY_SELECT = 'input[placeholder="Your Name"], input[placeholder="Lobby"]';
 
-  let ended = false; let outcome = '';
-  for (let tick = 0; tick < TICKS && !ended; tick++) {
-    for (let i = 0; i < NAMES.length; i++) {
-      const p = pages[i];
-      if (await vis(endTitle(p))) {
-        ended = true;
-        outcome = ((await endTitle(p).textContent().catch(() => '')) || '').trim();
-        await p.screenshot({ path: `${SHOTS}/endgame.png`, fullPage: true, timeout: 15000 }).catch(() => {});
-        log('ENDGAME: ' + outcome);
-        break;
-      }
-      if (await vis(p.getByText('Connection problem', { exact: true }))) throw new Error(`${NAMES[i]}: the app shows its "Connection problem" screen`);
-      if (await dismissResult(p)) continue;
-      const a = await act(p, i); if (a) log(`${NAMES[i]}: ${a}`);
+// The app's persistent "Connection problem" screen replaces the whole UI, toolbar included.
+// Its Reload button restores the signed-in session, and with it the lobby to leave.
+async function reloadIfDisconnected(page, who) {
+  try {
+    if (!(await vis(page.getByText('Connection problem', { exact: true })))) return;
+    await closeDialogs(page); // a result dialog may still be up in front of it
+    if (await click(btn(page, 'Reload'))) {
+      const back = joined.has(who) ? '.lobby-name' : `.lobby-name, ${LOBBY_SELECT}`;
+      await page.locator(back).first().waitFor({ timeout: 15000 }).catch(() => {});
     }
-    if (!ended) await sleep(1500);
+  } catch { /* best effort */ }
+}
+
+// Leave the lobby so the run does not strand a lobby (and, after a failure, a running
+// game) on the production server. While a game is running the Quit dialog offers "Cancel
+// Game" instead of "Leave Lobby", so cancel first and leave on the next pass. The server
+// deletes the lobby when its last member leaves. True once the page is back on the
+// lobby-select screen, i.e. positively out of the lobby.
+async function leaveLobby(page, who) {
+  const inLobby = page.locator('.lobby-name').first();
+  const out = page.locator(LOBBY_SELECT).first();
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await vis(out)) return true;
+      if (!(await vis(inLobby))) { await sleep(500); continue; } // never got in, or still loading
+      await closeDialogs(page);
+      if (!(await click(btn(page, 'Quit')))) { await sleep(500); continue; }
+      await sleep(500);
+      if (await click(btn(page, 'Cancel Game'))) { log(`cleanup: ${who} canceled the running game`); await sleep(2500); continue; }
+      if (await click(btn(page, 'Leave Lobby'))) await out.waitFor({ timeout: 10000 }).catch(() => {});
+    }
+    return await vis(out);
+  } catch { return false; }
+}
+
+async function main() {
+  const fs = require('fs'); fs.mkdirSync(SHOTS, { recursive: true });
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME });
+  const pages = []; const errs = []; const noise = []; const late = [];
+  let sink = errs; // switched to [late] once the verdict is in, so cleanup cannot change it
+  let ended = false; let outcome = ''; let fatal = null;
+  try {
+    try {
+      for (let i = 0; i < NAMES.length; i++) {
+        const ctx = await browser.newContext(); const p = await ctx.newPage(); const who = NAMES[i];
+        p.setDefaultTimeout(5000); // no stray probe may hang for Playwright's default 30 s
+        // The client turns its worst failures into non-exceptions (a console.error plus a
+        // toast for malformed server data, a toast for a rejected API call), so an uncaught
+        // exception is not the only failure signal.
+        p.on('pageerror', e => sink.push(`[${who}] pageerror: ${e.message}`));
+        p.on('console', m => {
+          if (m.type() !== 'error') return;
+          const t = m.text();
+          (isNoise(t) ? noise : sink).push(`[${who}] console.error: ${t}`);
+        });
+        p.on('response', r => {
+          if (r.url().startsWith(API) && r.status() >= 400) sink.push(`[${who}] HTTP ${r.status()} ${r.request().method()} ${r.url()}`);
+        });
+        p.on('requestfailed', r => {
+          if (r.url().startsWith(API)) sink.push(`[${who}] request failed: ${r.method()} ${r.url()} (${(r.failure() || {}).errorText || '?'})`);
+        });
+        pages.push(p);
+      }
+      for (let i = 0; i < NAMES.length; i++) { await loginAnon(pages[i], NAMES[i]); log(`${NAMES[i]} logged in`); }
+
+      await pages[0].locator('input[placeholder="Your Name"]').fill(NAMES[0]);
+      await clickAndPost(pages[0], pages[0].getByText('Create Lobby', { exact: true }), 'createLobby', `${NAMES[0]}: Create Lobby`);
+      joined.add(NAMES[0]);
+      const lobbyName = pages[0].locator('.lobby-name').first();
+      await must(`${NAMES[0]}: enter the new lobby`, lobbyName.waitFor({ timeout: 30000 }));
+      const code = ((await lobbyName.textContent()) || '').trim();
+      if (!code) throw new Error(`step failed: ${NAMES[0]}: the toolbar shows no lobby code`);
+      log('lobby', code);
+      for (let i = 1; i < NAMES.length; i++) {
+        const p = pages[i]; const who = NAMES[i];
+        await p.locator('input[placeholder="Your Name"]').fill(who);
+        await mustClick(p.getByText('Join Lobby', { exact: true }), `${who}: open the join form`);
+        await must(`${who}: lobby code field`, p.locator('input[placeholder="Lobby"]').fill(code));
+        await clickAndPost(p, p.getByText('Join Lobby', { exact: true }), 'joinLobby', `${who}: Join Lobby ${code}`);
+        joined.add(who);
+        await must(`${who}: enter lobby ${code}`, p.locator('.lobby-name', { hasText: code }).first().waitFor({ timeout: 30000 }));
+        log(`${who} joined`);
+      }
+      // The button only exists for the admin once 5-10 players are in their copy of the lobby.
+      await clickAndPost(pages[0], btn(pages[0], 'Start Game'), 'startGame', `${NAMES[0]}: Start Game (needs all ${NAMES.length} players in the lobby)`);
+      await Promise.all(pages.map((p, i) => must(`${NAMES[i]}: game-started dialog`, btn(p, 'View Role').first().waitFor({ timeout: 30000 }))));
+      log('game started');
+      for (let i = 0; i < NAMES.length; i++) await readRole(pages[i], NAMES[i]);
+      evilNames = NAMES.filter(n => team[n] === 'evil');
+      log('evil:', evilNames.join(', '));
+      if (evilNames.length !== NUM_EVIL) throw new Error(`step failed: expected ${NUM_EVIL} evil players, read ${evilNames.length}`);
+
+      for (let tick = 0; tick < TICKS && !ended; tick++) {
+        for (let i = 0; i < NAMES.length; i++) {
+          const p = pages[i];
+          if (await vis(endTitle(p))) {
+            ended = true;
+            outcome = ((await endTitle(p).textContent().catch(() => '')) || '').trim();
+            await p.screenshot({ path: `${SHOTS}/endgame.png`, fullPage: true, timeout: 15000 }).catch(() => {});
+            log('ENDGAME: ' + outcome);
+            break;
+          }
+          if (await vis(p.getByText('Connection problem', { exact: true }))) throw new Error(`${NAMES[i]}: the app shows its "Connection problem" screen`);
+          if (await dismissResult(p)) continue;
+          const a = await act(p, i); if (a) log(`${NAMES[i]}: ${a}`);
+        }
+        if (!ended) await sleep(1500);
+      }
+    } catch (e) { fatal = e; console.error('FATAL', e); }
+
+    // ---- verdict (decided before any cleanup click) ----
+    sink = late;
+    const problems = [];
+    if (fatal) problems.push(String(fatal.message || fatal).split('\n')[0]);
+    else if (!ended) problems.push(`did NOT reach endgame within ${TICKS} ticks`);
+    else if (outcome !== EXPECTED) problems.push(`expected "${EXPECTED}" for MODE=${MODE}, got "${outcome}"`);
+    if (errs.length) problems.push(`${errs.length} app-level error(s)`);
+    const ok = problems.length === 0;
+
+    if (!ok) {
+      for (let i = 0; i < pages.length; i++) {
+        if (!ended) log(`${NAMES[i]} shows: ${await describe(pages[i])}`);
+        await pages[i].screenshot({ path: `${SHOTS}/fail-${NAMES[i]}.png`, fullPage: true, timeout: 15000 }).catch(() => {});
+      }
+      log(`failure screenshots: ${SHOTS}/fail-<NAME>.png`);
+    }
+    log('errors: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
+    log(`ignored console noise: ${noise.length} line(s)` + (VERBOSE && noise.length ? '\n' + noise.join('\n') : ''));
+
+    await Promise.all(pages.map((p, i) => reloadIfDisconnected(p, NAMES[i])));
+    for (let i = 0; i < pages.length; i++) {
+      const left = await leaveLobby(pages[i], NAMES[i]);
+      if (!left && joined.has(NAMES[i])) log(`cleanup: WARNING ${NAMES[i]} could not leave the lobby; it may still exist on the server`);
+    }
+    if (late.length) log('during cleanup (not counted):\n' + late.join('\n'));
+
+    log(ok ? `PASS: ${outcome}` : 'FAIL: ' + problems.join('; '));
+    return ok ? 0 : 1;
+  } finally {
+    await browser.close().catch(() => {});
   }
-  if (!ended) {
-    log(`did NOT reach endgame within ${TICKS} ticks`);
-    for (let i = 0; i < NAMES.length; i++) log(`${NAMES[i]} shows: ${await describe(pages[i])}`);
-  }
-  const won = ended && outcome === EXPECTED;
-  if (ended && !won) log(`expected "${EXPECTED}" for MODE=${MODE}, got "${outcome}"`);
-  log('errors: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
-  log(`ignored console noise: ${noise.length} line(s)` + (VERBOSE && noise.length ? '\n' + noise.join('\n') : ''));
-  await browser.close();
-  process.exit(won && errs.length === 0 ? 0 : 1);
-})().catch(e => { console.error('FATAL', e); process.exit(1); });
+}
+
+main().then(code => process.exit(code), e => { console.error('FATAL', e); process.exit(1); });

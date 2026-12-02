@@ -45,11 +45,17 @@ chromium` in a scratch directory) and point `PLAYWRIGHT` at that install's
 loads (default `http://localhost:8123/index.html`).
 
 A full-page screenshot of the end-game dialog is written to `$SHOTS_DIR/endgame.png`
-(default `/tmp/avalon-e2e`).
+(default `/tmp/avalon-e2e`). A run that fails also writes `fail-<PLAYER>.png` for each of
+the five pages, taken before any cleanup.
 
 ## Notes
 
 - These create real lobbies/games on the production server, so they have side effects.
+  On the way out — pass or fail — `play.cjs` has every player leave the lobby, canceling
+  the game first if one is still running, so the lobby document is deleted. The
+  anonymous Firebase users, and the log and stats of a game that finished, stay behind.
+  A player that could not be got out is reported as a `cleanup: WARNING` line. The
+  browser is always closed.
 - 5 contexts each load the JS bundle; use the `--profile release` build (≈1.7 MB) rather
   than the dev build (≈70 MB).
 - `play.cjs` covers a full all-approve game (`MODE=good`: three successful missions, then
