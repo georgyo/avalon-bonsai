@@ -30,7 +30,14 @@ module Style =
   .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; -webkit-user-select: all; user-select: all; }
   /* drag-to-reorder (toplayer/drag_and_drop) affordances */
   /* (Safari still ignores the unprefixed user-select, which is all the drag library sets) */
-  .drag_handle { cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; -webkit-user-select: none; user-select: none; }
+  /* touch-action: none, or a touch drag is the browser's to pan: it cancels the pointer,
+     and the drag library, which waits for a pointerup, leaves the ghost stuck */
+  .drag_handle { touch-action: none; cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; -webkit-user-select: none; user-select: none; }
+  /* a finger-sized hit area, up and down the row, without moving anything */
+  @media (pointer: coarse) {
+    .drag_handle { position: relative; }
+    .drag_handle::before { content: ""; position: absolute; inset: -12px -2px; }
+  }
   .drag_handle:active { cursor: grabbing; }
   .drag_ghost { background: #cfd8dc; border-radius: 4px; padding: 4px 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.35); font-weight: 600; opacity: 0.95; }
 |}]
@@ -236,6 +243,27 @@ let lobby_select (local_ graph) =
 
 (* ---- LobbyPlayerList (private) ---- *)
 
+(* A touch pointer is captured by the element it went down on (the icon in the drag
+   handle), so its moves would all be reported there, in the source row, and the drag
+   library, which reads the drop target off each move's path, would drop the seat back on
+   its own row. Releasing the capture lets the moves report the row under the finger. It
+   is on the event's target, where the capture is, and a no-op for a mouse. *)
+let release_touch_capture =
+  A.on_pointerdown (fun ev ->
+    eff (fun () ->
+      let open Js_of_ocaml in
+      Js.Opt.iter ev##.target (fun target ->
+        try
+          ignore
+            (Js.Unsafe.meth_call
+               target
+               "releasePointerCapture"
+               [| Js.Unsafe.inject ev##.pointerId |]
+             : unit)
+        with
+        | _ -> ())))
+;;
+
 (* The seat arrows of [player], by id: names are capital letters, unique in a lobby. *)
 let arrow_id ~player ~dir =
   sprintf
@@ -363,6 +391,7 @@ let lobby_player_list (local_ graph) =
             ~attrs:
               [ Style.drag_handle
               ; Dnd.source dnd ~id:player
+              ; release_touch_capture
               ; (* no text selection from a drag that starts here: Safari starts one
                    whatever user-select says, and drags it over the names (the library
                    follows pointer events, which this leaves alone) *)

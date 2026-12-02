@@ -641,6 +641,49 @@ const VIEWS = [
       await v.key('Enter');
       await expect('CARL,ALICE,DAVE,BOB,EVE', 'Move CARL down');
     } },
+  { name: 'lobby-seat-drag', scene: 'lobby-admin-5',
+    check: async v => {
+      // dragging BOB's handle onto DAVE's row seats BOB there, with a mouse and with a
+      // finger, and leaves no drag ghost behind
+      const rows = v.page.locator('.v-list').first().locator('.v-list-item');
+      const order = () => rows.evaluateAll(rs => rs.map(r => r.innerText.trim()).join(','));
+      const handle = v.page.locator('[class*="drag_handle"]').nth(1);
+      // the icon fonts are stubbed here, so give the grip icons the size of their glyph
+      await v.page.locator('[class*="drag_handle"] i').evaluateAll(icons => icons.forEach(i => Object.assign(i.style, { display: 'inline-block', width: '16px', height: '16px' })));
+      const from = await handle.boundingBox(), to = await rows.nth(3).boundingBox();
+      const [x0, y0, y1] = [from.x + from.width / 2, from.y + from.height / 2, to.y + to.height / 2];
+      const engine = v.page.context().browser().browserType().name();
+      if (!v.touch) {
+        await v.page.mouse.move(x0, y0);
+        await v.page.mouse.down();
+        for (let i = 1; i <= 8; i++) await v.page.mouse.move(x0, y0 + (y1 - y0) * i / 8);
+        await v.page.mouse.up();
+      } else {
+        // a touch that starts on the handle is the drag's, not the page's to pan
+        const action = await handle.evaluate(h => getComputedStyle(h).touchAction);
+        if (action !== 'none') throw new Error(`the drag handle has touch-action ${action}`);
+        // and the handle takes a finger anywhere up and down its row
+        const hit = await v.page.evaluate(([x, y]) => [-10, 10].every(dy => { const e = document.elementFromPoint(x, y + dy); return e && e.closest('[class*="drag_handle"]'); }), [x0, y0]);
+        if (!hit) throw new Error('the drag handle does not take a touch just above or below it');
+        if (engine !== 'chromium') {
+          // Playwright can only tap on this engine: a tap leaves the seats as they are
+          await v.page.touchscreen.tap(x0, y0);
+          await sleep(300);
+          await v.count(v.page.locator('[class*="drag_ghost"]'), 0, 'drag ghosts after a tap');
+          if (await order() !== 'ALICE,BOB,CARL,DAVE,EVE') throw new Error(`a tap on the handle reseated: ${await order()}`);
+          return;
+        }
+        const cdp = await v.page.context().newCDPSession(v.page);
+        const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x0, y, id: 1 }] });
+        await touch('touchStart', y0);
+        for (let i = 1; i <= 8; i++) { await touch('touchMove', y0 + (y1 - y0) * i / 8); await sleep(20); }
+        await touch('touchEnd');
+      }
+      let got;
+      await until('BOB in DAVE\'s seat', async () => (got = await order()) === 'ALICE,CARL,DAVE,BOB,EVE', TIMEOUT)
+        .catch(() => { throw new Error(`expected the seating ALICE,CARL,DAVE,BOB,EVE, got ${got}`); });
+      await v.count(v.page.locator('[class*="drag_ghost"]'), 0, 'drag ghosts');
+    } },
   { name: 'lobby-seat-arrow-race', scene: 'lobby-admin-5',
     check: async v => {
       // a seat arrow pressed before the page has caught up with a join moves the seat in
