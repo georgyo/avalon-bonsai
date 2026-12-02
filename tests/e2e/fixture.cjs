@@ -238,6 +238,8 @@ const endGame = (scene, { title, message, players, sees = [], lacks = [], cells 
     await v.count(table.getByRole('rowheader'), players, 'row headers');
     await v.count(table.getByRole('rowheader', { name: 'ALICE', exact: true }), 1, 'the row header ALICE');
     for (const [name, n] of cells) await v.count(table.getByRole('img', { name, exact: true }), n, `cells named ${name}`);
+    // the achievements are a section a screen reader can jump to
+    if (sees.includes('Achievements')) await v.count(v.dialog.getByRole('heading', { name: 'Achievements', level: 4 }), 1, 'the heading Achievements');
   },
   then: async v => {
     await v.press(v.button('Close', v.dialog));
@@ -1027,6 +1029,9 @@ const VIEWS = [
       await missionHeader(v, 'Mission 2: FAIL (1 fail)');
       await v.press(v.missionTabs.nth(3));
       await missionHeader(v, 'Mission 4: PENDING');
+      // white on the PENDING chip is readable (5.4:1)
+      const chip = await v.page.locator('[class*="chip_pending"]').evaluate(c => getComputedStyle(c).backgroundColor);
+      if (chip !== 'rgb(84, 110, 122)') throw new Error(`the PENDING chip is ${chip}`);
     } },
 
   // -- a game: assassination --

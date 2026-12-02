@@ -7,8 +7,13 @@ module N = Vdom.Node
 
 (** End-game achievement badges, derived from {!Avalon_core.Analysis}. *)
 
-module Style = [%css stylesheet {|
+module Style =
+  [%css
+  stylesheet
+    {|
   .achievement { max-width: 900px; }
+  /* a heading (screen readers can jump to it) with the look it had as a div */
+  .heading { margin: 0; }
 |}]
 
 let achievements (g : Game.t) =
@@ -35,7 +40,7 @@ let achievements (g : Game.t) =
       let badge_nodes = List.map badges ~f:badge in
       {%html|
         <div *{[ Ui.pt_6 ]}>
-          <div *{[ Ui.text_h4; Ui.center ]}>Achievements</div>
+          <h4 *{[ Ui.text_h4; Ui.center; Style.heading ]}>Achievements</h4>
           *{badge_nodes}
         </div>
       |})

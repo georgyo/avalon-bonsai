@@ -31,7 +31,9 @@ module Style =
   .chip_current { background: #3949ab; }
   .chip_success { background: #2e7d32; }
   .chip_fail { background: #c62828; }
-  .chip_pending { background: rgba(0,0,0,0.35); }
+  /* blue grey: muted beside the others, but white on it still reads (5.4:1; the 35%
+     black it replaces was 2.8:1 on the pending panel) */
+  .chip_pending { background: #546e7a; }
   /* small red "needs two fails" dot in the upper-right of a mission icon
      (position: absolute opts out of the fa-layers centering grid) */
   .fails_dot { position: absolute; font-size: 0.5em; color: #c62828; left: auto; right: 6%; top: 4%; width: auto; }
