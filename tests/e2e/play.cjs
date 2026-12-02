@@ -13,8 +13,8 @@
 //   CHROME=/path/to/chrome \
 //   MODE=good node tests/e2e/play.cjs
 //
-// PLAYWRIGHT defaults to the playwright package resolvable from cwd; CHROME, if unset,
-// uses Playwright's bundled browser.
+// PLAYWRIGHT defaults to the playwright package resolvable from this script's directory
+// (or NODE_PATH); CHROME, if unset, uses Playwright's bundled browser.
 
 const PW = process.env.PLAYWRIGHT || 'playwright';
 const { chromium } = require(PW);

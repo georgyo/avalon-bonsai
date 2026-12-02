@@ -11,7 +11,8 @@ backend (Firebase + the `https://api.avalon.onl/api` REST server).
 
 ## Files
 
-- `serve.cjs` — serves `_build/default/bin`. The client POSTs straight to
+- `serve.cjs` — serves `_build/default/bin` on `http://localhost:8123` (`PORT` and `HOST`
+  override the port and the bind address). The client POSTs straight to
   `https://api.avalon.onl/api` (no proxy); that host serves CORS headers for localhost
   origins, so no browser flags are needed.
 - `play.cjs` — spawns 5 anonymous players, creates/joins a lobby, starts a game, and plays
@@ -23,24 +24,35 @@ backend (Firebase + the `https://api.avalon.onl/api` REST server).
 ```sh
 # build the optimized bundle
 eval $(opam env --switch=5.4.0+ox)
-dune build --profile release bin/main.bc.js
+dune build --profile release bin/main.bc.js bin/index.html
 
 # 1. start the static server
 node tests/e2e/serve.cjs        # listens on :8123
 
 # 2. drive a game (uses Playwright's bundled Chromium; or set CHROME=/path/to/chrome)
-PLAYWRIGHT=$(node -e "console.log(require.resolve('playwright'))") \
+PLAYWRIGHT=/path/to/node_modules/playwright \
 SHOTS_DIR=/tmp/avalon-e2e \
 MODE=good \
 node tests/e2e/play.cjs
 ```
 
-Screenshots of the board / end-game are written to `SHOTS_DIR` (default `/tmp/avalon-e2e`).
+Playwright is not a dependency of this repository and nothing here pins a version. Install
+it once outside the tree (for example `npm install playwright && npx playwright install
+chromium` in a scratch directory) and point `PLAYWRIGHT` at that install's
+`node_modules/playwright`; it can be left unset when `playwright` is resolvable from
+`tests/e2e` (a parent `node_modules`, or `NODE_PATH`). `URL` overrides the page `play.cjs`
+loads (default `http://localhost:8123/index.html`).
+
+A full-page screenshot of the end-game dialog is written to `$SHOTS_DIR/endgame.png`
+(default `/tmp/avalon-e2e`).
 
 ## Notes
 
 - These create real lobbies/games on the production server, so they have side effects.
 - 5 contexts each load the JS bundle; use the `--profile release` build (≈1.7 MB) rather
   than the dev build (≈70 MB).
-- Verified flows: happy-path game (Good wins + achievements), proposal rejection +
-  re-proposal, and evil sabotage (Mission Failed rendering).
+- `play.cjs` covers a full all-approve game (`MODE=good`) and evil sabotage (`MODE=evil`,
+  Mission Failed rendering). It always approves proposals, so proposal rejection,
+  re-proposal and the hammer are not automated, and nothing asserts the achievements list.
+- The exit status is 0 when an end-game dialog appears and no uncaught page error was
+  logged; it does not check which side won.
