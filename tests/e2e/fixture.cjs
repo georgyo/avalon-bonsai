@@ -325,6 +325,25 @@ const VIEWS = [
       await v.shown(v.exact('Login'), 'the Login button');
       await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Anonymous');
     } },
+  { name: 'login-errors-per-tab', scene: 'login',
+    check: async v => {
+      // an error stays with the tab it came from, and typing clears the email one
+      await v.fill('input[type="email"]', 'not-an-email');
+      await v.press(v.exact('Login'));
+      await v.sees('Not a valid email address');
+      await v.press(v.exact('Anonymous'));
+      await v.shown(v.exact('Login'), 'the anonymous Login button');
+      await v.count(v.inlineError, 0, 'inline errors on the Anonymous tab');
+      await v.press(v.exact('Login'));
+      await v.shown(v.inlineError, 'the anonymous sign-in error');
+      await v.press(v.exact('Email'));
+      await v.sees('Not a valid email address');
+      await v.count(v.inlineError, 1, 'inline errors on the Email tab');
+    },
+    then: async v => {
+      await v.page.locator('input[type="email"]').press('m');
+      await v.count(v.inlineError, 0, 'inline errors once typing');
+    } },
   { name: 'login-in-flight', scene: 'login',
     check: async v => {
       // a sign-in that is under way is not started again, not even from Enter in the

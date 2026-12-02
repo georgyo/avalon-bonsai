@@ -28,7 +28,11 @@ module Style =
 let user_login (local_ graph) =
   let tab, set_tab = Bonsai.state "email" graph in
   let email, set_email = Bonsai.state "" graph in
-  let error, set_error = Bonsai.state "" graph in
+  (* An error belongs to the tab it came from: the email tab's ("Not a valid email
+     address") says nothing about the anonymous Login, and may arrive after the player has
+     switched tabs. *)
+  let email_error, set_email_error = Bonsai.state "" graph in
+  let anon_error, set_anon_error = Bonsai.state "" graph in
   let submitting, set_submitting = Bonsai.state false graph in
   let submitted, set_submitted = Bonsai.state false graph in
   let signing_in, set_signing_in = Bonsai.state false graph in
@@ -37,8 +41,10 @@ let user_login (local_ graph) =
   and set_tab
   and email
   and set_email
-  and error
-  and set_error
+  and email_error
+  and set_email_error
+  and anon_error
+  and set_anon_error
   and submitting
   and set_submitting
   and submitted
@@ -54,7 +60,7 @@ let user_login (local_ graph) =
     else
       eff (fun () ->
         run (set_submitting true);
-        run (set_error "");
+        run (set_email_error "");
         Email_auth.submit_email_addr
           ~auth:(State.auth ())
           email
@@ -62,7 +68,7 @@ let user_login (local_ graph) =
             run (set_submitted true);
             run (set_submitting false))
           ~on_err:(fun e ->
-            run (set_error e);
+            run (set_email_error e);
             run (set_submitting false)))
   in
   let anon =
@@ -70,16 +76,15 @@ let user_login (local_ graph) =
     then Effect.Ignore
     else
       eff (fun () ->
-        run (set_error "");
+        run (set_anon_error "");
         run (set_signing_in true);
         State.sign_in_anonymously
           ~on_ok:(fun () -> run (set_signing_in false))
           ~on_err:(fun e ->
-            run (set_error e);
+            run (set_anon_error e);
             run (set_signing_in false))
           ())
   in
-  let field_err = error_text error in
   let alert =
     match m.confirming_email_error with
     | Some e ->
@@ -103,10 +108,14 @@ let user_login (local_ graph) =
             ~placeholder:"Email Address"
             ~autocomplete:"email"
             ~value:email
-            ~on_input:set_email
+            ~on_input:(fun s ->
+              (* the error is about what was submitted: typing starts over *)
+              if String.is_empty email_error
+              then set_email s
+              else Effect.Many [ set_email_error ""; set_email s ])
             ~extra:[ Vdom.Attr.create "enterkeyhint" "go"; on_enter submit_email ]
             ()
-        ; field_err
+        ; error_text email_error
         ; btn
             ~attrs:[ Ui.primary ]
             ~loading:submitting
@@ -129,7 +138,7 @@ let user_login (local_ graph) =
     div
       ~attrs:[ Ui.pa_4; Style.login_form ]
       [ btn ~attrs:[ Ui.primary ] ~loading:signing_in ~on_click:anon [ N.text "Login" ]
-      ; field_err
+      ; error_text anon_error
       ]
   in
   let heading =
