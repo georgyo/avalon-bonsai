@@ -90,11 +90,11 @@
           # the repo's +ox package patches are no longer kept compatible. Requiring it turns
           # the next compiler move into a solver error instead of a broken package build.
           oxcaml = "latest";
-          # Not "*": the oxcaml repo now allows upstream dune >= 3.24.2, but dune 3.24
-          # expands `%{deps}` with a leading `./` (ocaml/dune#15156), which ppx_css's
-          # css_inliner turns into `include ./app__generated` and breaks bonsai_web.
-          # Drop the pin once a ppx_css preview basenames its input.
-          dune = "3.22.2+ox";
+          # Unpinned since OxCaml 5.4: the oxcaml repo requires upstream dune >= 3.24.2
+          # (the 5.4 sources declare `(lang dune 3.23)`), and ppx_css 133.03's css_inliner
+          # basenames its input, so dune 3.24's `./`-prefixed `%{deps}` (ocaml/dune#15156)
+          # no longer breaks bonsai_web.
+          dune = "*";
           core = "*";
           bonsai = "*";
           bonsai_web = "*";
