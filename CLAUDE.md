@@ -69,7 +69,10 @@ Six dune units, layered bottom-up:
   executable via the `javascript_files` stanza and exposes its exports on
   `globalThis.__fb`.
 - `src/core/` (`avalon_core`) — pure, JS-free game logic (roles, derived game state,
-  achievements). This is the only unit-tested layer (`test/`).
+  achievements). This is the only unit-tested layer (`test/`), so pure logic the client
+  runtime needs tested lives here too: user-facing error text (`api_error`, `auth_error`),
+  the email shape check (`email`), stats formatting (`stats_format`), the total
+  float-to-int conversion (`numeric`).
 - `src/` (`avalon`) — the client runtime, **unwrapped** library so components refer to
   `State`, `Api`, etc. by bare name: `ffi` (fetch/promise/window helpers), `parse`
   (Firestore JS objects → typed model), `api` (REST client), `state` (the reactive store),
