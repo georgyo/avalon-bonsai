@@ -30,22 +30,31 @@ dune build --profile release bin/main.bc.js bin/index.html
 # 1. start the static server
 node tests/e2e/serve.cjs        # listens on :8123
 
-# 2. drive a game (uses Playwright's bundled Chromium; or set CHROME=/path/to/chrome)
+# 2. drive a game (uses Playwright's bundled browser; or set BROWSER_PATH=/path/to/binary)
 PLAYWRIGHT=/path/to/node_modules/playwright \
+BROWSER=chromium \
 SHOTS_DIR=/tmp/avalon-e2e \
 MODE=good \
 node tests/e2e/play.cjs
 ```
 
+`BROWSER` picks the engine: `chromium` (the default), `webkit` or `firefox`; anything else
+exits 2. Run `webkit` as well as `chromium` before trusting a change to the vendored shims
+or the jsoo link flags: Chromium and Firefox have a native `Temporal`, so only WebKit goes
+through the bundled polyfill the way Safari does, and a missing or broken polyfill shows
+up only there, as a blank page (the run fails at the login screen and lists the
+`"unknown zone"` page error). `BROWSER_PATH` launches a specific executable instead of the
+one Playwright bundles for that engine (`CHROME` is still honoured for Chromium).
+
 Playwright is not a dependency of this repository and nothing here pins a version. Install
 it once outside the tree (for example `npm install playwright && npx playwright install
-chromium` in a scratch directory) and point `PLAYWRIGHT` at that install's
+chromium webkit firefox` in a scratch directory) and point `PLAYWRIGHT` at that install's
 `node_modules/playwright`; it can be left unset when `playwright` is resolvable from
 `tests/e2e` (a parent `node_modules`, or `NODE_PATH`). `URL` overrides the page `play.cjs`
 loads (default `http://localhost:8123/index.html`).
 
 A full-page screenshot of the end-game dialog is written to `$SHOTS_DIR/endgame.png`
-(default `/tmp/avalon-e2e`). A run that fails also writes `fail-<PLAYER>.png` for each of
+(default `/tmp/avalon-e2e`). A run that fails also writes `fail-<NAME>.png` for each of
 the five pages, taken before any cleanup.
 
 ## Notes
@@ -70,7 +79,7 @@ the five pages, taken before any cleanup.
   server's own message when it rejects a join.
 - The exit status is 0 only when the expected side won and no app-level failure was seen.
   "Game Canceled", the other side winning, a failed setup step or an exhausted tick
-  budget exit 1; an unknown `MODE` exits 2 before anything is launched.
+  budget exit 1; an unknown `MODE` or `BROWSER` exits 2 before anything is launched.
 - App-level failures are uncaught page errors, anything the app logs with
   `console.error` (it reports malformed server data that way rather than throwing), an
   API response with status 400 or above, and an API request that fails outright. They are

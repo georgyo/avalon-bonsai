@@ -16,27 +16,32 @@
 // Exit status: 0 only if the expected side won and no app-level failure was seen (uncaught
 // page errors, console.error output from the app, failed or 4xx/5xx API calls); 1 for
 // anything else ("Game Canceled", the wrong winner, a setup step failing, the tick budget
-// running out); 2 for a bad MODE value. On the way out it leaves the lobby (canceling a
-// game that is still running) and always closes the browser.
+// running out); 2 for a bad MODE/BROWSER value. On the way out it leaves the lobby
+// (canceling a game that is still running) and always closes the browser.
 //
 // Usage:
 //   node tests/e2e/serve.cjs &              # in one terminal (serves _build/default/bin)
 //   PLAYWRIGHT=/path/to/playwright \
-//   CHROME=/path/to/chrome \
+//   BROWSER=chromium \
 //   MODE=good node tests/e2e/play.cjs
 //
 // PLAYWRIGHT defaults to the playwright package resolvable from this script's directory
-// (or NODE_PATH); CHROME, if unset, uses Playwright's bundled browser. VERBOSE=1 also
-// prints the console lines that were filtered out as noise.
+// (or NODE_PATH). BROWSER picks the engine: chromium (default), webkit or firefox. WebKit
+// is the one without a native Temporal, so it is the engine that exercises the vendored
+// polyfill the way Safari does. BROWSER_PATH, if set, is the executable to launch instead
+// of Playwright's bundled browser (CHROME is the older, Chromium-only spelling). VERBOSE=1
+// also prints the console lines that were filtered out as noise.
 
 const MODE = process.env.MODE || 'good';
+const BROWSER = process.env.BROWSER || 'chromium';
 // Checked before Playwright is even loaded: a typo must not start a run against production.
 function usage(msg) { console.error(msg); process.exit(2); }
 if (!['good', 'evil'].includes(MODE)) usage(`MODE must be "good" or "evil", got "${MODE}"`);
+if (!['chromium', 'webkit', 'firefox'].includes(BROWSER)) usage(`BROWSER must be chromium, webkit or firefox, got "${BROWSER}"`);
 
 const PW = process.env.PLAYWRIGHT || 'playwright';
-const { chromium } = require(PW);
-const CHROME = process.env.CHROME || undefined;
+const engine = require(PW)[BROWSER];
+const BROWSER_PATH = process.env.BROWSER_PATH || (BROWSER === 'chromium' && process.env.CHROME) || undefined;
 const URL = process.env.URL || 'http://localhost:8123/index.html';
 const API = 'https://api.avalon.onl/api/'; // src/api.ml [api_base]
 const SHOTS = process.env.SHOTS_DIR || '/tmp/avalon-e2e';
@@ -234,12 +239,13 @@ async function leaveLobby(page, who) {
 
 async function main() {
   const fs = require('fs'); fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch({ headless: true, executablePath: CHROME });
+  const browser = await engine.launch({ headless: true, executablePath: BROWSER_PATH });
   const pages = []; const errs = []; const noise = []; const late = [];
   let sink = errs; // switched to [late] once the verdict is in, so cleanup cannot change it
   let ended = false; let outcome = ''; let fatal = null;
   try {
     try {
+      log(`${BROWSER} ${browser.version()}, MODE=${MODE}`);
       for (let i = 0; i < NAMES.length; i++) {
         const ctx = await browser.newContext(); const p = await ctx.newPage(); const who = NAMES[i];
         p.setDefaultTimeout(5000); // no stray probe may hang for Playwright's default 30 s
