@@ -51,6 +51,10 @@ module Derived : sig
   val game : t -> Game.t option
   val role : t -> role_doc option
   val is_game_in_progress : t -> bool
+
+  (** The browser-tab title for the screen the model puts up, or [None] to leave the title
+      as it is; see {!Avalon_core.Session.document_title}. *)
+  val document_title : t -> string option
 end
 
 (** The current model snapshot. *)

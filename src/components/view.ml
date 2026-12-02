@@ -20,6 +20,18 @@ let app (local_ graph) =
   let toolbar = Toolbar.game_toolbar graph in
   (* registers the event modals (start/mission-result/end-game) into the top layer *)
   Modals.modals graph;
+  (* The tab title follows the screen, whichever way the model got there (leaving, being
+     kicked and logging out included), instead of being set by the one event of connecting
+     to a lobby. *)
+  Bonsai.Edge.on_change
+    (let%arr m = State.value () in
+     D.document_title m)
+    ~equal:[%equal: string option]
+    ~callback:
+      (Bonsai.return (function
+        | None -> Effect.Ignore
+        | Some title -> eff (fun () -> Ffi.set_document_title title)))
+    graph;
   let%arr m = State.value ()
   and login
   and lobby_sel

@@ -120,6 +120,13 @@ module Derived = struct
   ;;
 
   let selected_role_list (m : t) = Avalonlib.selected_role_names m.selected_roles
+
+  let document_title (m : t) =
+    Session.document_title
+      ~settled:(Option.is_none m.connection_error && initialized m)
+      ~user:m.user
+      ~lobby:(if is_in_lobby m then Option.map m.lobby ~f:(fun l -> l.name) else None)
+  ;;
 end
 
 (* ---- the Var and basic accessors ---- *)
@@ -296,14 +303,9 @@ let lobby_doc_updated snap =
            in
            let m = update_player_list ~users:new_data.users ~notify:false m in
            let m = update_seating ~game:new_data.game m in
-           let m =
-             if List.is_empty new_data.game.roles
-             then m
-             else update_roles ~roles:new_data.game.roles m
-           in
-           Ffi.set_document_title
-             (sprintf "Avalon - %s - %s" lob.name (Derived.user_name m));
-           m
+           if List.is_empty new_data.game.roles
+           then m
+           else update_roles ~roles:new_data.game.roles m
          in
          let final =
            match old_data with
