@@ -121,8 +121,9 @@ val error_text : string -> Vdom.Node.t
     the page announced (as [error_text] does). *)
 val alert_attrs : Vdom.Attr.t list
 
-(** A styled, touch-capable hover tooltip attribute (toplayer), for use in place of a bare
-    [title=] attribute. *)
+(** A styled hover tooltip attribute (toplayer), for use in place of a bare [title=]
+    attribute. Hover only: a tap does not open it, and keyboard and screen-reader users
+    cannot reach it, so it must not be the only way to some information. *)
 val tooltip_text : string -> Vdom.Attr.t
 
 (** A Vuetify-style tab strip: one button per label, the [active]-index tab gets the

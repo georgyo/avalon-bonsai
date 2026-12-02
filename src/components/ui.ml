@@ -524,9 +524,10 @@ let error_text error =
   else {%html|<div *{Style.field_error :: alert_attrs}>#{error}</div>|}
 ;;
 
-(* A styled, touch-capable hover tooltip (toplayer), replacing bare [title=] attributes:
-   it renders a real positioned box that also works on tap, unlike the native browser
-   title. *)
+(* A styled hover tooltip (toplayer), replacing bare [title=] attributes. Hover only: it
+   opens on pointerenter (after 200 ms) and closes on pointerleave, so a tap never opens
+   it, and keyboard and screen-reader users cannot reach it. Never make it the only way to
+   some information. *)
 let tooltip_text (s : string) : Vdom.Attr.t =
   Bonsai_web_toplayer.tooltip ~show_delay:(Time_ns.Span.of_ms 200.) (N.text s)
 ;;

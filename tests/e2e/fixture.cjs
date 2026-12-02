@@ -838,10 +838,32 @@ const VIEWS = [
       await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
       await v.sees(['MERLIN', 'PERCIVAL', 'LOYAL FOLLOWER', 'MORGANA', 'EVIL MINION']);
       await v.lacks(['MORDRED', 'OBERON']);
+      // each role's description is a tap away, as in the lobby (a hover tooltip was the
+      // only way, out of reach on touch and keyboard)
+      await v.count(v.button(/^About /), 5, 'role info buttons');
     },
     then: async v => {
+      await v.press(v.button('About MORGANA'));
+      await v.sees('Morgana appears indistinguishable from Merlin to Percival.', v.dialog);
+      await v.dialogNamed('MORGANA');
+      await v.pressOutside();
+      await v.gone(v.dialog, 'the role dialog');
+      // and a key press away
+      await v.page.getByRole('button', { name: 'About PERCIVAL', exact: true }).focus();
+      await v.key('Enter');
+      await v.dialogNamed('PERCIVAL');
+      await v.key('Escape');
+      await v.gone(v.dialog, 'the role dialog');
       await v.press(v.exact('Players'));
       await v.sees(['CARL', 'DAVE']);
+      // a role dialog open when the game ends goes with the board
+      await v.press(v.exact('Roles'));
+      await v.press(v.button('About MERLIN'));
+      await v.dialogNamed('MERLIN');
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.dialogNamed('Game over');
+      await v.count(v.dialog, 1, 'open dialog');
+      await v.lacks('Merlin sees all evil people');
     } },
   { name: 'game-proposal-after-rejection', scene: 'game-proposal-after-rejection',
     check: async v => {
