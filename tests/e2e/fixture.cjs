@@ -571,6 +571,8 @@ const VIEWS = [
       await v.shown(v.page.locator('.lobby-name', { hasText: LOBBY }), 'the toolbar lobby name');
       await v.lacks('Special Roles Available');
       await v.count(v.button('Start Game'), 0, 'Start Game button');
+      // the start option can be set while the lobby fills
+      await v.count(v.checkbox('In-game log'), 1, 'the In-game log option');
     } },
   { name: 'lobby-admin-5', scene: 'lobby-admin-5',
     check: async v => {
@@ -592,12 +594,13 @@ const VIEWS = [
       await v.press(v.button('Move BOB up'));
       await until('BOB in the first seat', async () => /BOB/.test(await v.page.locator('.v-list-item').first().innerText()), TIMEOUT);
       await v.press(v.checkbox('MORDRED'));
+      await v.press(v.checkbox('In-game log'));
       await v.press(v.button('Start Game'));
       await v.called('startGame', {
         lobby: LOBBY,
         playerList: ['BOB', 'ALICE', 'CARL', 'DAVE', 'EVE'],
         roles: ['MERLIN', 'PERCIVAL', 'MORGANA', 'MORDRED'],
-        options: { inGameLog: false },
+        options: { inGameLog: true },
       });
       await v.enabled(v.button('Start Game'), 'Start Game');   // the offline failure released it
     } },
@@ -785,6 +788,7 @@ const VIEWS = [
       await v.sees(['Players', 'Special Roles Available', '5 players: 3 good, 2 evil', 'Waiting for ALICE to start game...']);
       await v.count(v.button(/^(Start Game|Kick |Move )/), 0, 'admin-only buttons');
       await v.count(v.checkbox('MERLIN'), 0, 'role checkboxes');
+      await v.count(v.checkbox('In-game log'), 0, 'the In-game log option (a start option)');
       await v.count(v.button(/^About /), 6, 'role info buttons');
     } },
   { name: 'lobby-member-10', scene: 'lobby-member-10',

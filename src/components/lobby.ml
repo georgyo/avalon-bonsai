@@ -430,11 +430,19 @@ let game_lobby (local_ graph) =
     | Some reason ->
       card ~attrs:[ Ui.info_card ] [ card_text ~attrs:[ Ui.center ] [ reason ] ]
   in
-  let log_attrs =
-    [ A.type_ "checkbox"
-    ; A.checked_prop in_game_log
-    ; A.on_click (fun _ -> set_in_game_log (not in_game_log))
-    ]
+  (* A start option, so the admin's alone: only the admin's choice is sent when the game
+     starts, and anybody else's box would do nothing. Offered while the lobby fills, too. *)
+  let log_option =
+    if D.is_admin m
+    then (
+      let log_attrs =
+        [ A.type_ "checkbox"
+        ; A.checked_prop in_game_log
+        ; A.on_click (fun _ -> set_in_game_log (not in_game_log))
+        ]
+      in
+      {%html|<label *{[ Style.checkbox_row ]}><input *{log_attrs} />#{" In-game log"}</label>|})
+    else N.none
   in
   {%html|
     <div *{[ Ui.container ]}>
@@ -448,7 +456,7 @@ let game_lobby (local_ graph) =
       </div>
       %{counts}
       <div *{[ Ui.row; Ui.center; Ui.pt_2 ]}>%{start_area}</div>
-      <label *{[ Style.checkbox_row ]}><input *{log_attrs} />#{" In-game log"}</label>
+      %{log_option}
       <div *{[ Ui.col; Ui.center; Ui.pt_6 ]}>%{feedback_link "Send feedback"}</div>
     </div>
   |}
