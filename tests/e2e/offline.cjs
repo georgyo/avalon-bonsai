@@ -143,9 +143,12 @@ function world({ api = {}, mailcheck, emailLink, docs = {}, firestore: firestore
       return false;
     }
     if (done === false) return false;
-    requests.push(seen);
-    await done;
-    return true;
+    requests.push(seen);   // before the answer: a held one may take a while
+    // A handler may also decline asynchronously (the Firestore stand-in's is async, so
+    // it declines with a promise of false); such a request is a leak too.
+    if ((await done) !== false) return true;
+    requests.splice(requests.indexOf(seen), 1);
+    return false;
   };
   return {
     intercept,
@@ -556,7 +559,18 @@ const SCENARIOS = [
 const expectedConsoleError = text =>
   /Failed to load resource|net::ERR_|Cross-Origin Request Blocked|due to access control checks|XMLHttpRequest cannot load|Fetch API cannot load/i.test(text);
 
+// A request the mocks decline must come back as declined (hermetic.cjs then aborts it
+// and reports a leak), also when the Firestore stand-in declines it asynchronously.
+async function checkDeclines() {
+  const route = { request: () => ({ method: () => 'POST', postData: () => '', headers: () => ({}) }),
+    fulfill: async () => { throw new Error('fulfilled'); }, abort: async () => { throw new Error('aborted'); } };
+  for (const url of [`https://${FIRESTORE}/google.firestore.v1.Firestore/Write/channel?VER=8`, `https://${AUTH}/v1/accounts:delete`]) {
+    if (await world({}, 'http://127.0.0.1').intercept(route, new URL(url)) !== false) throw new Error(`the mocks do not decline ${url}`);
+  }
+}
+
 (async () => {
+  await checkDeclines();
   const h = await launch([BUNDLE_DIR, WEB_DIR], { mockedHosts: [AUTH, API, MAILCHECK, FIRESTORE] });
   console.log(`client bundle on ${h.engine} ${h.version}: ${h.origin}`);
   const tests = SCENARIOS.filter(s => !ONLY || ONLY.test(s.name)).map(scenario => ({
