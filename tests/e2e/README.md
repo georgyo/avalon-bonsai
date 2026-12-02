@@ -9,9 +9,11 @@ Playwright-driven browser tests, in two kinds:
   scene harness, and the real bundle's sign-in and pre-lobby flows on a mocked network.
   See [Hermetic tests](#hermetic-tests-no-backend) below.
 
-> The pure game logic (role sizing, game-state derivation, the achievement/badge engine)
-> is covered by the native unit tests in `test/` — run `dune runtest`. Those need no
-> browser and no network.
+> The pure logic in `src/core/` (role sizing, game-state derivation, the
+> achievement/badge engine, the snapshot transitions and session problems, error texts)
+> is covered by the native unit tests in `test/`, which also check the
+> Content-Security-Policy hashes in `web/index.html` — run `dune runtest test`. Those
+> need no browser and no network.
 
 ## Files
 

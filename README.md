@@ -38,9 +38,11 @@ extjs/temporal/  temporal_shim — vendored Temporal polyfill (core's jsoo timez
                  needs it on browsers without native Temporal, i.e. Safari/iOS)
 test/            avalon_tests — inline_test suites over avalon_core
 tests/smoke/     network-free Node smoke test of the built bundle
-tests/e2e/       Playwright tests against the live backend, and a static file server
+tests/e2e/       Playwright tests: against the live backend, and two hermetic suites (the
+                 scene harness, the bundle on a mocked network); a static file server
 bin/
   main.ml          entry point
+harness/         offline scene harness: the real UI on fabricated models (test-only)
 web/
   index.html       loads the Roboto and FontAwesome fonts, the global CSS, and the bundle
 ```
@@ -165,6 +167,15 @@ bundle CI deploys:
 ```
 node --check _build/default/bin/main.bc.js
 node tests/smoke/bundle.cjs _build/default/bin/main.bc.js
+```
+
+Two Playwright suites drive every screen in a real browser without leaving the machine
+(see `tests/e2e/README.md`; CI runs both in Chromium and WebKit):
+
+```
+dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
+node tests/e2e/fixture.cjs   # the scene harness: 90 views x desktop and phone, ~2 min
+node tests/e2e/offline.cjs   # the real bundle on a mocked network: 26 scenarios, ~75 s
 ```
 
 ## Run

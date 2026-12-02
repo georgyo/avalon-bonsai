@@ -57,11 +57,14 @@ maintenance commands are flake apps, not scripts in the tree: `nix flake show` l
 
 E2E tests (Playwright, see `tests/e2e/README.md`; they need the release bundle):
 `play.cjs` hits the live production backend and creates real lobbies/games;
-`fixture.cjs` (every screen, on the scene harness) and `offline.cjs` (the real bundle on a
-mocked network) run fully offline.
+`fixture.cjs` (every screen, on the scene harness: 90 views, each on a desktop and a
+phone viewport, about 2 min) and `offline.cjs` (the real bundle on a mocked network,
+Firestore's Listen stream included: 26 scenarios, about 75 s) run fully offline. CI runs
+both in Chromium and WebKit (the `e2e` flake check, `nix build .#checks.x86_64-linux.e2e`).
 
 Deployment: every push to `master` publishes the Nix-built bundle to GitHub Pages at
-`https://ocaml.avalon.onl` (the `deploy-pages` job in `.github/workflows/nix.yml`).
+`https://ocaml.avalon.onl` (the `deploy-pages` job in `.github/workflows/nix.yml`, once
+the `nix-build` and `e2e` jobs have passed).
 
 ## Hard build rules
 
@@ -104,8 +107,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   `main.bc.js` (`extjs/third-party-notices.sh`). Third-party code that reaches the bundle
   without a licence file the script can collect needs a stanza in
   `extjs/licenses/EXTRA_NOTICES.txt`.
-- `dune fmt` reflows files via promotion — accept its output. It skips
-  `src/components/ui.mli` (pre-existing ocamlformat warning 50); that's known.
+- `dune fmt` reflows files via promotion — accept its output.
 
 ## Architecture
 

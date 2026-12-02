@@ -117,7 +117,8 @@ jobs:
       - name: Build the flake (client bundle, unit tests, dev-profile check, bundle smoke test)
         # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
         # `dune build @check`, so this builds, tests, and holds the JS layers to the
-        # warnings-as-errors a plain `dune build` applies (the release build does not).
+        # warnings-as-errors a plain `dune build` applies (the release build makes only
+        # warning 70 and the unused-code set fatal).
         # doInstallCheck = true then syntax-checks the installed main.bc.js and loads it in
         # Node (tests/smoke/bundle.cjs), so a bundle that does not parse, or whose embedded
         # shims did not survive js_of_ocaml, fails here and never reaches deploy-pages.
