@@ -147,7 +147,7 @@ let app (local_ graph) =
             [ card_title [ N.text "Connection problem" ]
             ; card_text [ N.text problem.message ]
             ; div
-                ~attrs:[ Ui.actions ]
+                ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.pt_2 ]
                 (btn ~on_click:(eff (fun () -> Ffi.reload_page ())) [ N.text "Reload" ]
                  :: ways_out)
             ]
@@ -157,7 +157,9 @@ let app (local_ graph) =
       then
         div
           ~attrs:[ Ui.container; Ui.center; Ui.fill ]
-          [ {%html|<div *{[ Ui.spinner_lg ]}></div>|}; div ~attrs:[ Ui.mt_4 ] ways_out ]
+          [ {%html|<div *{[ Ui.spinner_lg ]}></div>|}
+          ; div ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.mt_4 ] ways_out
+          ]
       else if not (D.is_logged_in m)
       then div ~attrs:[ Ui.container; Ui.center ] [ login ]
       else (
