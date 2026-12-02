@@ -555,7 +555,7 @@ const SCENARIOS = [
 
 // The noise of running without a backend: the browser reporting each request a scenario
 // failed on purpose. (The Firestore SDK reporting that it cannot connect is not noise:
-// only a scenario that cuts Firestore off expects it, see [FIRESTORE_DOWN].)
+// only the scenario that cuts Firestore off expects it, see its [expectErrors].)
 const expectedConsoleError = text =>
   /Failed to load resource|net::ERR_|Cross-Origin Request Blocked|due to access control checks|XMLHttpRequest cannot load|Fetch API cannot load/i.test(text);
 
@@ -571,7 +571,7 @@ async function checkDeclines() {
 
 (async () => {
   await checkDeclines();
-  const h = await launch([BUNDLE_DIR, WEB_DIR], { mockedHosts: [AUTH, API, MAILCHECK, FIRESTORE] });
+  const h = await launch([BUNDLE_DIR, WEB_DIR], { mockedHosts: [FIRESTORE] });
   console.log(`client bundle on ${h.engine} ${h.version}: ${h.origin}`);
   const tests = SCENARIOS.filter(s => !ONLY || ONLY.test(s.name)).map(scenario => ({
     name: scenario.name,

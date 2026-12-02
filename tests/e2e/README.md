@@ -147,7 +147,7 @@ A run is confined by two independent guards, and fails if either is hit:
    connection and reports it. That catches what request interception does not see
    (WebSockets, preconnects). Firefox's own update check to `mozilla.org` is refused the
    same way, but is not held against the page. Nor are connections the browser opens on
-   its own to a host the suite mocks (WebKit and Firefox do, around Firestore's
+   its own to the Firestore host `offline.cjs` mocks (WebKit and Firefox do, around its
    long-held requests): a refused connection carries nothing, and the requests
    themselves are held to guard 1. `VERBOSE=1` lists them.
 
