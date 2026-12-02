@@ -26,6 +26,8 @@ module Style =
   .checkbox_row { display: flex; align-items: center; justify-content: center; gap: 6px; color: #e0f7fa; padding-top: 16px; }
   .hint_on_dark { color: rgba(255,255,255,0.65); }
   .on_dark { color: #e0f7fa; }
+  /* gold: a warning that reads on the indigo page */
+  .warning_on_dark { color: #f9a825; text-align: center; margin: 0 0 8px; }
   /* the shareable lobby code: the one thing the host needs to read out / long-press */
   .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; -webkit-user-select: all; user-select: all; }
   /* drag-to-reorder (toplayer/drag_and_drop) affordances */
@@ -549,6 +551,27 @@ let game_lobby (local_ graph) =
       {%html|<div *{[ Ui.row; Ui.center ]}><p *{[ Ui.text_h6; Style.on_dark ]}>%{textf "%d players: %d good, %d evil" num_players (num_players - num_evil) num_evil}</p></div>|}
     else N.none
   in
+  (* The server deals each team the first of the ticked roles in catalog order, as many as
+     it has seats, and nothing tells the players what it left out: say so while the admin
+     can still untick something. Advice only, the game can start as it is. *)
+  let dropped_warning =
+    let dropped =
+      Avalonlib.dropped_roles
+        ~num_players
+        ~selected:(Avalonlib.selected_role_names m.selected_roles)
+    in
+    if D.is_admin m && valid_team_size && not (List.is_empty dropped)
+    then (
+      let text =
+        sprintf
+          "%s will be left out: a %d-player game has only %d evil seats."
+          (Util.join_with_and dropped)
+          num_players
+          num_evil
+      in
+      {%html|<p *{Ui.caption :: Style.warning_on_dark :: Ui.alert_attrs}>%{fa "fas" "fa-triangle-exclamation"} #{text}</p>|})
+    else N.none
+  in
   let start_area =
     match reason_not_start with
     | None ->
@@ -585,6 +608,7 @@ let game_lobby (local_ graph) =
         %{roles_col}
       </div>
       %{counts}
+      %{dropped_warning}
       <div *{[ Ui.row; Ui.center; Ui.pt_2 ]}>%{start_area}</div>
       %{log_option}
       <div *{[ Ui.col; Ui.center; Ui.pt_6 ]}>%{feedback_link "Send feedback"}</div>

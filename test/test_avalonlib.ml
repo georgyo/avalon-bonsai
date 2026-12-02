@@ -222,3 +222,59 @@ let%test_unit "lobby codes are three capital letters" =
          ; {|"XK " -> false Lobby code is 3 letters (A-Z)|}
          ])
 ;;
+
+(* The server's makeTeam: per team, the selected roles in catalog order, up to the seats. *)
+let%test_unit "dropped_roles names the roles the server will leave out" =
+  let defaults = [ "MERLIN"; "PERCIVAL"; "MORGANA" ] in
+  let all_evil = [ "MORGANA"; "MORDRED"; "OBERON"; "ASSASSIN" ] in
+  let dropped num_players selected =
+    sprintf
+      "%2d %s -> %s"
+      num_players
+      (String.concat ~sep:"," selected)
+      (String.concat ~sep:"," (Avalonlib.dropped_roles ~num_players ~selected))
+  in
+  [%test_result: string]
+    (lines
+       [ dropped 5 (List.map Avalonlib.selectable_roles ~f:(fun r -> r.name))
+       ; dropped 6 (defaults @ [ "MORDRED"; "ASSASSIN" ])
+       ; dropped 7 all_evil
+       ; dropped 9 all_evil
+       ; dropped 10 all_evil
+       ; dropped 5 defaults
+       ; dropped 10 defaults
+       ; dropped 4 all_evil
+       ; dropped 11 all_evil
+       ; (* a filler the client still sends takes its seat, but is not reported *)
+         dropped 5 [ "MORGANA"; "EVIL MINION"; "ASSASSIN" ]
+       ; dropped 5 [ "MORGANA"; "MORDRED"; "EVIL MINION" ]
+       ])
+    ~expect:
+      (lines
+         [ " 5 MERLIN,PERCIVAL,MORGANA,MORDRED,OBERON,ASSASSIN -> OBERON,ASSASSIN"
+         ; " 6 MERLIN,PERCIVAL,MORGANA,MORDRED,ASSASSIN -> ASSASSIN"
+         ; " 7 MORGANA,MORDRED,OBERON,ASSASSIN -> ASSASSIN"
+         ; " 9 MORGANA,MORDRED,OBERON,ASSASSIN -> ASSASSIN"
+         ; "10 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; " 5 MERLIN,PERCIVAL,MORGANA -> "
+         ; "10 MERLIN,PERCIVAL,MORGANA -> "
+         ; " 4 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; "11 MORGANA,MORDRED,OBERON,ASSASSIN -> "
+         ; " 5 MORGANA,EVIL MINION,ASSASSIN -> ASSASSIN"
+         ; " 5 MORGANA,MORDRED,EVIL MINION -> "
+         ])
+;;
+
+(* The lobby's warning speaks of evil seats only: the good team always has more seats than
+   there are good roles to choose. *)
+let%test_unit "only evil roles can be left out" =
+  let selectable = List.map Avalonlib.selectable_roles ~f:(fun r -> r.name) in
+  let teams =
+    List.concat_map (List.range 5 11) ~f:(fun num_players ->
+      List.map (Avalonlib.dropped_roles ~num_players ~selected:selectable) ~f:(fun name ->
+        Types.team_to_string (Map.find_exn Avalonlib.role_map name).team))
+  in
+  [%test_result: string list]
+    (List.dedup_and_sort teams ~compare:String.compare)
+    ~expect:[ "evil" ]
+;;

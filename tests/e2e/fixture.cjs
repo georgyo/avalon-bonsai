@@ -616,6 +616,24 @@ const VIEWS = [
       });
       await v.enabled(v.button('Start Game'), 'Start Game');   // the offline failure released it
     } },
+  { name: 'lobby-roles-overflow', scene: 'lobby-admin-5',
+    check: async v => {
+      // more special evil roles than evil seats: the admin is told which the server will
+      // leave out (the last in the catalog, ASSASSIN first), and may start anyway
+      await v.press(v.checkbox('MORDRED'));
+      await v.lacks('will be left out');   // MORGANA and MORDRED: two for two seats
+      await v.press(v.checkbox('ASSASSIN'));
+      const warning = 'ASSASSIN will be left out: a 5-player game has only 2 evil seats.';
+      await v.shown(v.page.getByRole('alert').filter({ hasText: warning }), 'the warning');
+      await v.press(v.checkbox('OBERON'));
+      await v.sees('OBERON and ASSASSIN will be left out');
+      await v.enabled(v.button('Start Game'), 'Start Game');
+    },
+    then: async v => {
+      await v.press(v.checkbox('OBERON'));
+      await v.press(v.checkbox('MORDRED'));
+      await v.lacks('will be left out');
+    } },
   { name: 'lobby-seat-keyboard', scene: 'lobby-admin-5',
     check: async v => {
       // the focus stays with the player being moved: pressing on walks them down the

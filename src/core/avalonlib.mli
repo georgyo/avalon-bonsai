@@ -41,3 +41,9 @@ val is_lobby_code : string -> bool
 (** Why [code] cannot become a lobby code by typing on, or [None]: a partly typed code
     ("XK") is no error, only not yet a code (see [is_lobby_code]). *)
 val lobby_code_error : string -> string option
+
+(** The special roles of [selected] (the roles a [/startGame] sends) that the server will
+    leave out of a [num_players] game, in catalog order: per team it deals the first of
+    the selected roles in catalog order, as many as the team has seats, and fillers to the
+    rest. ASSASSIN, last in the catalog, is the first to go. [[]] outside 5..10 players. *)
+val dropped_roles : num_players:int -> selected:string list -> string list

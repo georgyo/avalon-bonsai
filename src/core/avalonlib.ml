@@ -142,3 +142,18 @@ let lobby_code_error (code : string) : string option =
   then None
   else Some "Lobby code is 3 letters (A-Z)"
 ;;
+
+(* ---- what the server deals (makeTeam in server/avalon-server.ts) ---- *)
+
+let dropped_roles ~num_players ~(selected : string list) : string list =
+  match get_num_evil_for_game_size num_players with
+  | None -> []
+  | Some num_evil ->
+    let overflow team ~seats =
+      List.filter roles ~f:(fun r ->
+        equal_team r.team team && List.mem selected r.name ~equal:String.equal)
+      |> Fn.flip List.drop seats
+      |> List.filter_map ~f:(fun r -> if r.filler then None else Some r.name)
+    in
+    overflow Evil ~seats:num_evil @ overflow Good ~seats:(num_players - num_evil)
+;;
