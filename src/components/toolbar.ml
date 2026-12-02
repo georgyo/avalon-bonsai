@@ -185,16 +185,28 @@ let quit_button (local_ graph) =
 (* ---- GameToolbar ---- *)
 let game_toolbar (local_ graph) =
   let view_role = view_role_button graph in
-  let quit = quit_button graph in
-  let%arr m = State.value ()
-  and view_role
-  and quit in
-  let lobby_named =
+  let in_lobby =
+    let%arr m = State.value () in
+    Option.is_some m.user
+    &&
     match m.lobby with
     | Some l -> not (String.is_empty l.name)
     | None -> false
   in
-  if lobby_named && Option.is_some m.user
+  (* The Quit button, and its dialog, exist only while the bar is a lobby's: a dialog left
+     open when the player is kicked or the lobby goes away closes with it, instead of
+     offering to leave a lobby the player is no longer in, and the next lobby starts with
+     a fresh one. *)
+  let quit =
+    match%sub in_lobby with
+    | true -> Ui.reset_on_deactivate quit_button graph
+    | false -> Bonsai.return N.none
+  in
+  let%arr m = State.value ()
+  and view_role
+  and in_lobby
+  and quit in
+  if in_lobby
   then (
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|

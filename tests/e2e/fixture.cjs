@@ -340,6 +340,20 @@ const VIEWS = [
     } },
 
   // -- choosing a lobby --
+  { name: 'login-fresh-after-a-session', scene: 'login',
+    check: async v => {
+      // the login card starts afresh after a session, not on the "check your email" of
+      // the sign-in before it
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.page.evaluate(() => __scene('lobby-select'));   // signed in (by the link, in another tab)
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.page.evaluate(() => __scene('login'));          // and signed out again
+      await v.shown(v.page.locator('input[type="email"]'), 'the email field');
+      await v.lacks('Check your email');
+    } },
   { name: 'lobby-select', scene: 'lobby-select',
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
@@ -426,6 +440,23 @@ const VIEWS = [
     } },
 
   // -- the lobby --
+  { name: 'lobby-select-afresh', scene: 'lobby-select',
+    check: async v => {
+      // back from a lobby, the picker shows its name form again, not the join form it
+      // was left on
+      await v.press(v.button('Join Lobby'));
+      await v.shown(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.sees('Waiting for ALICE to start game...');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.gone(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      // the next account to sign in on this tab gets its own name, not the last one's
+      await v.page.evaluate(() => __scene('login'));
+      await v.shown(v.exact('Login'), 'the login card');
+      await v.page.evaluate(() => __scene('lobby-select-new'));
+      await v.value('input[placeholder="Your Name"]', '');
+    } },
   { name: 'lobby-admin-1', scene: 'lobby-admin-1',
     check: async v => {
       await v.sees(['Players', 'Need at least 5 players']);
@@ -503,6 +534,26 @@ const VIEWS = [
       await v.press(v.checkbox('MORDRED'));   // the page is usable again
       await until('MORDRED ticked', () => v.checkbox('MORDRED').isChecked(), TIMEOUT);
     } },
+  { name: 'lobby-dialog-gone-with-the-lobby', scene: 'lobby-member-5',
+    check: async v => {
+      // a role dialog left open when the game starts goes with the lobby, instead of
+      // staying up over the board, where it could pass for the player's own role
+      await v.press(v.button('About MORGANA'));
+      await v.dialogNamed('MORGANA');
+      await v.page.evaluate(() => __scene('game-start-dialog'));
+      await v.dialogNamed('Game started');
+      await v.count(v.dialog, 1, 'open dialog');
+      await v.press(v.button('View Role', v.dialog));
+      await v.sees('Your role is MERLIN.', v.sheet);
+      await v.press(v.button('Close', v.sheet));
+      await v.count(v.dialog, 0, 'open dialogs');
+      await v.lacks('Morgana appears');
+      // nor does it come back with the lobby
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.sees('Waiting for ALICE to start game...');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
+    } },
   { name: 'lobby-quit-dialog', scene: 'lobby-admin-5',
     check: async v => {
       await v.press(v.quitButton);
@@ -517,6 +568,21 @@ const VIEWS = [
       await v.press(v.quitButton);
       await v.press(v.button('Leave Lobby', v.dialog));
       await v.called('leaveLobby', { lobby: LOBBY });
+    } },
+  { name: 'lobby-quit-dialog-kicked', scene: 'lobby-member-5',
+    check: async v => {
+      // kicked (or the lobby deleted) with the Quit dialog open: the dialog goes with the
+      // lobby's toolbar, rather than offer to leave a lobby the player is no longer in
+      await v.press(v.quitButton);
+      await v.dialogNamed('Leave Lobby?');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.count(v.dialog, 0, 'open dialogs');
+      // and the next lobby's Quit starts closed
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.shown(v.quitButton, 'the Quit button');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
     } },
   { name: 'lobby-toast', scene: 'lobby-admin-5',
     check: async v => {

@@ -7,7 +7,8 @@ module Session = Avalon_core.Session
 module N = Vdom.Node
 
 (** The application root: picks which screen to show (login / lobby-select / lobby / game)
-    from {!State}, mounts the toolbar and event modals, and starts the Bonsai app.
+    from {!State}, mounts it (only that one: see [screen]) along with the toolbar and
+    event modals, and starts the Bonsai app.
 
     The screens themselves live in their own component modules — {!Login}, {!Lobby},
     {!Game_board}, {!Toolbar}, {!Modals} — built from the shared helpers and style
@@ -109,11 +110,45 @@ let ways_out (local_ graph) =
       ])
 ;;
 
+(* The screen under the toolbar. Exactly one is mounted at a time: like the Vue client's
+   [v-if] chain, a screen's state (its fields, tabs and open dialogs) lives only while it
+   is shown, and it starts afresh on every visit. Decided by the same tests, in the same
+   order, as the layout in [app]; [Other] is the loading and connection-problem screens,
+   which [app] draws itself. *)
+type screen =
+  | Other
+  | Login
+  | Lobby_select
+  | Lobby
+  | Board
+
+let screen_of (m : State.Model.t) =
+  if Option.is_some (D.problem m) || not (D.initialized m)
+  then Other
+  else if not (D.is_logged_in m)
+  then Login
+  else if not (D.is_in_lobby m)
+  then Lobby_select
+  else if not (D.is_game_in_progress m)
+  then Lobby
+  else Board
+;;
+
+let screen (local_ graph) =
+  let screen =
+    let%arr m = State.value () in
+    screen_of m
+  in
+  match%sub screen with
+  | Other -> Bonsai.return N.none
+  | Login -> Ui.reset_on_deactivate Login.user_login graph
+  | Lobby_select -> Ui.reset_on_deactivate Lobby.lobby_select graph
+  | Lobby -> Ui.reset_on_deactivate Lobby.game_lobby graph
+  | Board -> Ui.reset_on_deactivate Game_board.game_board graph
+;;
+
 let app (local_ graph) =
-  let login = Login.user_login graph in
-  let lobby_sel = Lobby.lobby_select graph in
-  let lobby = Lobby.game_lobby graph in
-  let board = Game_board.game_board graph in
+  let main = screen graph in
   let toolbar = Toolbar.game_toolbar graph in
   let ways_out = ways_out graph in
   (* registers the event modals (start/mission-result/end-game) into the top layer *)
@@ -131,10 +166,7 @@ let app (local_ graph) =
         | Some title -> eff (fun () -> Ffi.set_document_title title)))
     graph;
   let%arr m = State.value ()
-  and login
-  and lobby_sel
-  and lobby
-  and board
+  and main
   and toolbar
   and ways_out in
   let content =
@@ -153,24 +185,16 @@ let app (local_ graph) =
             ]
         ]
     | None ->
-      if not (D.initialized m)
-      then
-        div
-          ~attrs:[ Ui.container; Ui.center; Ui.fill ]
-          [ {%html|<div *{[ Ui.spinner_lg; Vdom.Attr.create "role" "progressbar"; Vdom.Attr.create "aria-label" "Loading Avalon" ]}></div>|}
-          ; div ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.mt_4 ] ways_out
-          ]
-      else if not (D.is_logged_in m)
-      then div ~attrs:[ Ui.container; Ui.center ] [ login ]
-      else (
-        let main =
-          if not (D.is_in_lobby m)
-          then lobby_sel
-          else if not (D.is_game_in_progress m)
-          then lobby
-          else board
-        in
-        {%html|<div>%{toolbar}<div *{[ Ui.container ]}>%{main}</div></div>|})
+      (match screen_of m with
+       | Other ->
+         div
+           ~attrs:[ Ui.container; Ui.center; Ui.fill ]
+           [ {%html|<div *{[ Ui.spinner_lg; Vdom.Attr.create "role" "progressbar"; Vdom.Attr.create "aria-label" "Loading Avalon" ]}></div>|}
+           ; div ~attrs:[ Ui.row; Ui.wrap; Ui.center; Ui.mt_4 ] ways_out
+           ]
+       | Login -> div ~attrs:[ Ui.container; Ui.center ] [ main ]
+       | Lobby_select | Lobby | Board ->
+         {%html|<div>%{toolbar}<div *{[ Ui.container ]}>%{main}</div></div>|})
   in
   {%html|<div *{[ Ui.app ]}>%{content}</div>|}
 ;;
