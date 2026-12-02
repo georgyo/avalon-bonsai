@@ -13,9 +13,10 @@
 // Every setup step (load, login, create/join lobby, start, read roles) waits for the state
 // it needs and fails at once, naming itself, if that state does not arrive.
 //
-// Exit status: 0 only if the expected side won and no uncaught page error was logged; 1
-// for anything else ("Game Canceled", the wrong winner, a setup step failing, the tick
-// budget running out); 2 for a bad MODE value.
+// Exit status: 0 only if the expected side won and no app-level failure was seen (uncaught
+// page errors, console.error output from the app, failed or 4xx/5xx API calls); 1 for
+// anything else ("Game Canceled", the wrong winner, a setup step failing, the tick budget
+// running out); 2 for a bad MODE value.
 //
 // Usage:
 //   node tests/e2e/serve.cjs &              # in one terminal (serves _build/default/bin)
@@ -24,7 +25,8 @@
 //   MODE=good node tests/e2e/play.cjs
 //
 // PLAYWRIGHT defaults to the playwright package resolvable from this script's directory
-// (or NODE_PATH); CHROME, if unset, uses Playwright's bundled browser.
+// (or NODE_PATH); CHROME, if unset, uses Playwright's bundled browser. VERBOSE=1 also
+// prints the console lines that were filtered out as noise.
 
 const MODE = process.env.MODE || 'good';
 // Checked before Playwright is even loaded: a typo must not start a run against production.
@@ -37,11 +39,18 @@ const CHROME = process.env.CHROME || undefined;
 const URL = process.env.URL || 'http://localhost:8123/index.html';
 const API = 'https://api.avalon.onl/api/'; // src/api.ml [api_base]
 const SHOTS = process.env.SHOTS_DIR || '/tmp/avalon-e2e';
+const VERBOSE = !!process.env.VERBOSE;
 const NAMES = ['ALICE', 'BOB', 'CARL', 'DAVE', 'EVE'];
 const NUM_EVIL = 2; // a 5-player game
 const EXPECTED = MODE === 'evil' ? 'Evil wins!' : 'Good wins!';
 const END_TITLE = /^(Good wins!|Evil wins!|Game Canceled)$/; // src/components/modals.ml [end_node]
 const TICKS = 80;
+
+// console.error lines that are SDK/transport chatter rather than an app failure. The
+// browser's own "Failed to load resource" lines are dropped because the response and
+// requestfailed listeners report API failures with their URL instead.
+const NOISE = [/@firebase\//, /Firestore \(\d/, /WebChannelConnection/, /Failed to load resource/, /net::ERR_/];
+const isNoise = t => NOISE.some(re => re.test(t));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
@@ -179,11 +188,25 @@ async function describe(page) {
     headless: true,
     executablePath: CHROME,
   });
-  const pages = []; const errs = [];
+  const pages = []; const errs = []; const noise = [];
   for (let i = 0; i < NAMES.length; i++) {
-    const ctx = await browser.newContext(); const p = await ctx.newPage();
+    const ctx = await browser.newContext(); const p = await ctx.newPage(); const who = NAMES[i];
     p.setDefaultTimeout(5000); // no stray probe may hang for Playwright's default 30 s
-    p.on('pageerror', e => errs.push(`[${NAMES[i]}] ${e.message}`));
+    // The client turns its worst failures into non-exceptions (a console.error plus a
+    // toast for malformed server data, a toast for a rejected API call), so an uncaught
+    // exception is not the only failure signal.
+    p.on('pageerror', e => errs.push(`[${who}] pageerror: ${e.message}`));
+    p.on('console', m => {
+      if (m.type() !== 'error') return;
+      const t = m.text();
+      (isNoise(t) ? noise : errs).push(`[${who}] console.error: ${t}`);
+    });
+    p.on('response', r => {
+      if (r.url().startsWith(API) && r.status() >= 400) errs.push(`[${who}] HTTP ${r.status()} ${r.request().method()} ${r.url()}`);
+    });
+    p.on('requestfailed', r => {
+      if (r.url().startsWith(API)) errs.push(`[${who}] request failed: ${r.method()} ${r.url()} (${(r.failure() || {}).errorText || '?'})`);
+    });
     pages.push(p);
   }
   for (let i = 0; i < NAMES.length; i++) { await loginAnon(pages[i], NAMES[i]); log(`${NAMES[i]} logged in`); }
@@ -224,6 +247,7 @@ async function describe(page) {
         log('ENDGAME: ' + outcome);
         break;
       }
+      if (await vis(p.getByText('Connection problem', { exact: true }))) throw new Error(`${NAMES[i]}: the app shows its "Connection problem" screen`);
       if (await dismissResult(p)) continue;
       const a = await act(p, i); if (a) log(`${NAMES[i]}: ${a}`);
     }
@@ -235,7 +259,8 @@ async function describe(page) {
   }
   const won = ended && outcome === EXPECTED;
   if (ended && !won) log(`expected "${EXPECTED}" for MODE=${MODE}, got "${outcome}"`);
-  log('pageerrors: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
+  log('errors: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
+  log(`ignored console noise: ${noise.length} line(s)` + (VERBOSE && noise.length ? '\n' + noise.join('\n') : ''));
   await browser.close();
   process.exit(won && errs.length === 0 ? 0 : 1);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
