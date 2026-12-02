@@ -9,15 +9,16 @@ open Js_of_ocaml
 type t
 
 (** "The error code for this error." Service-scoped, e.g. ["auth/invalid-email"] or
-    ["permission-denied"]. The empty string when the rejection value has no [code] field
-    (i.e. it was not a [FirebaseError]). *)
+    ["permission-denied"]. The empty string when the rejection value is [null]/[undefined]
+    or has no string [code] field (i.e. it was not a [FirebaseError]). *)
 val code : t -> string
 
 (** The error's [message] (inherited from the built-in [Error]). A rejection value need
     not be a [FirebaseError] — a plain string (or anything else) can be thrown/rejected
-    too, and defaulting to [""] would show users empty toasts: this falls back from the
-    [message] field to a [String()] coercion, and to ["unknown error"] as a last resort —
-    never the empty string for a non-empty rejection. *)
+    too, and defaulting to [""] would show users empty toasts: an empty [message] field is
+    treated as absent, and this falls back from the [message] field to a [String()]
+    coercion, and to ["unknown error"] as a last resort ([null]/[undefined], an empty
+    coercion, or an uninformative ["[object ...]"] one) — never the empty string. *)
 val message : t -> string
 
 (**/**)
