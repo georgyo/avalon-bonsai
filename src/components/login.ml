@@ -113,7 +113,7 @@ let user_login (local_ graph) =
               if String.is_empty email_error
               then set_email s
               else Effect.Many [ set_email_error ""; set_email s ])
-            ~extra:
+            ~attrs:
               [ Vdom.Attr.create "enterkeyhint" "go"
               ; on_enter submit_email
               ; (* the next thing to do on this screen is to type *)
@@ -132,7 +132,6 @@ let user_login (local_ graph) =
       div
         ~attrs:[ Ui.pa_4; Style.login_form ]
         [ card
-            ~attrs:[ Ui.info_card ]
             [ card_text
                 ~attrs:[ Ui.center ]
                 [ N.p [ N.text "Check your email for the verification link" ] ]

@@ -23,7 +23,6 @@ module Style =
   .lobby_buttons { width: 100%; }
   .lobby_form { width: 100%; }
   .link_notice { margin-bottom: 16px; text-align: left; }
-  .lobby_buttons .btn { width: 100%; }
   .checkbox_row { display: flex; align-items: center; justify-content: center; gap: 6px; color: #e0f7fa; padding-top: 16px; }
   .hint_on_dark { color: rgba(255,255,255,0.65); }
   .on_dark { color: #e0f7fa; }
@@ -179,7 +178,7 @@ let lobby_select (local_ graph) =
           ~autocomplete:"nickname"
           ~value:name
           ~on_input:set_name
-          ~extra:[ A.create "maxlength" "20"; autofocus ]
+          ~attrs:[ A.create "maxlength" "20"; autofocus ]
           ()
       ; error_text (shown_error (if String.is_empty name then None else name_error))
       ; div
@@ -204,7 +203,7 @@ let lobby_select (local_ graph) =
           ~autocomplete:"off"
           ~value:lobby
           ~on_input:set_lobby
-          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join; autofocus ]
+          ~attrs:[ A.create "enterkeyhint" "go"; on_enter do_join; autofocus ]
           ()
       ; error_text (shown_error (Avalonlib.lobby_code_error lobby_sent))
       ; div
@@ -244,7 +243,7 @@ let lobby_select (local_ graph) =
         | None -> "as a guest"
       in
       card
-        ~attrs:(Ui.info_card :: Style.link_notice :: Ui.alert_attrs)
+        ~attrs:(Style.link_notice :: Ui.alert_attrs)
         [ card_text
             [ textf
                 "This browser was already signed in %s, so the sign-in link for %s was \
@@ -608,8 +607,7 @@ let game_lobby (local_ graph) =
         ~loading:starting
         ~on_click:start
         [ fa "fas" "fa-play"; N.text "Start Game" ]
-    | Some reason ->
-      card ~attrs:[ Ui.info_card ] [ card_text ~attrs:[ Ui.center ] [ reason ] ]
+    | Some reason -> card [ card_text ~attrs:[ Ui.center ] [ reason ] ]
   in
   (* A start option, so the admin's alone: only the admin's choice is sent when the game
      starts, and anybody else's box would do nothing. Offered while the lobby fills, too. *)

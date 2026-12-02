@@ -10,6 +10,9 @@ open Types
 val run : unit Effect.t -> unit
 val eff : (unit -> unit) -> unit Effect.t
 val textf : ('a, unit, string, Vdom.Node.t) format4 -> 'a
+
+(** Runs [e] on the keydown of Enter, ignoring auto-repeats and the Enter that commits an
+    IME composition. *)
 val on_enter : unit Effect.t -> Vdom.Attr.t
 
 (* ---- node builders ---- *)
@@ -19,6 +22,8 @@ val card : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 val card_title : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 val card_text : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
 
+(** A button. [loading] (default [false]) disables it and puts a spinner before its label;
+    [disabled] (default [false]) only disables it. *)
 val btn
   :  ?attrs:Vdom.Attr.t list
   -> ?disabled:bool
@@ -63,7 +68,7 @@ val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
     rather than a node to splice into the tree; closing runs [on_close] (which typically
     clears the same [value] option). [content] receives the [Some] payload and a [~close]
     effect for its own buttons. [box_attrs] styles the top-layer container itself
-    (defaults to the centered [modal_box]; pass something else for e.g. a bottom sheet).
+    (defaults to a centered box; pass something else for e.g. a bottom sheet).
 
     The container gets [role="dialog"] and [aria-modal], and [label] computes its
     accessible name from the payload (what a screen reader announces when the dialog
@@ -90,7 +95,7 @@ val reset_on_deactivate
   -> local_ Bonsai.graph
   -> 'a Bonsai.t
 
-(** A filled text input. [attrs] go first on the [<input>], [extra] last.
+(** A filled text input. [attrs] are added last on the [<input>].
 
     It is shown with a visible label, [label] (default: [placeholder]), that rests in the
     empty field and floats up once there is focus or text; the [<label>] element names the
@@ -102,13 +107,12 @@ val reset_on_deactivate
     capitals without autocorrection, and passes [on_input] the text upper-cased, without
     moving the caret. *)
 val text_field
-  :  ?attrs:Vdom.Attr.t list
-  -> ?typ:string
+  :  ?typ:string
   -> ?placeholder:string
   -> ?label:string
   -> ?autocomplete:string
   -> ?uppercase:bool
-  -> ?extra:Vdom.Attr.t list
+  -> ?attrs:Vdom.Attr.t list
   -> value:string
   -> on_input:(string -> unit Effect.t)
   -> unit
@@ -150,6 +154,7 @@ val tab_strip
   -> Vdom.Node.t list list
   -> Vdom.Node.t
 
+(** A button-styled [mailto:] link to the maintainers, labelled [label]. *)
 val feedback_link : string -> Vdom.Node.t
 
 (* ---- shared style-class accessors ---- *)
@@ -162,7 +167,6 @@ val wrap : Vdom.Attr.t
 val center : Vdom.Attr.t
 val center_v : Vdom.Attr.t
 val start : Vdom.Attr.t
-val between : Vdom.Attr.t
 val fill : Vdom.Attr.t
 val spacer : Vdom.Attr.t
 val ga_2 : Vdom.Attr.t
@@ -173,26 +177,19 @@ val mt_4 : Vdom.Attr.t
 val mt_6 : Vdom.Attr.t
 val pa_4 : Vdom.Attr.t
 val fw : Vdom.Attr.t
-val thin : Vdom.Attr.t
 val text_h4 : Vdom.Attr.t
 val text_h5 : Vdom.Attr.t
 val text_h6 : Vdom.Attr.t
 val caption : Vdom.Attr.t
 val label : Vdom.Attr.t
 val subtitle : Vdom.Attr.t
-val upper : Vdom.Attr.t
 val title_bar : Vdom.Attr.t
-val info_card : Vdom.Attr.t
 val primary : Vdom.Attr.t
 val success : Vdom.Attr.t
 val danger : Vdom.Attr.t
 val cta_on_dark : Vdom.Attr.t
-val icon_btn : Vdom.Attr.t
 val outlined : Vdom.Attr.t
 val actions : Vdom.Attr.t
-val tabs : Vdom.Attr.t
-val tab : Vdom.Attr.t
-val tab_active : Vdom.Attr.t
 val tab_dark : Vdom.Attr.t
 val li_prepend : Vdom.Attr.t
 val li_mid : Vdom.Attr.t
@@ -202,7 +199,6 @@ val li_label : Vdom.Attr.t
 val field_error : Vdom.Attr.t
 val welcome : Vdom.Attr.t
 val overlay_card : Vdom.Attr.t
-val modal_box : Vdom.Attr.t
 val layers_text : Vdom.Attr.t
 
 (** In a {!fa_layers} stack: [layer_grow] draws an icon (a ring, a disc) around the

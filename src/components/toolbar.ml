@@ -226,7 +226,7 @@ let game_toolbar (local_ graph) =
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|
       <header *{[ Style.toolbar ]}>
-        <div *{[ Ui.row; Ui.center_v ]}>%{fa "fas" "fa-location-dot"}<span *{[ A.class_ "lobby-name"; Ui.fw ]}>#{lobby_label}</span></div>
+        <div *{[ Ui.row; Ui.center_v ]}>%{fa "fas" "fa-location-dot"}<span *{[ A.class_ "lobby-name" ]}>#{lobby_label}</span></div>
         <div *{[ Ui.spacer ]}></div>
         %{view_role}
         %{quit}

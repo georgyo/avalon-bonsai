@@ -13,7 +13,6 @@ module Style =
     {|
   /* one owned 16px rhythm between sections, and a readable line length on wide screens */
   .game_board { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .game_section { padding: 0; }
 |}]
 
 let game_board (local_ graph) =
@@ -46,9 +45,9 @@ let game_board (local_ graph) =
   let%arr missions and participants and actions in
   {%html|
     <div *{[ Style.game_board ]}>
-      <div *{[ Style.game_section ]}>%{missions}</div>
-      <div *{[ Style.game_section ]}>%{participants}</div>
-      <div *{[ Style.game_section ]}>%{actions}</div>
+      <div>%{missions}</div>
+      <div>%{participants}</div>
+      <div>%{actions}</div>
     </div>
   |}
 ;;

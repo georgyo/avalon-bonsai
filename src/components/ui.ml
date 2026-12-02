@@ -7,7 +7,7 @@ module N = Vdom.Node
 module A = Vdom.Attr
 
 (** Shared UI foundation: the generic "design system" used by every component — the small
-    set of node-building helpers ([div]/[card]/[btn]/[fa]/[overlay]/[text_field]/...) plus
+    set of node-building helpers ([div]/[card]/[btn]/[fa]/[modal]/[text_field]/...) plus
     the reusable layout, spacing, typography, button, card, tab and list-item style
     classes.
 
@@ -39,7 +39,6 @@ module Style =
   .center { align-items: center; justify-content: center; text-align: center; }
   .center_v { align-items: center; }
   .start { align-items: flex-start; }
-  .between { justify-content: space-between; align-items: center; }
   .fill { min-height: 70vh; }
   .spacer { flex: 1 1 auto; }
   .ga_2 { gap: 8px; }
@@ -52,7 +51,6 @@ module Style =
 
   /* typography */
   .fw { font-weight: 600; }
-  .thin { font-weight: 200; }
   .text_h4 { font-size: 1.8rem; font-weight: 500; }
   .text_h5 { font-size: 1.5rem; font-weight: 500; }
   .text_h6 { font-size: 1.15rem; font-weight: 500; }
@@ -68,7 +66,6 @@ module Style =
   .card_title h3 { margin: 0; font-size: 1.25rem; font-weight: 500; }
   .card_text { padding: 12px 16px; }
   .title_bar { background: #b3e5fc; display: flex; align-items: center; gap: 8px; }
-  .info_card { background: #eceff1; }
 
   /* buttons */
   .btn {
@@ -169,8 +166,7 @@ module Style =
 
   /* dialog content card (rendered inside a toplayer modal — see [modal] below) */
   .overlay_card { background: #e0f7fa; border-radius: 8px; max-width: 460px; width: 100%; max-height: 90vh; overflow: auto; }
-  /* toplayer modal container: center it in the top layer and dim the background, matching
-     the look the hand-rolled overlay used to give. */
+  /* toplayer modal container: center it in the top layer and dim the background */
   .modal_box { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); border: none; background: transparent; padding: 0; overflow: visible; }
   .modal_box::backdrop { background: rgba(0,0,0,0.5); }
   /* A real element behind the dialog that takes the "tap outside": WebKit on touch
@@ -473,13 +469,12 @@ let upcase_composed ~on_input =
 ;;
 
 let text_field
-  ?(attrs = [])
   ?(typ = "text")
   ?(placeholder = "")
   ?label
   ?autocomplete
   ?(uppercase = false)
-  ?(extra = [])
+  ?(attrs = [])
   ~value
   ~on_input
   ()
@@ -500,14 +495,13 @@ let text_field
     else []
   in
   let all =
-    (Style.text_field :: attrs)
-    @ hints
+    (Style.text_field :: hints)
     @ [ A.type_ typ
       ; A.placeholder placeholder
       ; A.value value
       ; A.on_input (fun ev s -> on_input (if uppercase then upcase_input ev s else s))
       ]
-    @ extra
+    @ attrs
   in
   let input = {%html|<input *{all} />|} in
   if String.is_empty label
@@ -594,8 +588,8 @@ let feedback_link label =
 ;;
 
 (* ---- shared style-class accessors re-exported for use across component modules ----
-   (the clashing card/card_title/card_text/btn/text_field/overlay classes stay internal
-   and are reached only through the helper functions above). *)
+   (the classes the helper functions above apply themselves, such as card, btn,
+   text_field, the tab and the modal classes, stay internal). *)
 let app = Style.app
 let container = Style.container
 let row = Style.row
@@ -605,7 +599,6 @@ let wrap = Style.wrap
 let center = Style.center
 let center_v = Style.center_v
 let start = Style.start
-let between = Style.between
 let fill = Style.fill
 let spacer = Style.spacer
 let ga_2 = Style.ga_2
@@ -616,26 +609,19 @@ let mt_4 = Style.mt_4
 let mt_6 = Style.mt_6
 let pa_4 = Style.pa_4
 let fw = Style.fw
-let thin = Style.thin
 let text_h4 = Style.text_h4
 let text_h5 = Style.text_h5
 let text_h6 = Style.text_h6
 let caption = Style.caption
 let label = Style.label
 let subtitle = Style.subtitle
-let upper = Style.upper
 let title_bar = Style.title_bar
-let info_card = Style.info_card
 let primary = Style.primary
 let success = Style.success
 let danger = Style.danger
 let cta_on_dark = Style.cta_on_dark
-let icon_btn = Style.icon_btn
 let outlined = Style.outlined
 let actions = Style.actions
-let tabs = Style.tabs
-let tab = Style.tab
-let tab_active = Style.tab_active
 let tab_dark = Style.tab_dark
 let li_prepend = Style.li_prepend
 let li_mid = Style.li_mid
@@ -645,7 +631,6 @@ let li_label = Style.li_label
 let field_error = Style.field_error
 let welcome = Style.welcome
 let overlay_card = Style.overlay_card
-let modal_box = Style.modal_box
 let layers_text = Style.layers_text
 let layer_grow = Style.layer_grow
 let layer_front = Style.layer_front
