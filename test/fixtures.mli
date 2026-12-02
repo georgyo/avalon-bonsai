@@ -34,9 +34,15 @@ val make_mission
 val fail : team:string list -> proposer:string -> mission
 val success_by_team : size:int -> team:string list -> proposer:string -> mission
 
+(* five proposals rejected in a row (5-player table), proposers in seat order from [first] *)
+val five_rejections : size:int -> first:string -> proposal list
+
 (* completed / in-progress games *)
 val good_win : game_data
 val evil_win : game_data
+
+(* evil win by five rejections on mission 1, in the shape the server writes *)
+val five_rejection_loss : game_data
 val psychic_tie : game_data
 val mid_game : game_data
 

@@ -90,6 +90,18 @@ let success_by_team ~size ~team ~proposer : mission =
   make_mission ~state:Success ~size ~team ~proposals:[ approved_by team proposer team ] ()
 ;;
 
+(* The five proposals of a mission the 5-player table never agreed on, as the server
+   leaves them: proposers in seat order starting at [first], each proposing themselves and
+   the next [size - 1] seats, approved only by the proposer and the next seat (2 of 5,
+   short of a majority). *)
+let five_rejections ~size ~first : proposal list =
+  let n = List.length players in
+  let start, _ = List.findi_exn players ~f:(fun _ p -> String.equal p first) in
+  List.init 5 ~f:(fun i ->
+    let seat k = List.nth_exn players ((start + i + k) % n) in
+    rejected_by [ seat 0; seat 1 ] (seat 0) (List.init size ~f:seat))
+;;
+
 (* A completed good win in which evil was never sent on a mission (good teams only). *)
 let good_win : game_data =
   let mission_votes =
@@ -164,6 +176,36 @@ let evil_win : game_data =
             ; all_true [ "BOB"; "CARL"; "DAVE" ]
             ; all_true [ "ALICE"; "DAVE" ]
             ]
+        }
+  ; in_game_log = false
+  }
+;;
+
+(* A completed EVIL win by five rejected proposals in a row on mission 1, shaped as the
+   server writes it (server/avalon-server.ts, the [proposalIndex == 4] branch): the stuck
+   mission stays PENDING with no team and five REJECTED proposals, no mission ever ran (so
+   [outcome.votes] is empty), nobody was assassinated, and the phase is left at
+   PROPOSAL_VOTE because ending the game does not touch it. *)
+let five_rejection_loss : game_data =
+  { state = Game_ended
+  ; phase = Proposal_vote
+  ; players
+  ; roles = role_names
+  ; missions =
+      make_mission
+        ~state:M_pending
+        ~size:2
+        ~team:[]
+        ~proposals:(five_rejections ~size:2 ~first:"ALICE")
+        ()
+      :: List.map [ 3; 2; 3; 3 ] ~f:(fun size -> pending_mission ~size)
+  ; outcome =
+      Some
+        { state = Evil_win
+        ; message = "Five team proposals in a row rejected"
+        ; assassinated = None
+        ; roles = roles_assignment
+        ; votes = []
         }
   ; in_game_log = false
   }

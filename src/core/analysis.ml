@@ -263,15 +263,23 @@ let forces_of_evil t =
 ;;
 
 let no_evil_players_on_missions t =
-  if List.for_all (tail t.missions) ~f:(fun me -> List.is_empty me.evil_on_team)
-  then (
-    let suffix =
-      match List.hd t.missions with
-      | Some m0 when not (List.is_empty m0.evil_on_team) -> " after mission 1"
-      | _ -> ""
-    in
-    Some { title = "Lockdown"; body = "No evil players went on any missions" ^ suffix })
-  else None
+  (* Deliberate divergence from the original JS, which tested [tail missions] including
+     the PENDING ones (empty team). A game lost to five rejections on mission 1 or 2 was
+     then awarded this vacuously, for missions that never ran. Look at completed missions
+     only, and require at least one in the range the text talks about: any mission for the
+     plain variant, one after mission 1 for the suffixed one. Games with two or more
+     completed missions are unaffected. *)
+  let lockdown suffix =
+    Some { title = "Lockdown"; body = "No evil players went on any missions" ^ suffix }
+  in
+  match t.completed_missions with
+  | m0 :: rest when List.for_all rest ~f:(fun me -> List.is_empty me.evil_on_team) ->
+    if List.is_empty m0.evil_on_team
+    then lockdown ""
+    else if List.is_empty rest
+    then None
+    else lockdown " after mission 1"
+  | _ -> None
 ;;
 
 let clean_sweep t =

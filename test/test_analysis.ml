@@ -273,6 +273,61 @@ let%test_unit "By the skin of our teeth: empty player list and unknown proposer"
          ])
 ;;
 
+(* ----- no_evil_players_on_missions ----- *)
+
+(* A game evil won by five rejections on mission 2, after the given mission 1. *)
+let stuck_on_mission_2 m1 =
+  analyze
+    { Fixtures.five_rejection_loss with
+      missions =
+        [ m1
+        ; Fixtures.make_mission
+            ~state:M_pending
+            ~size:3
+            ~team:[]
+            ~proposals:(Fixtures.five_rejections ~size:3 ~first:"BOB")
+            ()
+        ; Fixtures.pending_mission ~size:2
+        ; Fixtures.pending_mission ~size:3
+        ; Fixtures.pending_mission ~size:3
+        ]
+    }
+;;
+
+(* Lockdown must be about missions that actually ran. The original JS also counted the
+   PENDING ones (empty team), so a game lost to five rejections claimed "no evil players
+   went on any missions" when no mission was sent at all, or "... after mission 1" when
+   mission 1 was the only one. One evil-free mission followed by the rejections still
+   earns the plain badge: that statement is true. *)
+let%test_unit "Lockdown is not awarded for missions that never ran" =
+  let m1 team = Fixtures.success ~size:2 ~team ~proposer:"ALICE" in
+  [%test_result: string]
+    (lines
+       [ find_body (analyze Fixtures.five_rejection_loss) "Lockdown"
+       ; find_body (stuck_on_mission_2 (m1 [ "ALICE"; "DAVE" ])) "Lockdown"
+       ; find_body (stuck_on_mission_2 (m1 [ "ALICE"; "BOB" ])) "Lockdown"
+       ])
+    ~expect:(lines [ "<absent>"; "<absent>"; "No evil players went on any missions" ])
+;;
+
+(* Evil on mission 1 only, then two evil-free missions: the " after mission 1" variant.
+   Evil on a later mission (the evil-win fixture has DAVE on missions 2 and 3): no badge. *)
+let%test_unit "Lockdown: evil on mission 1 only vs evil on a later mission" =
+  let pos =
+    five_with
+      [ Fixtures.success ~size:2 ~team:[ "ALICE"; "DAVE" ] ~proposer:"ALICE"
+      ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"BOB"
+      ; Fixtures.success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposer:"CARL"
+      ; Fixtures.pending_mission ~size:3
+      ; Fixtures.pending_mission ~size:3
+      ]
+  in
+  let neg = analyze Fixtures.evil_win in
+  [%test_result: string]
+    (pos_neg pos neg "Lockdown")
+    ~expect:(lines [ "No evil players went on any missions after mission 1"; "<absent>" ])
+;;
+
 (* ----- same_team ----- *)
 
 (* Positive: the same pair proposed three times in a row (order within the team must not
