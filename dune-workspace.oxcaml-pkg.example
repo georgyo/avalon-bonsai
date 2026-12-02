@@ -1,3 +1,8 @@
+(lang dune 3.21)
+
+; (The lang line above must stay the first line of the file, or dune rejects it once it
+; is renamed to `dune-workspace`.)
+;
 ; ============================================================================
 ; Dune package-management workspace for OxCaml  (EXAMPLE / currently BLOCKED)
 ; ============================================================================
@@ -15,39 +20,36 @@
 ; `-patches` side, so it fails on zarith/topkg/uutf/spawn/... The tutorial's hello-world
 ; works only because it never pulls a patched package; bonsai_web + js_of_ocaml always do.
 ; Until dune's solver handles these {post} disjunctions (or the oxcaml repo changes the
-; mechanism), build via the opam switch instead — see docs/dune-package-management.md.
+; mechanism), build via the opam switch or the Nix flake instead — see
+; docs/dune-package-management.md, which also records when this was last tried.
 ; ----------------------------------------------------------------------------
-
-(lang dune 3.21)
 
 (pkg enabled)
 
-; The preview packages this project uses (bonsai_web, ppx_html, ppx_css ...) live on the
-; `dev` branch, so search it first, then the main oxcaml repo, then upstream (needed for
-; leaf packages like angstrom/uri/uucp — the oxcaml repo is an overlay, not a full fork).
-(repository
- (name oxcaml-dev)
- (url git+https://github.com/oxcaml/opam-repository#dev))
-
+; The same repositories, in the same priority order, as `opamRepos` in flake.nix: the
+; oxcaml repo (main branch), then upstream (needed for leaf packages like
+; angstrom/uri/uucp — the oxcaml repo is an overlay, not a full fork).
 (repository
  (name oxcaml)
  (url git+https://github.com/oxcaml/opam-repository))
 
 (lock_dir
- (repositories oxcaml-dev oxcaml upstream))
+ (repositories oxcaml upstream))
 
 ; ----------------------------------------------------------------------------
-; Add this to dune-project (the `-patches` markers are an attempt to force the
-; "installed" side of the guard disjunction — necessary but still not sufficient
-; given the solver limitation above):
+; Add this to dune-project. The first two lines of `depends` and the library list mirror
+; `query` in flake.nix — keep them in sync with it. The `-patches` markers are an attempt
+; to force the "installed" side of the guard disjunction — necessary but still not
+; sufficient given the solver limitation above:
 ;
 ; (package
 ;  (name avalon-bonsai)
 ;  (depends
-;   (ocaml-variants (= 5.2.0+ox))
-;   core bonsai bonsai_web virtual_dom
+;   (ocaml-variants (= 5.4.0+ox))
+;   (oxcaml (= latest))
+;   core bonsai bonsai_web bonsai_web_components virtual_dom
 ;   js_of_ocaml js_of_ocaml-ppx js_of_ocaml-compiler
-;   ppx_jane ppx_css ppx_html
+;   ppx_jane ppx_css ppx_html ppx_inline_test
 ;   oxcaml-zarith-patches oxcaml-topkg-patches oxcaml-uutf-patches
 ;   oxcaml-spawn-patches oxcaml-yojson-patches oxcaml-re-patches
 ;   oxcaml-sedlex-patches oxcaml-ppxlib-patches oxcaml-ppxlib_ast-patches
