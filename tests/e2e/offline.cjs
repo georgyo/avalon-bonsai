@@ -411,13 +411,13 @@ const SCENARIOS = [
 
   { name: 'sign-in: a returning player gets their name and stats from their user document',
     world: { docs: {
-      [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'MORGANA', email: EMAIL, lobby: null, stats: { games: 5, good: 3, wins: 2, good_wins: 1, playtimeSeconds: 5400 } },
+      [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'GWEN', email: EMAIL, lobby: null, stats: { games: 5, good: 3, wins: 2, good_wins: 1, playtimeSeconds: 5400 } },
       'stats/global': { games: 10, good: 10, wins: 4, good_wins: 4, playtimeSeconds: 0 },
     } },
     path: `/?confirmEmail=${encodeURIComponent(EMAIL)}&apiKey=k&oobCode=CODE&mode=signIn`,
     run: async app => {
       await app.shown(app.button('Create Lobby'), 'the lobby selection screen', SIGN_IN_TIMEOUT);
-      await until('the name field to be filled in from the user document', async () => (await app.nameField.inputValue()) === 'MORGANA')
+      await until('the name field to be filled in from the user document', async () => (await app.nameField.inputValue()) === 'GWEN')
         .catch(async e => { throw new Error(`${e.message} (it says "${await app.nameField.inputValue()}")`); });
       const row = async label => (await app.page.locator('tr', { hasText: label }).first().innerText()).trim().split(/\s+/).join(' ');
       // good, evil, total
@@ -428,7 +428,7 @@ const SCENARIOS = [
     } },
 
   { name: 'sign-in: a returning player whose user document names a lobby is taken to it',
-    world: { docs: { [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'MORGANA', email: EMAIL, lobby: 'XKQ', stats: null } } },
+    world: { docs: { [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'GWEN', email: EMAIL, lobby: 'XKQ', stats: null } } },
     path: `/?confirmEmail=${encodeURIComponent(EMAIL)}&apiKey=k&oobCode=CODE&mode=signIn`,
     run: async app => {
       await app.listening('lobbies/XKQ');

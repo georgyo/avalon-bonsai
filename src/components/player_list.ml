@@ -243,9 +243,7 @@ let game_participants ~selected ~update_selected (local_ graph) =
   | None -> N.none
   | Some g ->
     let role_objs = Game.role_infos g in
-    let body =
-      if String.equal tab "players" then players else role_list role_objs
-    in
+    let body = if String.equal tab "players" then players else role_list role_objs in
     let strip =
       (* this strip sits directly on the indigo page, not on a light card *)
       tab_strip
