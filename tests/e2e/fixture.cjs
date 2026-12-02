@@ -616,6 +616,31 @@ const VIEWS = [
       });
       await v.enabled(v.button('Start Game'), 'Start Game');   // the offline failure released it
     } },
+  { name: 'lobby-seat-keyboard', scene: 'lobby-admin-5',
+    check: async v => {
+      // the focus stays with the player being moved: pressing on walks them down the
+      // table, and at the end it passes to their other arrow
+      const order = () => v.page.locator('.v-list').first().locator('.v-list-item').evaluateAll(rows => rows.map(r => r.innerText.trim()).join(','));
+      const expect = async (seats, focus) => {
+        let got;
+        await until(`seating ${seats} with the focus on ${focus}`, async () => {
+          got = [await order(), await v.page.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label'))];
+          return got[0] === seats && got[1] === focus;
+        }, TIMEOUT).catch(() => { throw new Error(`expected seating ${seats} with the focus on ${focus}, got ${JSON.stringify(got)}`); });
+      };
+      await v.page.getByRole('button', { name: 'Move BOB down' }).focus();
+      await v.key('Enter');
+      await expect('ALICE,CARL,BOB,DAVE,EVE', 'Move BOB down');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,BOB,EVE', 'Move BOB down');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,EVE,BOB', 'Move BOB up');
+      await v.key('Enter');
+      await expect('ALICE,CARL,DAVE,BOB,EVE', 'Move BOB up');
+      await v.page.getByRole('button', { name: 'Move CARL up' }).focus();
+      await v.key('Enter');
+      await expect('CARL,ALICE,DAVE,BOB,EVE', 'Move CARL down');
+    } },
   { name: 'lobby-seat-arrow-race', scene: 'lobby-admin-5',
     check: async v => {
       // a seat arrow pressed before the page has caught up with a join moves the seat in

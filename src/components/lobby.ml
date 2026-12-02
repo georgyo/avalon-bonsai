@@ -235,6 +235,40 @@ let lobby_select (local_ graph) =
 ;;
 
 (* ---- LobbyPlayerList (private) ---- *)
+
+(* The seat arrows of [player], by id: names are capital letters, unique in a lobby. *)
+let arrow_id ~player ~dir =
+  sprintf
+    "move-%s-%s"
+    (match dir with
+     | `Up -> "up"
+     | `Down -> "down")
+    player
+;;
+
+(* Put the keyboard focus back on the arrow of [player] that moved them, or on their other
+   one when they have reached the end of the list (a disabled arrow takes no focus). The
+   rows are not keyed: after a move the focused arrow is the same element in the same row,
+   now someone else's, and a second press would move that player back. *)
+let refocus_arrow ~player ~dir =
+  let open Js_of_ocaml in
+  let usable dir =
+    Js.Opt.bind
+      (Dom_html.document##getElementById (Js.string (arrow_id ~player ~dir)))
+      Dom_html.CoerceTo.button
+    |> Js.Opt.to_option
+    |> Option.filter ~f:(fun button -> not (Js.to_bool button##.disabled))
+  in
+  let other =
+    match dir with
+    | `Up -> `Down
+    | `Down -> `Up
+  in
+  Option.iter
+    (Option.first_some (usable dir) (usable other))
+    ~f:(fun button -> button##focus)
+;;
+
 let lobby_player_list (local_ graph) =
   let kick_target, set_kick_target =
     Bonsai.state_opt graph ~sexp_of_model:[%sexp_of: string]
@@ -279,8 +313,17 @@ let lobby_player_list (local_ graph) =
             ]
         ])
     graph;
+  let moved, set_moved =
+    Bonsai.state_opt graph ~sexp_of_model:[%sexp_of: string * [ `Up | `Down ]]
+  in
+  Bonsai.Edge.after_display'
+    (let%arr moved and set_moved in
+     Option.map moved ~f:(fun (player, dir) ->
+       Effect.Many [ eff (fun () -> refocus_arrow ~player ~dir); set_moved None ]))
+    graph;
   let%arr m = State.value ()
   and set_kick_target
+  and set_moved
   and dnd
   and ghost in
   let can_reorder = D.is_admin m && not (D.is_game_in_progress m) in
@@ -295,6 +338,23 @@ let lobby_player_list (local_ graph) =
       else if String.equal player me
       then fa ~fixed_width:true ~label:"You" "fas" "fa-user"
       else fa ~fixed_width:true "far" "fa-user"
+    in
+    let arrow dir ~disabled =
+      let label, icon =
+        match dir with
+        | `Up -> "up", "fa-chevron-up"
+        | `Down -> "down", "fa-chevron-down"
+      in
+      icon_button
+        ~attrs:[ A.id (arrow_id ~player ~dir) ]
+        ~disabled
+        ~label:(sprintf "Move %s %s" player label)
+        ~on_click:
+          (Effect.Many
+             [ eff (fun () -> State.move_player ~name:player ~dir)
+             ; set_moved (Some (player, dir))
+             ])
+        (fa "fas" icon)
     in
     let reorder =
       if can_reorder
@@ -312,16 +372,8 @@ let lobby_player_list (local_ graph) =
               ; Ui.tooltip_text "Drag to reorder seating"
               ]
             [ fa "fas" "fa-grip-lines" ]
-        ; btn
-            ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s up" player) ]
-            ~disabled:(idx = 0)
-            ~on_click:(eff (fun () -> State.move_player ~name:player ~dir:`Up))
-            [ fa "fas" "fa-chevron-up" ]
-        ; btn
-            ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s down" player) ]
-            ~disabled:(idx = n - 1)
-            ~on_click:(eff (fun () -> State.move_player ~name:player ~dir:`Down))
-            [ fa "fas" "fa-chevron-down" ]
+        ; arrow `Up ~disabled:(idx = 0)
+        ; arrow `Down ~disabled:(idx = n - 1)
         ]
       else []
     in
