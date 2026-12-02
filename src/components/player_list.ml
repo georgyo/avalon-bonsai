@@ -60,53 +60,36 @@ let game_player_list ~selected ~update_selected =
       | Assassination -> assassin && not (String.equal name me)
       | _ -> false
     in
+    let on_team (p : proposal option) name =
+      Option.exists p ~f:(fun (p : proposal) -> List.mem p.team name ~equal:String.equal)
+    in
+    let voted_on (p : proposal) name = List.mem p.votes name ~equal:String.equal in
+    (* the proposal the status icons describe: the one being voted on or carried out,
+       otherwise the last one made *)
+    let shown_proposal =
+      match phase with
+      | Team_proposal | Assassination -> Game.last_proposal g
+      | Proposal_vote | Mission_vote -> g.current_proposal
+      | Unknown_phase _ -> None
+    in
+    let voting = equal_phase phase Proposal_vote in
     let selected_for_mission name =
       (match phase with
        | Proposal_vote | Mission_vote -> true
        | _ -> false)
-      && Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-        List.mem p.team name ~equal:String.equal)
+      && on_team g.current_proposal name
     in
-    let was_on_last name =
-      match phase with
-      | Team_proposal | Assassination ->
-        Option.value_map (Game.last_proposal g) ~default:false ~f:(fun p ->
-          List.mem p.team name ~equal:String.equal)
-      | Proposal_vote | Mission_vote ->
-        Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-          List.mem p.team name ~equal:String.equal)
-      | Unknown_phase _ -> false
-    in
+    let was_on_last name = on_team shown_proposal name in
     let has_voted name =
-      equal_phase phase Proposal_vote
-      && Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-        List.mem p.votes name ~equal:String.equal)
+      voting && Option.exists g.current_proposal ~f:(fun p -> voted_on p name)
     in
-    let waiting name =
-      equal_phase phase Proposal_vote
-      && not
-           (Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-              List.mem p.votes name ~equal:String.equal))
-    in
+    let waiting name = voting && not (has_voted name) in
+    (* outside the vote, how the player voted on the shown proposal, if there is one *)
     let approved name =
-      match phase with
-      | Team_proposal | Assassination ->
-        Option.value_map (Game.last_proposal g) ~default:false ~f:(fun p ->
-          List.mem p.votes name ~equal:String.equal)
-      | Mission_vote ->
-        Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-          List.mem p.votes name ~equal:String.equal)
-      | _ -> false
+      (not voting) && Option.exists shown_proposal ~f:(fun p -> voted_on p name)
     in
     let rejected name =
-      match phase with
-      | Team_proposal | Assassination ->
-        Option.value_map (Game.last_proposal g) ~default:false ~f:(fun p ->
-          not (List.mem p.votes name ~equal:String.equal))
-      | Mission_vote ->
-        Option.value_map g.current_proposal ~default:false ~f:(fun p ->
-          not (List.mem p.votes name ~equal:String.equal))
-      | _ -> false
+      (not voting) && Option.exists shown_proposal ~f:(fun p -> not (voted_on p name))
     in
     (* amber-gold reads on the light list where pure yellow #fcfc00 vanished *)
     let crown_color = if g.current_proposal_idx < 4 then "#f9a825" else "#cc0808" in
@@ -114,43 +97,45 @@ let game_player_list ~selected ~update_selected =
        ids that are valid whatever the name *)
     let box_id idx = sprintf "game-player-%d" idx in
     let status_icons name =
-      let icons =
+      (* one decision for each icon and its line of Vue's tooltipText (what the otherwise
+         cryptic icons say, on hover, on a tap and to assistive tech), so the two cannot
+         drift apart *)
+      let statuses =
         List.filter_opt
           [ (* the ring goes around the vote icon, as in the Vue client *)
             (if was_on_last name
-             then Some (fa ~color:"#629ec1" ~attrs:[ Ui.layer_grow ] "far" "fa-circle")
+             then
+               Some
+                 ( fa ~color:"#629ec1" ~attrs:[ Ui.layer_grow ] "far" "fa-circle"
+                 , "was on the last proposed team" )
              else None)
           ; (let front = [ Ui.layer_front ] in
              if waiting name
-             then Some (fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-ellipsis-h")
+             then
+               Some
+                 ( fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-ellipsis-h"
+                 , "is currently voting on the proposal" )
              else if has_voted name
-             then Some (fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-vote-yea")
+             then
+               Some
+                 ( fa ~color:"#4c4c4c" ~attrs:front "fas" "fa-vote-yea"
+                 , "has submitted a vote for the proposed team" )
              else if approved name
-             then Some (fa ~color:"#2e7d32" ~attrs:front "far" "fa-thumbs-up")
+             then
+               Some
+                 ( fa ~color:"#2e7d32" ~attrs:front "far" "fa-thumbs-up"
+                 , "approved the last team" )
              else if rejected name
-             then Some (fa ~color:"#c62828" ~attrs:front "far" "fa-thumbs-down")
+             then
+               Some
+                 ( fa ~color:"#c62828" ~attrs:front "far" "fa-thumbs-down"
+                 , "rejected the last team" )
              else None)
           ]
       in
-      (* Vue's tooltipText: what the otherwise cryptic status icons say, on hover, on a
-         tap and to assistive tech *)
-      let states =
-        List.filter_opt
-          [ (if was_on_last name then Some "was on the last proposed team" else None)
-          ; (if waiting name
-             then Some "is currently voting on the proposal"
-             else if has_voted name
-             then Some "has submitted a vote for the proposed team"
-             else if approved name
-             then Some "approved the last team"
-             else if rejected name
-             then Some "rejected the last team"
-             else None)
-          ]
-      in
-      if List.is_empty icons
-      then N.none
-      else
+      match List.unzip statuses with
+      | [], _ -> N.none
+      | icons, states ->
         fa_layers
           ~attrs:(Ui.explained (sprintf "%s %s" name (Util.join_with_and states)))
           icons
