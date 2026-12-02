@@ -9,7 +9,7 @@
 //
 // Keep this list in sync with the free functions the binding modules pass to `call`. Methods
 // on handles (e.g. user.getIdToken, snapshot.exists/data) need no import. Rebuild after
-// changing it: `npm install && npm run build`.
+// changing it: `npm ci && npm run build`.
 import { initializeApp } from "firebase/app";
 import {
   initializeAuth,
