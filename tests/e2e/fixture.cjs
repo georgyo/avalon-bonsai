@@ -211,6 +211,14 @@ async function sheetSpansViewport(v) {
   if (Math.abs(got[0] - got[1]) > 1) throw new Error(`the sheet is ${got[0]} px wide in a ${got[1]} px page`);
 }
 
+// The mission panel's header reads [text] as text (to a screen reader, in a copy), not
+// only with the chip's spacing.
+async function missionHeader(v, text) {
+  let got;
+  await until(`the mission header ${text}`, async () => (got = await v.page.locator('[class*="panel_header"]').evaluate(h => h.textContent)) === text, TIMEOUT)
+    .catch(() => { throw new Error(`the mission header reads ${JSON.stringify(got)}, expected ${JSON.stringify(text)}`); });
+}
+
 const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => ({
   name: scene, scene,
   check: async v => {
@@ -872,6 +880,7 @@ const VIEWS = [
       // the icon-only mission tabs are named by what they show
       const missions = ['Mission 1: succeeded', 'Mission 2: failed', 'Mission 3: current, team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
       await v.tabs('Missions', missions, missions[2]);
+      await missionHeader(v, 'Mission 3: CURRENT');
     },
     then: async v => {
       // earlier missions stay reachable from the mission tabs
@@ -885,6 +894,9 @@ const VIEWS = [
       await v.sees(['Mission 1', 'SUCCESS', 'Team: ALICE and BOB']);
       await v.press(v.missionTabs.nth(1));
       await v.sees(['Mission 2', 'FAIL', 'Team: ALICE, BOB and CARL']);
+      await missionHeader(v, 'Mission 2: FAIL (1 fail)');
+      await v.press(v.missionTabs.nth(3));
+      await missionHeader(v, 'Mission 4: PENDING');
     } },
 
   // -- a game: assassination --

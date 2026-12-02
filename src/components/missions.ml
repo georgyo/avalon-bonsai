@@ -27,7 +27,7 @@ module Style =
   .bg_pending { background: #eceff1; }
   .panel_header { font-size: 1rem; font-weight: 600; }
   .panel_detail { font-size: 0.8rem; color: rgba(0,0,0,0.6); margin-top: 2px; }
-  .status_chip { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; color: #fff; vertical-align: middle; margin-left: 4px; }
+  .status_chip { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; color: #fff; vertical-align: middle; }
   .chip_current { background: #3949ab; }
   .chip_success { background: #2e7d32; }
   .chip_fail { background: #c62828; }
@@ -107,7 +107,9 @@ let game_missions (local_ graph) =
         in
         div
           ~attrs:[ Style.panel_header ]
-          [ textf "Mission %d" (idx + 1)
+          [ (* the separator is text, not a margin: the header reads "Mission 1: CURRENT"
+               to a screen reader and in a copy, as in the Vue client *)
+            textf "Mission %d: " (idx + 1)
           ; spanc ~attrs:[ Style.status_chip; chip ] [ N.text status ]
           ; (if mission.num_fails > 0
              then
