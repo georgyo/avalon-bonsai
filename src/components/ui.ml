@@ -195,6 +195,11 @@ module Style =
     .li_mid { width: 26px; }
     .icon_btn { min-width: 40px; min-height: 40px; }
   }
+  /* touch screens of any width (tablets, phones in landscape) keep the 40px tap target
+     too: at 26x24 the seat arrows and the kick button are easy to mistake for each other */
+  @media (pointer: coarse) {
+    .icon_btn { min-width: 40px; min-height: 40px; }
+  }
 |}]
 
 (* ---- effect / formatting helpers ---- *)
