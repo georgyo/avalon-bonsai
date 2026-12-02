@@ -803,6 +803,46 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Team Proposal Vote (1/5)', "Voting for ALICE's team of ALICE and BOB"]);
       await v.shown(v.button('Approve'), 'Approve');
+      // opened with the vote already cast (a reload): which way is not known, so both
+      // stay disabled, as in the Vue client
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+    } },
+  { name: 'game-vote-change', scene: 'game-vote',
+    check: async v => {
+      // the vote is in flight: both buttons hold, the chosen one spins
+      await v.respond(call => (call.name === 'voteTeam' ? new Promise(resolve => { window.ackVote = () => resolve({ status: 200, body: {} }); }) : undefined));
+      await v.press(v.button('Approve'));
+      await v.called('voteTeam', { lobby: LOBBY, name: 'CARL', mission: 0, proposal: 0, vote: true });
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.shown(v.button('Approve').locator('[class*="spinner"]'), 'the spinner on Approve');
+      // the snapshot with the vote arrives, then the answer (icons are counted, not looked
+      // at: without CDN=allow the icon font is stubbed and they have no size)
+      await v.page.evaluate(() => __scene('game-vote-cast'));
+      await sleep(200);
+      await v.disabled(v.button('Reject'), 'Reject (still in flight)');
+      await v.page.evaluate(() => window.ackVote());
+      await v.enabled(v.button('Reject'), 'Reject');
+      await v.disabled(v.button('Approve'), 'Approve');
+      await v.count(v.button('Approve').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Approve');
+    },
+    then: async v => {
+      // the vote can be changed until the last one is in (the server overwrites it)
+      await v.respond(call => (call.name === 'voteTeam' ? { status: 200, body: {} } : undefined));
+      await v.press(v.button('Reject'));
+      await v.called('voteTeam', { lobby: LOBBY, name: 'CARL', mission: 0, proposal: 0, vote: false });
+      await v.enabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.count(v.button('Reject').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Reject');
+      await v.count(v.button('Approve').locator('.fa-vote-yea'), 0, 'cast-vote icons on Approve');
+      // a change that fails keeps the vote the server still holds
+      await v.respond(() => undefined);
+      await v.press(v.button('Approve'));
+      await v.shown(v.toast, 'the error toast');
+      await v.enabled(v.button('Approve'), 'Approve');
+      await v.disabled(v.button('Reject'), 'Reject');
+      await v.count(v.button('Reject').locator('.fa-vote-yea'), 1, 'the cast-vote icon on Reject');
     } },
   { name: 'game-quit-dialog', scene: 'game-vote',
     check: async v => {
