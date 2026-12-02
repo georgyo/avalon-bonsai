@@ -345,6 +345,10 @@ let all =
       "the role sheet of the evil player who is also the assassin"
       (playing "DAVE" Five.started ~role_sheet:true)
   ; scene
+      "game-role-assassin-role"
+      "the role sheet of the player whose role is ASSASSIN"
+      (lobby ten ~me:"DAVE" ~game:Ten.started ~role_sheet:true)
+  ; scene
       "game-role-loyal"
       "the role sheet of a good player who sees nobody (Loyal Follower)"
       (playing "EVE" Five.started ~role_sheet:true)

@@ -90,12 +90,20 @@ let view_role_button (local_ graph) =
                   ; N.p [ textf "You are on the %s team." (team_to_string rd.role.team) ]
                   ; N.p [ N.text rd.role.description ]
                   ; (if rd.assassin
-                     then
+                     then (
+                       (* the flag, not the role: an ASSASSIN in a game without Merlin has
+                          no one to hunt, and another evil role can hold it *)
+                       let also =
+                         if String.equal rd.role.name "ASSASSIN"
+                         then ""
+                         else "You are also the ASSASSIN! "
+                       in
                        N.p
                          [ N.text
-                             "You are also the ASSASSIN! It will be up to you to \
-                              identify MERLIN if the good team succeeds 3 missions."
-                         ]
+                             (also
+                              ^ "It will be up to you to identify MERLIN if the good \
+                                 team succeeds 3 missions.")
+                         ])
                      else N.none)
                   ; (if List.is_empty rd.sees
                      then N.p [ N.text "You do not see anyone." ]

@@ -720,7 +720,15 @@ const VIEWS = [
     } },
   { name: 'game-role-assassin', scene: 'game-role-assassin',
     check: async v => {
-      await v.sees(['Your role is EVIL MINION.', 'You are on the evil team.', 'You are also the ASSASSIN', 'You see BOB.'], v.sheet);
+      await v.sees(['Your role is EVIL MINION.', 'You are on the evil team.', 'You are also the ASSASSIN! It will be up to you to identify MERLIN', 'You see BOB.'], v.sheet);
+      // the description is a full sentence among sentences
+      await v.sees('He can see other evil people (except Oberon).', v.sheet);
+    } },
+  { name: 'game-role-assassin-role', scene: 'game-role-assassin-role',
+    check: async v => {
+      await v.sees(['Your role is ASSASSIN.', 'guaranteed to be the Assassin', 'It will be up to you to identify MERLIN'], v.sheet);
+      // not told they are "also" the role they were just told they have
+      await v.lacks('You are also the ASSASSIN', v.sheet);
     } },
   { name: 'game-role-loyal', scene: 'game-role-loyal',
     check: async v => {

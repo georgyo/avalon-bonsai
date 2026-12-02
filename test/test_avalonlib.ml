@@ -142,3 +142,12 @@ let%test_unit "selectable roles and the default selection" =
     (names (List.filter Avalonlib.roles ~f:(fun r -> r.default_selected)))
     ~expect:[ "MERLIN"; "PERCIVAL"; "MORGANA" ]
 ;;
+
+(* The role sheet prints a role's description between full sentences ("You are on the evil
+   team." ... "You see BOB."), so each one is a full sentence too. *)
+let%test_unit "every role description ends with a full stop" =
+  [%test_result: string list]
+    (List.filter_map Avalonlib.roles ~f:(fun r ->
+       if String.is_suffix r.description ~suffix:"." then None else Some r.name))
+    ~expect:[]
+;;

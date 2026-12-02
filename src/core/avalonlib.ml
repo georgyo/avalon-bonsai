@@ -1,7 +1,12 @@
 open! Core
 open Types
 
-(** Port of common/avalonlib.ts: the canonical role list and team sizing. *)
+(** Port of common/avalonlib.ts: the canonical role list and team sizing.
+
+    The role descriptions are display text only (the server deals role names), and four of
+    them deliberately differ from the TS source: MORGANA, MORDRED, EVIL MINION and
+    ASSASSIN end with a full stop, as the other four do, because the role sheet shows the
+    description as a sentence among sentences. *)
 
 let roles : role list =
   [ { name = "MERLIN"
@@ -38,7 +43,7 @@ let roles : role list =
     ; sees = [ "MORDRED"; "ASSASSIN"; "EVIL MINION" ]
     ; description =
         "Morgana appears indistinguishable from Merlin to Percival. She sees other evil \
-         people (except Oberon)"
+         people (except Oberon)."
     ; selectable = true
     ; filler = false
     ; default_selected = true
@@ -49,7 +54,7 @@ let roles : role list =
     ; sees = [ "MORGANA"; "ASSASSIN"; "EVIL MINION" ]
     ; description =
         "Mordred is invisible to Merlin. Mordred can see other evil people (except \
-         Oberon)"
+         Oberon)."
     ; selectable = true
     ; filler = false
     ; default_selected = false
@@ -69,7 +74,7 @@ let roles : role list =
     ; team = Evil
     ; sees = [ "MORGANA"; "MORDRED"; "ASSASSIN"; "EVIL MINION" ]
     ; description =
-        "Evil Minion is pretty evil. He can see other evil people (except Oberon)"
+        "Evil Minion is pretty evil. He can see other evil people (except Oberon)."
     ; selectable = false
     ; filler = true
     ; default_selected = false
@@ -80,7 +85,7 @@ let roles : role list =
     ; sees = [ "MORGANA"; "MORDRED"; "EVIL MINION" ]
     ; description =
         "The same as Evil Minion, but guaranteed to be the Assassin. They can see other \
-         evil people (except Oberon)"
+         evil people (except Oberon)."
     ; selectable = true
     ; filler = false
     ; default_selected = false
