@@ -7,9 +7,11 @@
 // `(js_of_ocaml (javascript_files ...))` in ../dune, so the SDK is present synchronously at
 // startup — no gstatic CDN, no runtime `import()`.
 //
-// Keep this list in sync with the free functions the binding modules pass to `call`. Methods
-// on handles (e.g. user.getIdToken, snapshot.exists/data) need no import. Rebuild after
-// changing it: `npm install && npm run build`.
+// This list must match the free functions the binding modules pass to `call`, in both
+// directions; `npm run check` (check-exports.cjs, also run by CI) fails on a binding with no
+// export here or an export no binding uses. Methods on handles (e.g. user.getIdToken,
+// snapshot.exists/data) need no import. Rebuild after changing it:
+// `npm ci && npm run build && npm run check`.
 import { initializeApp } from "firebase/app";
 import {
   initializeAuth,

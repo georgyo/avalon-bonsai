@@ -44,6 +44,22 @@ jobs:
           npm run build
           git diff --exit-code ../vendor/temporal-shim.js
 
+      - name: Verify the shim exports and the generated licence notices
+        # Two more checks on what the two steps above just rebuilt:
+        # - The OCaml bindings dispatch by name (Internal.call "signOut"), so a binding
+        #   without a matching export in entry.mjs compiles and only fails when that path
+        #   first runs. check-exports.cjs compares the two lists.
+        # - Each shim build also regenerates vendor/*-shim.LICENSES.txt, the third-party
+        #   notices that ship with the bundle. They are committed too, so anything modified
+        #   or untracked under vendor/ means they were not re-committed with the bundle.
+        run: |
+          (cd extjs/firebase/shim && npm run check)
+          if [ -n "$(git status --porcelain extjs/firebase/vendor extjs/temporal/vendor)" ]; then
+            git status --short extjs/firebase/vendor extjs/temporal/vendor
+            git diff extjs/firebase/vendor extjs/temporal/vendor
+            exit 1
+          fi
+
   nix-build:
     needs: drift-checks
     runs-on: ubuntu-latest

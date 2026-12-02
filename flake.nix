@@ -289,6 +289,10 @@
           ppx_inline_test
         ];
 
+        # Every store path the build depends on, so that the install can collect the
+        # licence files those packages ship (see extjs/third-party-notices.sh).
+        licenseClosure = pkgs.closureInfo { rootPaths = deps; };
+
         avalon-bonsai = pkgs.stdenv.mkDerivation {
           pname = "avalon-bonsai";
           version = "0.1.0";
@@ -319,6 +323,16 @@
             cp _build/default/bin/main.bc.js $out/main.bc.js
             cp -r web/. $out/
             runHook postInstall
+          '';
+
+          # main.bc.js contains a lot of third-party code and none of its licence notices
+          # (js_of_ocaml strips comments). Ship them beside it: this writes
+          # $out/THIRD_PARTY_NOTICES.txt from the committed notices of the vendored JS
+          # bundles and every licence file the OCaml dependency closure installs, and
+          # prepends a one-line pointer to main.bc.js. It fails the build if a notice it
+          # expects is missing.
+          postInstall = ''
+            bash extjs/third-party-notices.sh ${licenseClosure}/store-paths $out
           '';
         };
       in

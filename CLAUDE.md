@@ -52,6 +52,19 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   strips comments — but rebuild anyway to be sure). Embedded bundles must stay
   generator-free ES5 (the build pipelines handle this); jsoo's embedded-JS printer mangles
   ES2015 generators.
+- Each shim build also regenerates `vendor/<name>-shim.LICENSES.txt`, the third-party
+  licence notices for that bundle: commit it together with the `.js` (CI fails on anything
+  modified or untracked under the two `vendor/` directories). The build itself fails, naming
+  the package, when a newly bundled npm package ships no licence file and
+  `extjs/licenses/` has no `<SPDX id>.txt` for it.
+- After changing the import list in `extjs/firebase/shim/entry.mjs` or adding an
+  `Internal.call "<name>"` binding, `npm run check` in `extjs/firebase/shim` must pass (CI
+  runs it): bindings are looked up by name at run time, so a missing export is otherwise
+  only found in the browser.
+- The Nix build (not a local dune build) also writes `THIRD_PARTY_NOTICES.txt` next to
+  `main.bc.js` (`extjs/third-party-notices.sh`). Third-party code that reaches the bundle
+  without a licence file the script can collect needs a stanza in
+  `extjs/licenses/EXTRA_NOTICES.txt`.
 - `dune fmt` reflows files via promotion — accept its output. It skips
   `src/components/ui.mli` (pre-existing ocamlformat warning 50); that's known.
 
