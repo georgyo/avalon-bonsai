@@ -105,9 +105,14 @@ jobs:
         run: nix build --print-build-logs .#default
 
       - name: Stage the client bundle
+        # Recursive, like the flake's installPhase (`cp -r web/. $out/`): a plain
+        # `cp result/*` fails on the first subdirectory added under web/. The store tree
+        # is read-only, so make the copy writable. Dotfiles are copied too, but both
+        # uploads below skip hidden files unless given `include-hidden-files: true`.
         run: |
           mkdir -p dist
-          cp -L result/* dist/
+          cp -rL result/. dist/
+          chmod -R u+w dist
 
       - name: Upload the client bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
