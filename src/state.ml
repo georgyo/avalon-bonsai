@@ -711,13 +711,11 @@ let on_auth_state_changed (user : Auth.User.t option) =
        (lobbies/<name>/roles/<old-uid>). Clearing [Model.lobby] here makes the new user's
        first snapshot resubscribe with the new uid. No-op on a fresh sign-in. *)
     unsubscribe_from_lobby ();
-    (* And whoever was signed in before is not who is now: until the new user's doc has
-       settled who they are, it is the loading screen, not their predecessor's lobby
-       picker — nor, on it, their predecessor's lobby to leave. *)
-    update ~f:(fun m ->
-      match m.user with
-      | Some _ -> { m with user = None; auth_initialized = false }
-      | None -> m);
+    (* Until the new user's doc has settled who they are, it is the loading screen: not
+       the login screen they signed in from, which would sit there unchanged for as long
+       as the doc takes, nor their predecessor's lobby picker — nor, on it, their
+       predecessor's lobby to leave. *)
+    update ~f:(fun m -> { m with user = None; auth_initialized = false });
     (* Call login unconditionally (even for anonymous users with no email) so the server
        creates the user doc; otherwise createLobby fails with "No such user". Should it
        fail, [ensure_login] has another go when it matters. *)
