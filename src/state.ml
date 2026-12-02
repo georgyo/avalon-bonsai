@@ -119,10 +119,7 @@ module Derived = struct
     | _ -> false
   ;;
 
-  let selected_role_list (m : t) =
-    List.filter_map Avalonlib.roles ~f:(fun r ->
-      if Set.mem m.selected_roles r.name then Some r.name else None)
-  ;;
+  let selected_role_list (m : t) = Avalonlib.selected_role_names m.selected_roles
 end
 
 (* ---- the Var and basic accessors ---- *)

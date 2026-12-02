@@ -52,6 +52,26 @@ let%test_unit "role catalog invariants" =
       (lines [ "roles=8 selectable=6 map=8"; "index: MERLIN=0 ASSASSIN=7 UNKNOWN=-1" ])
 ;;
 
+let%test_unit "the roles sent to start a game are the choosable ones, in catalog order" =
+  let names roles =
+    String.concat ~sep:"," (Avalonlib.selected_role_names (String.Set.of_list roles))
+  in
+  (* what is selected after a default 5-player game (the server dealt in the two fillers)
+     once the admin has ticked ASSASSIN for the rematch *)
+  [%test_result: string]
+    (names
+       [ "ASSASSIN"; "EVIL MINION"; "MORGANA"; "LOYAL FOLLOWER"; "PERCIVAL"; "MERLIN" ])
+    ~expect:"MERLIN,PERCIVAL,MORGANA,ASSASSIN";
+  [%test_result: string] (names [ "OBERON"; "NOPE"; "MORDRED" ]) ~expect:"MORDRED,OBERON";
+  [%test_result: string] (names [ "LOYAL FOLLOWER"; "EVIL MINION" ]) ~expect:"";
+  [%test_result: string] (names []) ~expect:"";
+  (* every choosable role can be sent, and nothing else ever is *)
+  [%test_result: string]
+    (names (List.map Avalonlib.roles ~f:(fun r -> r.name)))
+    ~expect:
+      (String.concat ~sep:"," (List.map Avalonlib.selectable_roles ~f:(fun r -> r.name)))
+;;
+
 let%test_unit "only evil roles carry an assassination priority" =
   let actual =
     lines
