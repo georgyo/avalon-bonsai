@@ -455,11 +455,12 @@ let connect_get_doc_deadline_ms = 10_000.
    its cancel function, for the listener's teardown.
 
    The REST calls and the Firestore listen stream are independent transports, so a
-   successful create/join can be followed by a listen stream that stalls before delivering
-   the first snapshot — leaving the spinner up, with no error callback ever firing and
-   nothing to retry. If the caller is [still_waiting] for that snapshot after the grace
-   period, ask for the document with a one-shot [get_doc] and feed it to [on_snapshot],
-   the listener's own handler; failing that, [on_give_up] reports the wait.
+   successful sign-in or create/join can be followed by a listen stream that stalls, or is
+   out of reach, before delivering the first snapshot — leaving the spinner up, with no
+   error callback ever firing and nothing to retry. If the caller is [still_waiting] for
+   that snapshot after the grace period, ask for the document with a one-shot [get_doc]
+   and feed it to [on_snapshot], the listener's own handler; failing that, [on_give_up]
+   reports the wait.
 
    [get_doc] is no second line to the server: it joins the listener's query on the same
    listen stream (see its doc). What it adds is that it settles where the listener stays
@@ -582,15 +583,25 @@ let synthetic_user () : user_data option =
       })
 ;;
 
+(* Take in a user-doc snapshot. [true] once it has settled who the player is — until one
+   has, the loading screen stays up, and [on_auth_state_changed]'s watchdog with it. *)
 let user_doc_updated snap =
   try
-    update ~f:(fun m -> { m with auth_initialized = true });
     match Snapshot.data snap with
-    | None -> update ~f:(fun m -> { m with user = synthetic_user () })
+    | None when Snapshot.from_cache snap ->
+      (* As for the lobby: a cache-sourced miss only says that the doc is not in the local
+         cache (after a reload it never is) while the backend is out of reach. Taking it
+         for a player with no doc yet would put a seated player on the lobby picker as
+         "Anonymous" with no stats — and a Logout button that, for a guest, throws their
+         seat and their account away for good. *)
+      false
+    | None ->
+      update ~f:(fun m -> { m with auth_initialized = true; user = synthetic_user () });
+      true
     | Some d ->
       let u = Parse.user_data d in
       logged_in_uid := Some u.uid;
-      update ~f:(fun m -> { m with user = Some u });
+      update ~f:(fun m -> { m with auth_initialized = true; user = Some u });
       let m = model () in
       (match
          Session.follow_pointer
@@ -606,9 +617,57 @@ let user_doc_updated snap =
          then Toast.show (sprintf "You've been disconnected from %s" lobby)
        | Moved lobby ->
          unsubscribe_from_lobby ();
-         subscribe_to_lobby lobby)
+         subscribe_to_lobby lobby);
+      true
   with
-  | exn -> on_callback_exn exn
+  | exn ->
+    on_callback_exn exn;
+    false
+;;
+
+(* Listen to the signed-in [user]'s doc; returns the teardown.
+
+   Until a snapshot has settled who the player is, the loading screen is up: on a reload
+   with the backend out of reach, the listener only has a cache-sourced miss to offer,
+   which [user_doc_updated] does not take for an answer. [connect_watchdog] bounds that
+   wait. It also gets the answer the listener never gives when, having delivered that
+   miss, it learns from the server that there is no doc indeed — a first-time player,
+   until /login has created it. *)
+let listen_to_user_doc user =
+  let user_ref = Firestore.doc (firestore ()) [ "users"; Auth.User.uid user ] in
+  let settled = ref false in
+  let on_snapshot snap =
+    if user_doc_updated snap
+    then (
+      settled := true;
+      update ~f:(fun m -> { m with problems = Session.Problem.heal m.problems Profile }))
+  in
+  let unsub =
+    Firestore.on_snapshot
+      user_ref
+      ~on_next:on_snapshot
+        (* No falling back to a minimal user from auth here: with no listener to ever
+           deliver the lobby pointer, the lobby picker that would render leads nowhere —
+           and shown in place of a lobby, it would look as if the player had been thrown
+           out of their game. *)
+      ~on_error:(fun e ->
+        settled := true;
+        listener_lost ~what:"user" Profile "Couldn't load your profile. Please reload." e)
+  in
+  let cancel_watchdog =
+    connect_watchdog
+      user_ref
+      ~still_waiting:(fun () -> not !settled)
+      ~on_snapshot
+      ~on_give_up:(fun () ->
+        report_problem
+          Profile
+          ~provisional:true
+          "Couldn't load your profile. Still trying — check your connection.")
+  in
+  fun () ->
+    cancel_watchdog ();
+    unsub ()
 ;;
 
 let on_auth_state_changed (user : Auth.User.t option) =
@@ -646,26 +705,19 @@ let on_auth_state_changed (user : Auth.User.t option) =
        (lobbies/<name>/roles/<old-uid>). Clearing [Model.lobby] here makes the new user's
        first snapshot resubscribe with the new uid. No-op on a fresh sign-in. *)
     unsubscribe_from_lobby ();
+    (* And whoever was signed in before is not who is now: until the new user's doc has
+       settled who they are, it is the loading screen, not their predecessor's lobby
+       picker — nor, on it, their predecessor's lobby to leave. *)
+    update ~f:(fun m ->
+      match m.user with
+      | Some _ -> { m with user = None; auth_initialized = false }
+      | None -> m);
     (* Call login unconditionally (even for anonymous users with no email) so the server
        creates the user doc; otherwise createLobby fails with "No such user". Should it
        fail, [ensure_login] has another go when it matters. *)
     login user ~on_err:(fun _ ->
       Toast.show "Couldn't reach the game server. Some actions may fail — try reloading.");
-    let unsub =
-      Firestore.on_snapshot
-        (Firestore.doc (firestore ()) [ "users"; Auth.User.uid user ])
-        ~on_next:user_doc_updated
-          (* No falling back to a minimal user from auth here: with no listener to ever
-             deliver the lobby pointer, the lobby picker that would render leads nowhere —
-             and shown in place of a lobby, it would look as if the player had been thrown
-             out of their game. *)
-        ~on_error:
-          (listener_lost
-             ~what:"user"
-             Profile
-             "Couldn't load your profile. Please reload.")
-    in
-    user_doc_unsub := Some unsub;
+    user_doc_unsub := Some (listen_to_user_doc user);
     Firestore.get_doc
       (Firestore.doc (firestore ()) [ "stats"; "global" ])
       ~on_ok:(fun snap ->
