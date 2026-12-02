@@ -131,6 +131,10 @@ class View {
       return JSON.stringify(got) === JSON.stringify(names.map(n => [n, String(n === selected)]));
     }, TIMEOUT).catch(() => { throw new Error(`expected the tabs ${JSON.stringify(names)} of ${list} with ${selected} selected, got ${JSON.stringify(got)}`); });
   }
+  // The keyboard focus is on the element [selector] matches.
+  async focused(selector, what) {
+    await until(`the focus on ${what}`, () => this.page.evaluate(selector => document.activeElement === document.querySelector(selector), selector), TIMEOUT);
+  }
   async enabled(locator, what) { await until(`${what} to be enabled`, () => locator.first().isEnabled(), TIMEOUT); }
   async disabled(locator, what) { await until(`${what} to be disabled`, () => locator.first().isDisabled(), TIMEOUT); }
   async value(selector, expected) {
@@ -276,6 +280,7 @@ const VIEWS = [
       await v.shown(v.page.getByLabel('Email Address', { exact: true }).and(v.page.locator('[autocomplete="email"]')), 'the email field, by its label');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.lacks('Please try logging in again');
+      await v.focused('input[type="email"]', 'the email field');   // ready to type
       // the keyboard focus ring has a band that reads on the light card (navy) and one
       // that reads on the indigo page (white)
       await v.page.locator('input[type="email"]').focus();
@@ -324,6 +329,10 @@ const VIEWS = [
       await v.gone(v.page.locator('input[type="email"]'), 'the email field');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.tabs('Sign-in method', ['Email', 'Anonymous'], 'Anonymous');
+    },
+    then: async v => {
+      await v.press(v.exact('Email'));
+      await v.focused('input[type="email"]', 'the email field');
     } },
   { name: 'login-errors-per-tab', scene: 'login',
     check: async v => {
@@ -401,6 +410,7 @@ const VIEWS = [
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
       await v.value('input[placeholder="Your Name"]', 'ALICE');   // pre-filled from the user document
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
       await v.enabled(v.button('Create Lobby'), 'Create Lobby');
       await v.enabled(v.button('Join Lobby'), 'Join Lobby');
     },
@@ -419,6 +429,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('Join Lobby'));
       await v.shown(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      await v.focused('input[placeholder="Lobby"]', 'the lobby code field');   // the focus follows
       await v.shown(v.page.getByLabel('Lobby code', { exact: true }), 'the lobby code field, by its label');
       await v.shown(v.button('Cancel'), 'Cancel');
       await v.disabled(v.button('Join Lobby'), 'Join Lobby');
@@ -431,6 +442,7 @@ const VIEWS = [
       await v.shown(v.inlineError, 'an inline error');
       await v.press(v.button('Cancel'));
       await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.focused('input[placeholder="Your Name"]', 'the name field');
     } },
   { name: 'lobby-select-new', scene: 'lobby-select-new',
     check: async v => {

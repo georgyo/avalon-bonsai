@@ -115,7 +115,13 @@ let user_login (local_ graph) =
               if String.is_empty email_error
               then set_email s
               else Effect.Many [ set_email_error ""; set_email s ])
-            ~extra:[ Vdom.Attr.create "enterkeyhint" "go"; on_enter submit_email ]
+            ~extra:
+              [ Vdom.Attr.create "enterkeyhint" "go"
+              ; on_enter submit_email
+              ; (* the next thing to do on this screen is to type *)
+                Vdom.Attr.Always_focus_hook.attr
+                  `Read_the_docs__this_hook_is_unpredictable
+              ]
             ()
         ; error_text email_error
         ; btn

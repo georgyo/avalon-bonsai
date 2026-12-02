@@ -21,6 +21,7 @@ module Style =
      background and is unreadable directly on the indigo page */
   .lobby_inner { width: 100%; max-width: 440px; background: #e0f7fa; border-radius: 8px; padding: 24px 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
   .lobby_buttons { width: 100%; }
+  .lobby_form { width: 100%; }
   .lobby_buttons .btn { width: 100%; }
   .checkbox_row { display: flex; align-items: center; justify-content: center; gap: 6px; color: #e0f7fa; padding-top: 16px; }
   .hint_on_dark { color: rgba(255,255,255,0.65); }
@@ -165,6 +166,7 @@ let lobby_select (local_ graph) =
             run (set_joining false))
           ())
   in
+  let autofocus = A.Always_focus_hook.attr `Read_the_docs__this_hook_is_unpredictable in
   let form =
     if not show_lobby_input
     then
@@ -174,7 +176,7 @@ let lobby_select (local_ graph) =
           ~autocomplete:"nickname"
           ~value:name
           ~on_input:set_name
-          ~extra:[ A.create "maxlength" "20" ]
+          ~extra:[ A.create "maxlength" "20"; autofocus ]
           ()
       ; error_text (shown_error (if String.is_empty name then None else name_error))
       ; div
@@ -199,7 +201,7 @@ let lobby_select (local_ graph) =
           ~autocomplete:"off"
           ~value:lobby
           ~on_input:set_lobby
-          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join ]
+          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join; autofocus ]
           ()
       ; error_text (shown_error (Avalonlib.lobby_code_error lobby_sent))
       ; div
@@ -217,11 +219,20 @@ let lobby_select (local_ graph) =
           ]
       ]
   in
+  (* Each form is keyed, so that switching between them builds the other one afresh and
+     its field takes the focus, as it does when the screen appears: the next thing to do
+     is to type. *)
+  let form =
+    N.div
+      ~key:(if show_lobby_input then "lobby-form" else "name-form")
+      ~attrs:[ Ui.col; Ui.center; Style.lobby_form ]
+      form
+  in
   let children =
-    form
-    @ [ div ~attrs:[ Ui.pt_8 ] []
-      ; Stats.stats_display (Option.bind m.user ~f:(fun u -> u.stats)) m.global_stats
-      ]
+    [ form
+    ; div ~attrs:[ Ui.pt_8 ] []
+    ; Stats.stats_display (Option.bind m.user ~f:(fun u -> u.stats)) m.global_stats
+    ]
   in
   {%html|
     <div *{[ Style.lobby_select ]}>
