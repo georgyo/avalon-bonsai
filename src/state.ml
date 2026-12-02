@@ -357,19 +357,25 @@ let lobby_doc_updated snap =
             hangs on the loading screen with no further snapshot to save it — and ask the
             server to drop the stale pointer from the user doc too. That has to go through
             /login: it deletes the pointer transactionally when the lobby doc is gone,
-            whereas /leave rejects with 404 before touching the user doc. *)
+            whereas /leave rejects with 404 before touching the user doc.
+
+            Unless this is the player's own leave: the last one out deletes the lobby, and
+            the leave drops the pointer itself. Nothing to tell them either. *)
+         let by_request = [%equal: string option] !leaving (Some lob.name) in
          unsubscribe_from_lobby ();
          update ~f:(fun m ->
            { m with user = Option.map m.user ~f:(fun u -> { u with lobby = None }) });
-         (match Auth.current_user (auth ()) with
-          | Some u ->
-            Api.login
-              ~auth:(auth ())
-              ~on_err:(fun _ ->
-                Toast.show "Couldn't clear your old lobby — try reloading.")
-              (Auth.User.email u)
-          | None -> ());
-         Toast.show (sprintf "Lobby %s no longer exists" lob.name)
+         if not by_request
+         then (
+           (match Auth.current_user (auth ()) with
+            | Some u ->
+              Api.login
+                ~auth:(auth ())
+                ~on_err:(fun _ ->
+                  Toast.show "Couldn't clear your old lobby — try reloading.")
+                (Auth.User.email u)
+            | None -> ());
+           Toast.show (sprintf "Lobby %s no longer exists" lob.name))
        | Some snap_data ->
          let new_data = Parse.lobby_data snap_data in
          let game = Game.create new_data.game ~role_map:Avalonlib.role_map in
