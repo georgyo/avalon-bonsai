@@ -37,9 +37,16 @@ val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
     rather than a node to splice into the tree; closing runs [on_close] (which typically
     clears the same [value] option). [content] receives the [Some] payload and a [~close]
     effect for its own buttons. [box_attrs] styles the top-layer container itself
-    (defaults to the centered [modal_box]; pass something else for e.g. a bottom sheet). *)
+    (defaults to the centered [modal_box]; pass something else for e.g. a bottom sheet).
+
+    The container gets [role="dialog"] and [aria-modal], and [label] computes its
+    accessible name from the payload (what a screen reader announces when the dialog
+    opens): pass it for every dialog. A click outside closes the dialog, also on touch
+    WebKit (the dialog renders its own scrim to catch it), except a click on another
+    top-layer element such as a toast. *)
 val modal
   :  ?box_attrs:Vdom.Attr.t list
+  -> ?label:('a -> string)
   -> 'a option Bonsai.t
   -> on_close:unit Effect.t Bonsai.t
   -> content:('a -> close:unit Effect.t -> Vdom.Node.t)

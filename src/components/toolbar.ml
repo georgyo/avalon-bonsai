@@ -44,6 +44,7 @@ let view_role_button (local_ graph) =
   in
   Ui.modal
     ~box_attrs:[ Style.sheet_box ]
+    ~label:(fun m -> if D.is_game_in_progress m then "Your role" else "Your stats")
     sheet_model
     ~on_close:(Bonsai.return (eff (fun () -> State.set_show_role_sheet false)))
     ~content:(fun m ~close ->
@@ -111,49 +112,50 @@ let view_role_button (local_ graph) =
 ;;
 
 (* ---- QuitButton (private) ---- *)
-(* Spike: this dialog uses a toplayer [Modal] instead of the hand-rolled [Ui.overlay], so
-   it gets focus-trapping, Esc-to-close, an inert background, and body-scroll lock for
-   free. The modal is portaled into the top layer (it returns only [Controls], not a
-   node), and its open state lives in toplayer rather than a local [Bonsai.state]. *)
+(* A confirmation dialog on the shared [Ui.modal] (focus trap, Esc and click outside,
+   inert background, body-scroll lock); its open state is local. *)
 let quit_button (local_ graph) =
-  let controls =
-    Bonsai_web_toplayer.Modal.create
-      ~attrs:(Bonsai.return [ Ui.modal_box ])
-      ~close_on_esc:(Bonsai.return true)
-      ~lock_body_scroll:(Bonsai.return true)
-      ~content:(fun ~close graph ->
-        let%arr m = State.value ()
-        and close in
-        let in_game = D.is_game_in_progress m in
-        let action_desc = if in_game then "Cancel Game" else "Leave Lobby" in
-        let confirm =
-          Effect.Many
-            [ eff (fun () ->
-                if in_game then State.cancel_game () else State.leave_lobby ())
-            ; close
-            ]
-        in
-        div
-          ~attrs:[ Ui.overlay_card ]
-          [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "%s?" action_desc ] ]
-          ; card_text
-              [ N.text
-                  ((if in_game then "The current game will be canceled! " else "")
-                   ^ "Are you sure you want to proceed?")
-              ]
-          ; div
-              ~attrs:[ Ui.row; Ui.actions ]
-              [ btn ~on_click:confirm [ N.text action_desc ]
-              ; btn ~on_click:close [ N.text "Nevermind" ]
-              ]
-          ])
-      graph
+  let is_open, set_open = Bonsai.state false graph in
+  let dialog_model =
+    let%arr is_open
+    and m = State.value () in
+    if is_open then Some m else None
   in
-  let%arr open_ = controls.open_ in
+  let action_desc m = if D.is_game_in_progress m then "Cancel Game" else "Leave Lobby" in
+  Ui.modal
+    dialog_model
+    ~label:(fun m -> action_desc m ^ "?")
+    ~on_close:
+      (let%arr set_open in
+       set_open false)
+    ~content:(fun m ~close ->
+      let in_game = D.is_game_in_progress m in
+      let confirm =
+        Effect.Many
+          [ eff (fun () -> if in_game then State.cancel_game () else State.leave_lobby ())
+          ; close
+          ]
+      in
+      div
+        ~attrs:[ Ui.overlay_card ]
+        [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "%s?" (action_desc m) ] ]
+        ; card_text
+            [ N.text
+                ((if in_game then "The current game will be canceled! " else "")
+                 ^ "Are you sure you want to proceed?")
+            ]
+        ; div
+            ~attrs:[ Ui.row; Ui.actions ]
+            [ btn ~on_click:confirm [ N.text (action_desc m) ]
+            ; btn ~on_click:close [ N.text "Nevermind" ]
+            ]
+        ])
+    graph;
+  let%arr set_open in
   let activator =
     btn
       ~attrs:[ Ui.outlined ]
-      ~on_click:open_
+      ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]
       ]

@@ -112,6 +112,14 @@ class View {
     await until(`${n} x ${what}`, async () => (got = await locator.count()) === n, TIMEOUT)
       .catch(() => { throw new Error(`expected ${n} x ${what}, found ${got}`); });
   }
+  // The open dialog is announced as a dialog named [name], and has the focus.
+  async dialogNamed(name) {
+    await this.shown(this.page.getByRole('dialog', { name, exact: true }), `a dialog named ${name}`);
+    await until(`the focus in the dialog ${name}`, () => this.page.evaluate(name => {
+      const dialog = document.activeElement && document.activeElement.closest('[role="dialog"]');
+      return dialog && dialog.getAttribute('aria-label') === name;
+    }, name), TIMEOUT);
+  }
   async enabled(locator, what) { await until(`${what} to be enabled`, () => locator.first().isEnabled(), TIMEOUT); }
   async disabled(locator, what) { await until(`${what} to be disabled`, () => locator.first().isDisabled(), TIMEOUT); }
   async value(selector, expected) {
@@ -180,6 +188,7 @@ const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => (
   check: async v => {
     await v.sees([title, message, ...sees], v.dialog);
     await v.lacks(lacks, v.dialog);
+    await v.dialogNamed('Game over');
     // the summary table: one row per player, each with the role that was revealed
     await v.count(v.dialog.locator('table tr'), players, 'summary table rows');
     await v.sees(['MERLIN', 'MORGANA'], v.dialog.locator('table'));
@@ -356,6 +365,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('Kick BOB'));
       await v.sees(['Kick BOB?', 'Do you wish to kick BOB from the lobby?'], v.dialog);
+      await v.dialogNamed('Kick BOB?');
       await v.shown(v.button('Cancel', v.dialog), 'Cancel');
     },
     then: async v => {
@@ -371,6 +381,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('About MERLIN'));
       await v.sees(['MERLIN', 'Merlin sees all evil people'], v.dialog);
+      await v.dialogNamed('MERLIN');
       await v.shown(v.button('Close', v.dialog), 'the Close button');
     },
     then: async v => {
@@ -394,6 +405,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.quitButton);
       await v.sees(['Leave Lobby?', 'Are you sure you want to proceed?'], v.dialog);
+      await v.dialogNamed('Leave Lobby?');
       await v.lacks('The current game will be canceled', v.dialog);
     },
     then: async v => {
@@ -526,6 +538,7 @@ const VIEWS = [
   { name: 'lobby-stats-sheet', scene: 'lobby-stats-sheet',
     check: async v => {
       await v.sees(['When the game starts, you will see your role here.', 'Your Stats', 'Win Rate'], v.sheet);
+      await v.dialogNamed('Your stats');
       await sheetSpansViewport(v);
     },
     then: async v => {
@@ -549,6 +562,7 @@ const VIEWS = [
   { name: 'game-start-dialog', scene: 'game-start-dialog',
     check: async v => {
       await v.sees(['Game Started', 'A new game has started.'], v.dialog);
+      await v.dialogNamed('Game started');
       await v.shown(v.button('View Role', v.dialog), 'View Role');
     },
     then: async v => {
@@ -559,6 +573,7 @@ const VIEWS = [
   { name: 'game-role-merlin', scene: 'game-role-merlin',
     check: async v => {
       await v.sees(['Your role is MERLIN.', 'You are on the good team.', 'Merlin sees all evil people', 'You see BOB and DAVE.'], v.sheet);
+      await v.dialogNamed('Your role');
       await v.lacks('You are also the ASSASSIN', v.sheet);
       await v.shown(v.button('Close', v.sheet), 'the Close button');
       await sheetSpansViewport(v);
@@ -656,6 +671,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.quitButton);
       await v.sees(['Cancel Game?', 'The current game will be canceled!'], v.dialog);
+      await v.dialogNamed('Cancel Game?');
     },
     then: async v => {
       await v.press(v.button('Cancel Game', v.dialog));
@@ -694,7 +710,10 @@ const VIEWS = [
       await v.count(v.button('SUCCESS'), 0, 'SUCCESS button');
     } },
   { name: 'game-mission-succeeded-dialog', scene: 'game-mission-succeeded-dialog',
-    check: async v => { await v.sees(['Mission Succeeded!', 'ALICE and BOB had no failure votes.'], v.dialog); },
+    check: async v => {
+      await v.sees(['Mission Succeeded!', 'ALICE and BOB had no failure votes.'], v.dialog);
+      await v.dialogNamed('Mission result');
+    },
     then: async v => {
       await v.press(v.button('Close', v.dialog));
       await v.gone(v.dialog, 'the mission dialog');

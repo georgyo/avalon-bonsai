@@ -198,6 +198,7 @@ let lobby_player_list (local_ graph) =
   in
   Ui.modal
     kick_target
+    ~label:(fun player -> sprintf "Kick %s?" player)
     ~on_close:
       (let%arr set_kick_target in
        set_kick_target None)

@@ -181,6 +181,11 @@ let modals (local_ graph) : unit =
   in
   Ui.modal
     tag_and_model
+    ~label:(fun (which, _) ->
+      match which with
+      | `Start -> "Game started"
+      | `Mission -> "Mission result"
+      | `End -> "Game over")
     ~on_close:(Bonsai.return (eff (fun () -> State.set_modal No_modal)))
     ~content:(fun (which, m) ~close ->
       match which, D.game m with

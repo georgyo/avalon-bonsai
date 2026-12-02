@@ -240,21 +240,44 @@ let fa_layers ?(attrs = []) children =
    The click outside is taken by [modal_scrim], an element of the dialog's own that covers
    the viewport behind the content (see the stylesheet for why). Toplayer's [Autoclose]
    still handles Esc; it counts a click on the scrim as inside the dialog, so the two
-   never both close it. *)
-let modal ?(box_attrs = [ Style.modal_box ]) value ~on_close ~content (local_ graph)
+   never both close it. What it still sees as outside are clicks on other top-layer
+   elements, such as a toast shown above the dialog: those leave it open.
+
+   The top-layer container is what toplayer focuses on open, so it carries the dialog role
+   and [label] (of the payload) as its accessible name. *)
+let dialog_attrs ~label =
+  [ A.create "role" "dialog"; A.create "aria-modal" "true"; A.create "aria-label" label ]
+;;
+
+let modal
+  ?(box_attrs = [ Style.modal_box ])
+  ?label
+  value
+  ~on_close
+  ~content
+  (local_ graph)
   : unit
   =
   let autoclose =
     Bonsai_web_toplayer.Autoclose.create
       ~close:on_close
+      ~close_on_click_outside:
+        (Bonsai.return
+           Bonsai_web_toplayer.Close_on_click_outside.Yes_unless_target_is_popover)
       ~close_on_esc:(Bonsai.return true)
       graph
   in
   let (_ : unit Bonsai.t) =
     match%sub value with
     | Some v ->
+      let attrs =
+        let%arr v in
+        match label with
+        | Some label -> dialog_attrs ~label:(label v) @ box_attrs
+        | None -> A.create "role" "dialog" :: A.create "aria-modal" "true" :: box_attrs
+      in
       Bonsai_web_toplayer.Modal.always_open
-        ~attrs:(Bonsai.return box_attrs)
+        ~attrs
         ~autoclose
         ~lock_body_scroll:(Bonsai.return true)
         ~content:(fun (local_ _graph) ->

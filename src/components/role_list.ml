@@ -15,6 +15,7 @@ let selectable_role_list (local_ graph) =
   let info, set_info = Bonsai.state_opt graph ~sexp_of_model:[%sexp_of: role] in
   Ui.modal
     info
+    ~label:(fun (role : role) -> role.name)
     ~on_close:
       (let%arr set_info in
        set_info None)
