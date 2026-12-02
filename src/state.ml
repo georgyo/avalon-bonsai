@@ -29,7 +29,6 @@ module Model = struct
     | Start_game
     | Mission_result
     | End_game
-  [@@deriving equal]
 
   type lobby =
     { name : string
