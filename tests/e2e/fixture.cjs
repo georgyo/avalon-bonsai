@@ -41,6 +41,7 @@ const VIEWPORTS = {
 };
 const TIMEOUT = 5000;
 const LOBBY = 'XKQ';   // the lobby code every lobby scene uses (harness/scenes.ml)
+const sleep = ms => new Promise(resolve => setTimeout(resolve, Math.max(0, ms)));
 
 // ---- what a view can do ----
 
@@ -397,6 +398,38 @@ const VIEWS = [
         return c && { role: c.getAttribute('role'), live: c.getAttribute('aria-live'), toasts: c.querySelectorAll('.toast').length };
       });
       if (!region || region.role !== 'status' || region.live !== 'polite' || region.toasts !== 2) throw new Error(`the toasts are not in the live region: ${JSON.stringify(region)}`);
+    } },
+  { name: 'lobby-toast-error', scene: 'lobby-admin-5',
+    check: async v => {
+      const error = v.page.locator('.toast.toast-error');
+      const shownAt = Date.now();
+      await v.page.evaluate(() => __harness.toast('Network error', 'error'));
+      await v.shown(error.filter({ hasText: 'Network error' }), 'the error toast');
+      // at most three toasts, and a burst of notices pushes out notices, not the error
+      await v.page.evaluate(() => ['ALICE', 'BOB', 'CARL'].forEach(p => __harness.toast(`${p} joined the lobby`)));
+      await v.count(v.toast, 3, 'toasts');
+      await v.count(error, 1, 'error toasts');
+      await v.lacks('ALICE joined the lobby');
+      // it outlives the 2.5 s of a notice...
+      await sleep(3000 - (Date.now() - shownAt));
+      await v.lacks('CARL joined the lobby');
+      await v.shown(error, 'the error toast after 3 s');
+      // ... unless it is dismissed
+      await v.press(error);
+      await until('the error toast to be dismissed', async () => (await error.count()) === 0, 500);
+    },
+    then: async v => {
+      // dismissing an error toast shown over a dialog leaves the dialog open
+      await v.press(v.quitButton);
+      await v.sees('Leave Lobby?', v.dialog);
+      const text = "Couldn't reach the game server. Some actions may fail — try reloading.";
+      await v.page.evaluate(text => __harness.toast(text, 'error'), text);
+      await toastOnTop(v, text);
+      await v.press(v.toast.filter({ hasText: text }));
+      await v.gone(v.toast, 'the error toast');
+      await sleep(300);
+      await v.sees('Leave Lobby?', v.dialog);
+      await v.notCalled('leaveLobby');
     } },
   { name: 'lobby-toast-over-dialog', scene: 'lobby-admin-5',
     check: async v => {

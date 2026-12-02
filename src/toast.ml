@@ -3,7 +3,7 @@ open Js_of_ocaml
 
 (** Minimal imperative toast, replacing vue-toastification. Appends a message node to
     [#toast-container] (top-center, declared and styled in [web/index.html]) and removes
-    it after a timeout.
+    it after a timeout, or when an error toast is clicked.
 
     The container is a [popover=manual] element: opened, it sits in the browser's top
     layer, the only place that paints above the toplayer dialogs and their backdrop. It is
@@ -64,23 +64,98 @@ let promote (container : Dom_html.element Js.t) =
     | _ -> ())
 ;;
 
-let show (message : string) : unit =
+(* Idempotent: a toast can be evicted or clicked away before its timer fires. *)
+let remove (node : #Dom.node Js.t) =
+  Js.Opt.iter node##.parentNode (fun parent -> Dom.removeChild parent node)
+;;
+
+(* as vue-toastification was configured (maxToasts: 3) *)
+let max_toasts = 3
+let notice_lifetime_ms = 2500.
+
+(* An error has to be read, and is usually longer than "BOB joined the lobby": about 15
+   characters a second on top of a reaction time, at least 5 s, and no more than 10 s. *)
+let error_lifetime_ms message =
+  Float.clamp_exn
+    (1500. +. (70. *. Float.of_int (String.length message)))
+    ~min:5000.
+    ~max:10000.
+;;
+
+(* Keep the stack to [max_toasts] by dropping the oldest toast, but an event notice before
+   an error: a burst of "X left the lobby" must not push out the one message that says an
+   action failed. *)
+let rec make_room (container : Dom_html.element Js.t) =
+  if container##.childNodes##.length >= max_toasts
+  then (
+    let oldest_notice =
+      container##querySelector (Js.string ".toast:not(.toast-error)")
+      |> Js.Opt.to_option
+      |> Option.map ~f:(fun el -> (el :> Dom.node Js.t))
+    in
+    match Option.first_some oldest_notice (Js.Opt.to_option container##.firstChild) with
+    | None -> ()
+    | Some oldest ->
+      remove oldest;
+      make_room container)
+;;
+
+let show ?(kind = `Info) (message : string) : unit =
   let container = container () in
+  make_room container;
   let node = Dom_html.createDiv Dom_html.document in
-  node##.className := Js.string "toast";
+  let lifetime_ms =
+    match kind with
+    | `Info ->
+      node##.className := Js.string "toast";
+      notice_lifetime_ms
+    | `Error ->
+      node##.className := Js.string "toast toast-error";
+      (* The page-wide listener below dismisses it. This one is there because WebKit only
+         turns a tap into a click on an element that listens for clicks itself. *)
+      node##.onclick
+      := Dom_html.handler (fun _ ->
+           remove node;
+           Js._true);
+      error_lifetime_ms message
+  in
   node##.textContent := Js.some (Js.string message);
   promote container;
   Dom.appendChild container node;
-  let remove () = Dom.removeChild container node in
   ignore
-    (Dom_html.window##setTimeout (Js.wrap_callback remove) (Js.number_of_float 2500.))
+    (Dom_html.window##setTimeout
+       (Js.wrap_callback (fun () -> remove node))
+       (Js.number_of_float lifetime_ms))
 ;;
 
-(* A dialog (or tooltip) opened while toasts are showing lands above them in the top
-   layer; its [toggle] event is the cue to raise the container again. [toggle] does not
-   bubble, hence a capture-phase listener on the document, installed once at startup. *)
+(* Two page-wide listeners, installed when the program starts.
+
+   Dismissal: a click on an error toast (the only kind that takes pointer events, see
+   index.html) removes it. The listener is on [window] in the capture phase and stops the
+   event there, because that is where toplayer listens for "a click outside the dialog":
+   registered before any dialog exists, it runs first, so dismissing a toast shown over a
+   dialog does not close the dialog underneath as well.
+
+   Stacking: a dialog (or tooltip) opened while toasts are showing lands above them in the
+   top layer; its [toggle] event is the cue to raise the container again. [toggle] does
+   not bubble, hence a capture-phase listener on the document. *)
 let () =
   let doc = Dom_html.document in
+  let (_ : Dom_html.event_listener_id) =
+    Dom_html.addEventListener
+      Dom_html.window
+      Dom_html.Event.click
+      (Dom_html.handler (fun ev ->
+         let toast =
+           Js.Opt.bind ev##.target (fun target ->
+             target##closest (Js.string (sprintf "#%s .toast-error" container_id)))
+         in
+         Js.Opt.iter toast (fun toast ->
+           (Js.Unsafe.meth_call ev "stopImmediatePropagation" [||] : unit);
+           remove toast);
+         Js._true))
+      Js._true
+  in
   let (_ : Dom_html.event_listener_id) =
     Dom_html.addEventListener
       doc

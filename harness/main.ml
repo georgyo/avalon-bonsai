@@ -14,7 +14,8 @@ open Js_of_ocaml
       slate);
     - [__scenes()] lists the scene names, and [__harness.scenes] their descriptions;
     - [__harness.calls] and [__harness.respond] observe and script the backend calls the
-      UI attempts (see [fake_backend.js]); [__harness.toast(text)] shows a toast.
+      UI attempts (see [fake_backend.js]); [__harness.toast(text)] shows a toast, and
+      [__harness.toast(text, "error")] an error toast.
 
     tests/e2e/fixture.cjs walks every scene with Playwright; tests/e2e/README.md has the
     details. *)
@@ -55,7 +56,14 @@ let () =
   Js.Unsafe.set
     harness
     (Js.string "toast")
-    (Js.wrap_callback (fun text -> Toast.show (Js.to_string text)));
+    (* arity 2: a call with the text alone passes [undefined] as the kind *)
+    (Js.Unsafe.callback_with_arity 2 (fun text (kind : Js.js_string Js.t Js.Optdef.t) ->
+       let kind =
+         match Js.Optdef.to_option kind with
+         | Some kind when String.equal (Js.to_string kind) "error" -> `Error
+         | _ -> `Info
+       in
+       Toast.show ~kind (Js.to_string text)));
   Js.Unsafe.set global (Js.string "__scenes") (Js.wrap_callback names);
   Js.Unsafe.set
     global

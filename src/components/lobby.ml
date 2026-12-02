@@ -331,7 +331,7 @@ let game_lobby (local_ graph) =
         ~in_game_log
         ~on_ok:(fun () -> run (set_starting false))
         ~on_err:(fun e ->
-          Toast.show e;
+          Toast.show ~kind:`Error e;
           run (set_starting false))
         ())
   in

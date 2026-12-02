@@ -223,7 +223,7 @@ let unsubscribe_from_lobby () =
    the listener silently. Log it and tell the user instead. *)
 let on_callback_exn exn =
   Console.console##error (Js.string (Exn.to_string exn));
-  Toast.show "Received malformed data from the server"
+  Toast.show ~kind:`Error "Received malformed data from the server"
 ;;
 
 let role_doc_updated snap =
@@ -267,7 +267,7 @@ let lobby_doc_updated snap =
             Api.login
               ~auth:(auth ())
               ~on_err:(fun _ ->
-                Toast.show "Couldn't clear your old lobby — try reloading.")
+                Toast.show ~kind:`Error "Couldn't clear your old lobby — try reloading.")
               (Auth.User.email u)
           | None -> ());
          Toast.show (sprintf "Lobby %s no longer exists" lob.name)
@@ -525,7 +525,9 @@ let on_auth_state_changed (user : Auth.User.t option) =
     (* Call login unconditionally (even for anonymous users with no email) so the server
        creates the user doc; otherwise createLobby fails with "No such user". *)
     Api.login ~auth:(auth ()) (Auth.User.email user) ~on_err:(fun _ ->
-      Toast.show "Couldn't reach the game server. Some actions may fail — try reloading.");
+      Toast.show
+        ~kind:`Error
+        "Couldn't reach the game server. Some actions may fail — try reloading.");
     let unsub =
       Firestore.on_snapshot
         (Firestore.doc (firestore ()) [ "users"; Auth.User.uid user ])
@@ -535,7 +537,7 @@ let on_auth_state_changed (user : Auth.User.t option) =
         ~on_error:(fun _ ->
           update ~f:(fun m ->
             { m with auth_initialized = true; user = synthetic_user () });
-          Toast.show "Couldn't sync your profile. Try reloading.")
+          Toast.show ~kind:`Error "Couldn't sync your profile. Try reloading.")
     in
     user_doc_unsub := Some unsub;
     Firestore.get_doc
@@ -581,7 +583,7 @@ let noop_err (_ : string) = ()
 
 (* Default error handler for fire-and-observe actions whose callers don't show an inline
    error: surface the failure as a toast rather than silently dropping it. *)
-let toast_err (msg : string) = Toast.show msg
+let toast_err (msg : string) = Toast.show ~kind:`Error msg
 
 (* A 2xx response whose body isn't the expected JSON (Api hands us an empty object when
    the body fails to parse) has no usable "lobby" field; subscribing with the resulting
@@ -617,7 +619,7 @@ let leave_lobby () =
     ~auth:(auth ())
     ~lobby:(lobby_name ())
     ~on_ok:(fun _ -> unsubscribe_from_lobby ())
-    ~on_err:(fun msg -> Toast.show msg)
+    ~on_err:toast_err
     ()
 ;;
 
@@ -696,7 +698,8 @@ let assassinate ?(on_ok = noop_ok) ?(on_err = toast_err) target =
 
 let logout () =
   Auth.sign_out
-    ~on_error:(fun e -> Toast.show ("Logout failed: " ^ Firebase.Error.message e))
+    ~on_error:(fun e ->
+      Toast.show ~kind:`Error ("Logout failed: " ^ Firebase.Error.message e))
     (auth ())
 ;;
 

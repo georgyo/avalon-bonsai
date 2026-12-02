@@ -74,7 +74,7 @@ let team_proposal_action ~selected (local_ graph) =
       eff (fun () ->
         run (set_proposing true);
         State.propose_team selected ~on_err:(fun e ->
-          Toast.show e;
+          Toast.show ~kind:`Error e;
           run (set_proposing false)))
     in
     let body =
@@ -144,7 +144,7 @@ let team_vote_action (local_ graph) =
            a failed vote re-enables them *)
         run (set_voted (Some v));
         State.vote_team v ~on_err:(fun e ->
-          Toast.show e;
+          Toast.show ~kind:`Error e;
           run (set_voted None)))
     in
     let voted_yes = Option.value_map voted ~default:false ~f:Fn.id in
@@ -303,7 +303,7 @@ let assassination_action ~selected (local_ graph) =
         | Some t ->
           run (set_assassinating true);
           State.assassinate t ~on_err:(fun e ->
-            Toast.show e;
+            Toast.show ~kind:`Error e;
             run (set_assassinating false))
         | None -> ())
     in

@@ -111,7 +111,8 @@ the model is whatever a **scene** sets through `State.For_testing.set_model`. Se
   (`{ kind: "fetch", name: "voteTeam", body: {...} }`, `{ kind: "auth", name:
   "signInAnonymously" }`, ...). Each fails as it would with no network unless a test
   installs `__harness.respond` to answer it; `fake_backend.js` documents the protocol.
-- `__harness.toast("text")` shows a toast.
+- `__harness.toast("text")` shows a toast, `__harness.toast("text", "error")` an error
+  toast.
 
 Scenes live in `harness/scenes.ml`. They are built from typed records: a lobby scene
 makes a `Types.lobby_data` and derives the game with `Game.create`, as the snapshot
