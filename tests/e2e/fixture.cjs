@@ -213,10 +213,16 @@ async function fitsViewport(v, locator, what) {
   if (outside.length) throw new Error(`${what} outside the viewport: ${outside.join(', ')}`);
 }
 
-// The bottom sheet spans the whole width of the page.
+// The bottom sheet spans the whole width of the page, and reads as one surface: its
+// Close row is painted the colour of the card above it, not left on the sheet's own.
 async function sheetSpansViewport(v) {
   const got = await v.page.evaluate(() => [document.querySelector('.bottom-sheet').getBoundingClientRect().width, document.documentElement.clientWidth]);
   if (Math.abs(got[0] - got[1]) > 1) throw new Error(`the sheet is ${got[0]} px wide in a ${got[1]} px page`);
+  const colours = await v.button('Close', v.sheet).first().evaluate(close => {
+    const sheet = close.closest('.bottom-sheet');
+    return [getComputedStyle(sheet.firstElementChild).backgroundColor, getComputedStyle(close.parentElement).backgroundColor];
+  });
+  if (colours[0] !== colours[1]) throw new Error(`the sheet's card is ${colours[0]}, its Close row ${colours[1]}`);
 }
 
 // The mission panel's header reads [text] as text (to a screen reader, in a copy), not

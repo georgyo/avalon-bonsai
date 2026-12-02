@@ -30,6 +30,9 @@ module Style =
   .sheet_box { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100vw; max-height: 100vh; border: none; background: transparent; padding: 0; overflow: visible; }
   .sheet_box::backdrop { background: rgba(0,0,0,0.4); }
   .sheet { border-radius: 0; box-shadow: none; margin: 0; }
+  /* the Close row is on the card's surface (.card's colour), as a dialog's buttons are,
+     not on a band of the sheet's own colour under it */
+  .sheet_actions { background: #eceff1; }
 
   @media (max-width: 599px) {
     .toolbar_email { max-width: 150px; font-size: 0.85rem; }
@@ -113,7 +116,9 @@ let view_role_button (local_ graph) =
       in
       (* a way out that needs neither Esc nor a tap on the dimmed page *)
       let close_row =
-        div ~attrs:[ Ui.row; Ui.actions ] [ btn ~on_click:close [ N.text "Close" ] ]
+        div
+          ~attrs:[ Ui.row; Ui.actions; Style.sheet_actions ]
+          [ btn ~on_click:close [ N.text "Close" ] ]
       in
       {%html|<div class="bottom-sheet">%{body}%{close_row}</div>|})
     graph;
