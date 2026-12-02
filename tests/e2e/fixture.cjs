@@ -219,7 +219,7 @@ async function missionHeader(v, text) {
     .catch(() => { throw new Error(`the mission header reads ${JSON.stringify(got)}, expected ${JSON.stringify(text)}`); });
 }
 
-const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => ({
+const endGame = (scene, { title, message, players, sees = [], lacks = [], cells = [] }) => ({
   name: scene, scene,
   check: async v => {
     await v.sees([title, message, ...sees], v.dialog);
@@ -232,6 +232,12 @@ const endGame = (scene, { title, message, players, sees = [], lacks = [] }) => (
     // the summary table: one row per player, each with the role that was revealed
     await v.count(v.dialog.locator('table tr'), players, 'summary table rows');
     await v.sees(['MERLIN', 'MORGANA'], v.dialog.locator('table'));
+    // read by assistive tech as a table: each row headed by its player, and the icon
+    // cells named by what they show
+    const table = v.page.getByRole('table', { name: 'Mission summary', exact: true });
+    await v.count(table.getByRole('rowheader'), players, 'row headers');
+    await v.count(table.getByRole('rowheader', { name: 'ALICE', exact: true }), 1, 'the row header ALICE');
+    for (const [name, n] of cells) await v.count(table.getByRole('img', { name, exact: true }), n, `cells named ${name}`);
   },
   then: async v => {
     await v.press(v.button('Close', v.dialog));
@@ -351,6 +357,9 @@ const VIEWS = [
   { name: 'lobby-select', scene: 'lobby-select',
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
+      // each number is read with its column and row
+      for (const name of ['Good', 'Evil', 'Total']) await v.count(v.page.getByRole('columnheader', { name, exact: true }), 1, `the column header ${name}`);
+      for (const name of ['Games', 'Wins', 'Losses', 'Win Rate', 'All Users']) await v.count(v.page.getByRole('rowheader', { name, exact: true }), 1, `the row header ${name}`);
       await v.value('input[placeholder="Your Name"]', 'ALICE');   // pre-filled from the user document
       await v.enabled(v.button('Create Lobby'), 'Create Lobby');
       await v.enabled(v.button('Join Lobby'), 'Join Lobby');
@@ -1049,7 +1058,8 @@ const VIEWS = [
     } },
 
   // -- the end of a game --
-  endGame('end-good-win', { title: 'Good wins!', message: 'Three successful missions', players: 5, sees: ['CARL was assassinated by DAVE', 'Achievements'] }),
+  endGame('end-good-win', { title: 'Good wins!', message: 'Three successful missions', players: 5, sees: ['CARL was assassinated by DAVE', 'Achievements'],
+    cells: [['proposer, on the team, approved', 5], ['on the team, rejected', 1], ['rejected', 3], ['played success', 9], ['played fail', 1]] }),
   endGame('end-good-win-10', { title: 'Good wins!', message: 'Three successful missions', players: 10, sees: ['CARL was assassinated by DAVE', 'Achievements', 'OBERON'] }),
   endGame('end-evil-missions', { title: 'Evil wins!', message: 'Three failed missions', players: 5, sees: ['Achievements'], lacks: ['was assassinated'] }),
   endGame('end-evil-assassination', { title: 'Evil wins!', message: 'Merlin assassinated', players: 5, sees: ['ALICE was assassinated by DAVE', 'Achievements'] }),
