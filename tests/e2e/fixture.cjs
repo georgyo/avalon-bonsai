@@ -424,6 +424,48 @@ const VIEWS = [
       await v.press(v.button('Create Lobby'));
       await v.called('createLobby', { name: 'ALXYBOB' });
     } },
+  { name: 'lobby-select-name-rules', scene: 'lobby-select-new',
+    check: async v => {
+      // the server's name rules are checked before asking it, and said in words
+      const name = 'input[placeholder="Your Name"]';
+      for (const [typed, rule] of [['bob2', 'Name must contain only letters (A-Z)'], ['mary ann', 'Name must contain only letters (A-Z)'], ['merlin', 'Name cannot be a role name']]) {
+        await v.fill(name, typed);
+        await v.shown(v.page.getByRole('alert').filter({ hasText: rule }), `the rule "${rule}" for ${typed}`);
+        await v.disabled(v.button('Create Lobby'), `Create Lobby for ${typed}`);
+        await v.disabled(v.button('Join Lobby'), `Join Lobby for ${typed}`);
+      }
+    },
+    then: async v => {
+      // the space a phone keyboard leaves after a suggested word is not sent
+      await v.fill('input[placeholder="Your Name"]', 'zoe ');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.press(v.button('Create Lobby'));
+      await v.called('createLobby', { name: 'ZOE' });
+    } },
+  { name: 'lobby-select-code-rules', scene: 'lobby-select',
+    check: async v => {
+      await v.press(v.button('Join Lobby'));
+      const code = 'input[placeholder="Lobby"]';
+      // a code on its way is no error, one that cannot become a code is
+      await v.fill(code, 'xk');
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby for XK');
+      await v.key('Enter');
+      await v.fill(code, 'x1');
+      await v.sees('Lobby code is 3 letters (A-Z)');
+      await v.disabled(v.button('Join Lobby'), 'Join Lobby for X1');
+      await v.key('Enter');
+      await sleep(300);
+      await v.notCalled('joinLobby');
+    },
+    then: async v => {
+      // a pasted code with spaces around it is sent without them, also from the keyboard
+      await v.fill('input[placeholder="Lobby"]', ` ${LOBBY.toLowerCase()} `);
+      await v.count(v.inlineError, 0, 'inline errors');
+      await v.enabled(v.button('Join Lobby'), 'Join Lobby');
+      await v.key('Enter');
+      await v.called('joinLobby', { name: 'ALICE', lobby: LOBBY });
+    } },
 
   // -- the lobby --
   { name: 'lobby-admin-1', scene: 'lobby-admin-1',

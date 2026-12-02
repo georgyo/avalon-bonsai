@@ -142,3 +142,83 @@ let%test_unit "selectable roles and the default selection" =
     (names (List.filter Avalonlib.roles ~f:(fun r -> r.default_selected)))
     ~expect:[ "MERLIN"; "PERCIVAL"; "MORGANA" ]
 ;;
+
+(* The server's validateName: /^[A-Z]+$/, at most 20 characters, and no role name. *)
+let%test_unit "name_error mirrors the server's name rule" =
+  let actual =
+    lines
+      (List.map
+         [ ""
+         ; "ALICE"
+         ; "ALICE "
+         ; " ALICE"
+         ; "BOB2"
+         ; "MARY-ANN"
+         ; "alice"
+         ; "JOS\xc3\x89"
+         ; "LOYAL FOLLOWER"
+         ; String.make 20 'A'
+         ; String.make 21 'A'
+         ; "MERLIN"
+         ; "OBERON"
+         ; "ASSASSIN"
+         ; "MERLINA"
+         ; "__PROTO__"
+         ]
+         ~f:(fun name ->
+           sprintf
+             "%S -> %s"
+             name
+             (Option.value (Avalonlib.name_error name) ~default:"ok")))
+  in
+  [%test_result: string]
+    actual
+    ~expect:
+      (lines
+         [ {|"" -> Name is required|}
+         ; {|"ALICE" -> ok|}
+         ; {|"ALICE " -> Name must contain only letters (A-Z)|}
+         ; {|" ALICE" -> Name must contain only letters (A-Z)|}
+         ; {|"BOB2" -> Name must contain only letters (A-Z)|}
+         ; {|"MARY-ANN" -> Name must contain only letters (A-Z)|}
+         ; {|"alice" -> Name must contain only letters (A-Z)|}
+         ; {|"JOS\195\137" -> Name must contain only letters (A-Z)|}
+         ; {|"LOYAL FOLLOWER" -> Name must contain only letters (A-Z)|}
+         ; {|"AAAAAAAAAAAAAAAAAAAA" -> ok|}
+         ; {|"AAAAAAAAAAAAAAAAAAAAA" -> Name must be 20 characters or fewer|}
+         ; {|"MERLIN" -> Name cannot be a role name|}
+         ; {|"OBERON" -> Name cannot be a role name|}
+         ; {|"ASSASSIN" -> Name cannot be a role name|}
+         ; {|"MERLINA" -> ok|}
+         ; {|"__PROTO__" -> Name must contain only letters (A-Z)|}
+         ])
+;;
+
+(* The server's validateLobbyId: /^[A-Z]{3}$/. A code on its way there is no error. *)
+let%test_unit "lobby codes are three capital letters" =
+  let actual =
+    lines
+      (List.map
+         [ "XKQ"; ""; "X"; "XK"; "XKQA"; " XK"; "xkq"; "X1Q"; "XK " ]
+         ~f:(fun code ->
+           sprintf
+             "%S -> %b %s"
+             code
+             (Avalonlib.is_lobby_code code)
+             (Option.value (Avalonlib.lobby_code_error code) ~default:"-")))
+  in
+  [%test_result: string]
+    actual
+    ~expect:
+      (lines
+         [ {|"XKQ" -> true -|}
+         ; {|"" -> false -|}
+         ; {|"X" -> false -|}
+         ; {|"XK" -> false -|}
+         ; {|"XKQA" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|" XK" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"xkq" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"X1Q" -> false Lobby code is 3 letters (A-Z)|}
+         ; {|"XK " -> false Lobby code is 3 letters (A-Z)|}
+         ])
+;;

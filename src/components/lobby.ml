@@ -86,14 +86,30 @@ let lobby_select (local_ graph) =
   and set_creating
   and joining
   and set_joining in
-  (* The fields hold the raw text during an IME composition and are upper-cased when it
-     ends, which a tap on a button or Enter can race; the server accepts only upper case. *)
+  (* What would be sent. The fields hold the raw text during an IME composition and are
+     upper-cased when it ends, which a tap on a button or Enter can race; the server
+     accepts only upper case. The space a phone keyboard's suggestion leaves after a word,
+     and any in a pasted code, would only get the request refused. *)
+  let name_sent = String.uppercase (String.strip name) in
+  let lobby_sent =
+    String.uppercase (String.filter lobby ~f:(fun c -> not (Char.is_whitespace c)))
+  in
+  (* The server's rules, checked before asking it: its refusal ('Invalid username "BOB2"')
+     does not say what is wrong. An empty field only disables the buttons. *)
+  let name_error = Avalonlib.name_error name_sent in
+  let name_ok = Option.is_none name_error in
+  let lobby_ok = Avalonlib.is_lobby_code lobby_sent in
+  let shown_error rule_error =
+    match rule_error with
+    | Some rule_error -> rule_error
+    | None -> error
+  in
   let do_create =
     eff (fun () ->
       run (set_error "");
       run (set_creating true);
       State.create_lobby
-        ~name:(String.uppercase name)
+        ~name:name_sent
         ~on_ok:(fun () -> run (set_creating false))
         ~on_err:(fun e ->
           run (set_error e);
@@ -105,8 +121,8 @@ let lobby_select (local_ graph) =
       run (set_error "");
       run (set_joining true);
       State.join_lobby
-        ~name:(String.uppercase name)
-        ~lobby:(String.uppercase lobby)
+        ~name:name_sent
+        ~lobby:lobby_sent
         ~on_ok:(fun () -> run (set_joining false))
         ~on_err:(fun e ->
           run (set_error e);
@@ -124,17 +140,17 @@ let lobby_select (local_ graph) =
           ~on_input:set_name
           ~extra:[ A.create "maxlength" "20" ]
           ()
-      ; error_text error
+      ; error_text (shown_error (if String.is_empty name then None else name_error))
       ; div
           ~attrs:[ Ui.col; Ui.ga_2; Style.lobby_buttons ]
           [ btn
               ~attrs:[ Ui.primary ]
-              ~disabled:(String.is_empty name)
+              ~disabled:(not name_ok)
               ~loading:creating
               ~on_click:do_create
               [ N.text "Create Lobby" ]
           ; btn
-              ~disabled:(String.is_empty name || creating)
+              ~disabled:((not name_ok) || creating)
               ~on_click:(Effect.Many [ set_error ""; set_show_lobby_input true ])
               [ N.text "Join Lobby" ]
           ]
@@ -147,14 +163,17 @@ let lobby_select (local_ graph) =
           ~autocomplete:"off"
           ~value:lobby
           ~on_input:set_lobby
-          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join ]
+          ~extra:
+            [ A.create "enterkeyhint" "go"
+            ; on_enter (if lobby_ok then do_join else Effect.Ignore)
+            ]
           ()
-      ; error_text error
+      ; error_text (shown_error (Avalonlib.lobby_code_error lobby_sent))
       ; div
           ~attrs:[ Ui.col; Ui.ga_2; Style.lobby_buttons ]
           [ btn
               ~attrs:[ Ui.primary ]
-              ~disabled:(String.is_empty lobby)
+              ~disabled:(not lobby_ok)
               ~loading:joining
               ~on_click:do_join
               [ N.text "Join Lobby" ]
