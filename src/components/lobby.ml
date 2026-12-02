@@ -26,9 +26,10 @@ module Style =
   .hint_on_dark { color: rgba(255,255,255,0.65); }
   .on_dark { color: #e0f7fa; }
   /* the shareable lobby code: the one thing the host needs to read out / long-press */
-  .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; user-select: all; }
+  .lobby_code { font-size: 2rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; background: #fff; border-radius: 8px; padding: 8px 8px 8px 16px; margin-top: 8px; -webkit-user-select: all; user-select: all; }
   /* drag-to-reorder (toplayer/drag_and_drop) affordances */
-  .drag_handle { cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; }
+  /* (Safari still ignores the unprefixed user-select, which is all the drag library sets) */
+  .drag_handle { cursor: grab; color: rgba(0,0,0,0.4); display: flex; align-items: center; -webkit-user-select: none; user-select: none; }
   .drag_handle:active { cursor: grabbing; }
   .drag_ghost { background: #cfd8dc; border-radius: 4px; padding: 4px 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.35); font-weight: 600; opacity: 0.95; }
 |}]
@@ -244,6 +245,12 @@ let lobby_player_list (local_ graph) =
             ~attrs:
               [ Style.drag_handle
               ; Dnd.source dnd ~id:player
+              ; (* no text selection from a drag that starts here: Safari starts one
+                   whatever user-select says, and drags it over the names (the library
+                   follows pointer events, which this leaves alone) *)
+                A.on_mousedown (fun ev ->
+                  ev##preventDefault;
+                  Effect.Ignore)
               ; Ui.tooltip_text "Drag to reorder seating"
               ]
             [ fa "fas" "fa-grip-lines" ]
