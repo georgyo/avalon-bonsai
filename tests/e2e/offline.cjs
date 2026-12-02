@@ -2,15 +2,17 @@
 //
 // Unlike fixture.cjs (the scene harness, with a faked SDK), this drives the bundle that
 // gets deployed, with the real Firebase SDK inside it, and mocks the network underneath:
-// the Firebase Auth REST endpoints, the game server's REST API and the mailcheck lookup
-// are answered per scenario, and Firestore is cut off. That covers what neither the unit
-// tests nor the live play.cjs run can: error surfacing, spinners being released, and the
-// exact requests the client sends. Nothing reaches a real service, and the run fails if
-// the page tries (see hermetic.cjs).
+// the Firebase Auth REST endpoints, the game server's REST API, the mailcheck lookup and
+// Firestore's Listen stream (firestore.cjs) are answered per scenario. That covers what
+// neither the unit tests nor the live play.cjs run can: error surfacing, spinners being
+// released, the loading and connection-problem screens, and the exact requests the
+// client sends. Nothing reaches a real service, and the run fails if the page tries (see
+// hermetic.cjs).
 //
-// With Firestore unreachable the client never receives a document, so everything past
-// "create/join a lobby" (the lobby itself, a game) is out of reach here: the scene
-// harness covers how those screens render, play.cjs how they behave end to end.
+// The Firestore stand-in serves the user and global-stats documents a scenario sets up;
+// a lobby document it never answers. So everything past "create/join a lobby" (the lobby
+// itself, a game) is out of reach here: the scene harness covers how those screens
+// render, play.cjs how they behave end to end.
 //
 // Usage:
 //   dune build --profile release bin/main.bc.js bin/index.html
@@ -20,23 +22,37 @@
 //   BUNDLE_DIR  the built client (default: ../../_build/default/bin); `nix build` users
 //               can point it at ./result
 //   ONLY        regular expression; run only the scenarios whose name matches
+//   VERBOSE=1   log every Firestore request and the stand-in's answers
 //
-// The mocks speak Firebase Auth's private REST protocol (identitytoolkit v1) and hand the
-// SDK unsigned tokens. An SDK upgrade can therefore break this suite without the app
-// being wrong; when that happens, fix the mocks in [answerAuth].
+// The mocks speak Firebase Auth's private REST protocol (identitytoolkit v1), handing the
+// SDK unsigned tokens, and Firestore's WebChannel framing. An SDK upgrade can therefore
+// break this suite without the app being wrong; when that happens, fix the mocks in
+// [answerAuth] or firestore.cjs.
 
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
 const { launch, watchErrors, runTests, until } = require('./hermetic.cjs');
+const { firestore } = require('./firestore.cjs');
 
 const BUNDLE_DIR = process.env.BUNDLE_DIR || path.join(__dirname, '../../_build/default/bin');
 const WEB_DIR = path.join(__dirname, '../../web');
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const TIMEOUT = 5000;
-// Signing in ends with the user-document listener giving up on the unreachable Firestore
-// backend, which takes the SDK several seconds.
-const SIGN_IN_TIMEOUT = 30000;
+// Signing in takes a few round trips through the Auth, game server and Firestore mocks;
+// the first in a fresh browser context also has the SDKs start up.
+const SIGN_IN_TIMEOUT = 15000;
+// How long the client waits for its user document before it gives up and says so:
+// State.connect_grace_ms, plus State.connect_get_doc_deadline_ms when Firestore takes the
+// stalled stream for a live one, and some slack.
+const PROFILE_GIVE_UP = 15000;
+const PROFILE_GIVE_UP_STALLED = 25000;
+const WATCHDOG_SLACK = 5000;
+// How long the loading screen is up before it offers a way out (View.loading_patience).
+const LOADING_PATIENCE = 5000;
 const API = 'api.avalon.onl';
+const AUTH = 'identitytoolkit.googleapis.com';
+const MAILCHECK = 'api.mailcheck.ai';
+const FIRESTORE = 'firestore.googleapis.com';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 // ---- the mocked backend ----
@@ -52,12 +68,30 @@ const uidOf = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
 const EMAIL_UID = 'uid-email';
 const EMAIL = 'alice@example.com';
 
+// What Firestore holds unless a scenario says otherwise: no user documents (a first-time
+// player, before /api/login has created one), no global stats, and lobbies that are never
+// answered (see the header).
+const defaultDoc = path => (/^users\/[^/]+$/.test(path) || path === 'stats/global' ? null : undefined);
+// A [docs] value: the document stays pending until the scenario calls release(path, doc).
+const HELD = Symbol('held');
+
 // A scenario's world. [api] and [mailcheck] decide how the game server and the mailcheck
 // lookup answer: return { status, json } or { status, body } to respond, 'abort' for a
-// network failure. [emailLink] is the Auth error code for a refused sign-in link.
-function world({ api = {}, mailcheck, emailLink } = {}) {
+// network failure. [emailLink] is the Auth error code for a refused sign-in link. [docs]
+// maps document paths to what Firestore holds there (see firestore.cjs: the fields, null
+// for none, undefined to never answer, or HELD), over [defaultDoc]; with [firestore]
+// 'down' it cannot be reached at all. [origin] is the page's.
+function world({ api = {}, mailcheck, emailLink, docs = {}, firestore: firestoreState } = {}, origin) {
   const requests = [];   // every request to a mocked or blocked host: { host, name, method, body, headers }
   let anonymous = 0;
+  const held = new Map();   // path -> resolve, for HELD documents
+  const store = firestore({
+    origin,
+    lookup: path => {
+      const doc = path in docs ? docs[path] : defaultDoc(path);
+      return doc === HELD ? new Promise(resolve => held.set(path, resolve)) : doc;
+    },
+  });
   const reply = (route, r) => {
     if (r === 'abort') return route.abort('connectionfailed');
     const json = r.json !== undefined;
@@ -86,21 +120,24 @@ function world({ api = {}, mailcheck, emailLink } = {}) {
     let body = request.postData();
     try { body = JSON.parse(body); } catch { /* not JSON */ }
     const seen = { host: url.hostname, name, method: request.method(), body, headers: request.headers() };
-    const mocked = ['identitytoolkit.googleapis.com', API, 'api.mailcheck.ai'].includes(url.hostname);
+    const mocked = [AUTH, API, MAILCHECK].includes(url.hostname);
     let done;
     if (mocked && request.method() === 'OPTIONS') {
       done = route.fulfill({ status: 204, headers: CORS });   // a CORS preflight, where the browser shows it
-    } else if (url.hostname === 'identitytoolkit.googleapis.com') {
+    } else if (url.hostname === AUTH) {
       done = answerAuth(route, name, body);
     } else if (url.hostname === API && url.pathname.startsWith('/api/')) {
       // login is called on every sign-in; scenarios only care about it when they say so
       const handler = api[name] || (name === 'login' ? () => ({ json: {} }) : null);
       done = handler ? reply(route, handler(body)) : false;
-    } else if (url.hostname === 'api.mailcheck.ai' && mailcheck) {
+    } else if (url.hostname === MAILCHECK && mailcheck) {
       done = reply(route, mailcheck(name));
-    } else if (url.hostname === 'firestore.googleapis.com' || url.href.startsWith('https://www.google.com/images/cleardot.gif')) {
-      // No Firestore: listeners never deliver. (The second URL is the connectivity probe
-      // the SDK's transport makes when its stream fails.)
+    } else if (url.hostname === FIRESTORE && firestoreState !== 'down') {
+      seen.name = url.pathname.split('/')[2] || name;   // the RPC, e.g. Listen
+      done = store.handle(route, url);
+    } else if (url.hostname === FIRESTORE || url.href.startsWith('https://www.google.com/images/cleardot.gif')) {
+      // Firestore out of reach: listeners never deliver. (The second URL is the
+      // connectivity probe the SDK's transport makes when its stream fails.)
       done = route.abort('connectionfailed');
     } else {
       return false;
@@ -113,7 +150,13 @@ function world({ api = {}, mailcheck, emailLink } = {}) {
   return {
     intercept,
     requests,
+    firestore: store,
     sent: (host, name) => requests.filter(r => r.host === host && r.name === name && r.method !== 'OPTIONS'),
+    // answer a HELD document, once the client has asked for it
+    release: async (path, doc) => {
+      await until(`a listen to ${path}`, () => held.has(path), TIMEOUT);
+      held.get(path)(doc);
+    },
   };
 }
 
@@ -127,6 +170,7 @@ class App {
   get inlineError() { return this.page.locator('[class*="field_error"]').locator('visible=true'); }
   get nameField() { return this.page.locator('input[placeholder="Your Name"]'); }
   get emailField() { return this.page.locator('input[type="email"]'); }
+  get loading() { return this.page.getByRole('progressbar', { name: 'Loading Avalon' }).locator('visible=true'); }
 
   async shown(locator, what, timeout = TIMEOUT) {
     await locator.first().waitFor({ state: 'visible', timeout }).catch(() => { throw new Error(`expected ${what} to be visible`); });
@@ -145,11 +189,22 @@ class App {
     if (got.length) throw new Error(`expected no ${name} request, saw ${got.length}`);
   }
 
-  async signInAnonymously() {
+  // Sign in as a guest; by default, wait for the lobby selection screen.
+  async signInAnonymously({ landing = true } = {}) {
     await this.shown(this.exact('Anonymous'), 'the login screen', SIGN_IN_TIMEOUT);
     await this.exact('Anonymous').click();
     await this.exact('Login').click();
-    await this.shown(this.button('Create Lobby'), 'the lobby selection screen', SIGN_IN_TIMEOUT);
+    if (landing) await this.shown(this.button('Create Lobby'), 'the lobby selection screen', SIGN_IN_TIMEOUT);
+  }
+  // The lobby selection screen is not up, nor the login screen.
+  async notLanded(where) {
+    if (await this.button('Create Lobby').count()) throw new Error(`${where}: the lobby selection screen is shown`);
+    if (await this.exact('Anonymous').count()) throw new Error(`${where}: the login screen is shown`);
+  }
+  // Firestore has been asked to listen to [path].
+  async listening(path) {
+    await until(`a listen to ${path}`, () => this.backend.firestore.paths().includes(path), TIMEOUT)
+      .catch(e => { throw new Error(`${e.message} (listened to: ${this.backend.firestore.paths().join(', ') || 'nothing'})`); });
   }
   async submitEmail(address) {
     await this.shown(this.emailField, 'the login screen', SIGN_IN_TIMEOUT);
@@ -336,6 +391,90 @@ const SCENARIOS = [
       if (url.search) throw new Error(`the sign-in link is still in the address bar: ${url.search}`);
     } },
 
+  // -- the user document: who the player is, as Firestore says --
+  { name: 'sign-in: the loading screen stays up until the user document arrives',
+    world: { docs: { 'users/uid-anon-1': HELD } },
+    run: async app => {
+      await app.signInAnonymously({ landing: false });
+      await app.shown(app.loading, 'the loading screen', SIGN_IN_TIMEOUT);
+      await app.listening('users/uid-anon-1');
+      await app.page.waitForTimeout(1000);
+      await app.shown(app.loading, 'the loading screen');
+      await app.notLanded('before the user document');
+      await app.backend.release('users/uid-anon-1', null);   // a first-time player: no document yet
+      await app.shown(app.button('Create Lobby'), 'the lobby selection screen');
+      if (await app.loading.count()) throw new Error('the loading screen is still up');
+    } },
+
+  { name: 'sign-in: a returning player gets their name and stats from their user document',
+    world: { docs: {
+      [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'MORGANA', email: EMAIL, lobby: null, stats: { games: 5, good: 3, wins: 2, good_wins: 1, playtimeSeconds: 5400 } },
+      'stats/global': { games: 10, good: 10, wins: 4, good_wins: 4, playtimeSeconds: 0 },
+    } },
+    path: `/?confirmEmail=${encodeURIComponent(EMAIL)}&apiKey=k&oobCode=CODE&mode=signIn`,
+    run: async app => {
+      await app.shown(app.button('Create Lobby'), 'the lobby selection screen', SIGN_IN_TIMEOUT);
+      await until('the name field to be filled in from the user document', async () => (await app.nameField.inputValue()) === 'MORGANA')
+        .catch(async e => { throw new Error(`${e.message} (it says "${await app.nameField.inputValue()}")`); });
+      const row = async label => (await app.page.locator('tr', { hasText: label }).first().innerText()).trim().split(/\s+/).join(' ');
+      // good, evil, total
+      if (await row('Games') !== 'Games 3 2 5') throw new Error(`the stats say "${await row('Games')}"`);
+      if (await row('Wins') !== 'Wins 1 1 2') throw new Error(`the stats say "${await row('Wins')}"`);
+      // the global stats: 4 good wins in 10 games
+      if (await row('All Users') !== 'All Users 40% 60%') throw new Error(`the global stats say "${await row('All Users')}"`);
+    } },
+
+  { name: 'sign-in: a returning player whose user document names a lobby is taken to it',
+    world: { docs: { [`users/${EMAIL_UID}`]: { uid: EMAIL_UID, name: 'MORGANA', email: EMAIL, lobby: 'XKQ', stats: null } } },
+    path: `/?confirmEmail=${encodeURIComponent(EMAIL)}&apiKey=k&oobCode=CODE&mode=signIn`,
+    run: async app => {
+      await app.listening('lobbies/XKQ');
+      await app.listening(`lobbies/XKQ/roles/${EMAIL_UID}`);
+      // the lobby document never comes here: it is the loading screen, then a way out
+      await app.shown(app.loading, 'the loading screen');
+      await app.notLanded('while the lobby loads');
+      await app.shown(app.button('Leave Lobby'), 'a way out of the loading screen', LOADING_PATIENCE + WATCHDOG_SLACK);
+      app.notSent(API, 'createLobby');
+      app.notSent(API, 'joinLobby');
+    } },
+
+  { name: 'sign-in: with the user document withheld, the connection problem is reported, and heals when it comes',
+    world: { docs: { 'users/uid-anon-1': HELD } },
+    run: async app => {
+      await app.signInAnonymously({ landing: false });
+      await app.listening('users/uid-anon-1');
+      await app.shown(app.loading, 'the loading screen');
+      await app.page.waitForTimeout(PROFILE_GIVE_UP - WATCHDOG_SLACK);
+      if (await app.text('Connection problem').count()) throw new Error('gave up on the user document within the grace period');
+      await app.shown(app.loading, 'the loading screen');
+      // Firestore takes the silent stream for a live one, so the watchdog's own read of the
+      // document runs into its deadline as well
+      await app.sees('Couldn\'t load your profile. Still trying', PROFILE_GIVE_UP_STALLED - PROFILE_GIVE_UP + 2 * WATCHDOG_SLACK);
+      await app.sees('Connection problem');
+      await app.shown(app.button('Reload'), 'the Reload button');
+      await app.shown(app.button('Logout'), 'the Logout button');
+      await app.backend.release('users/uid-anon-1', null);
+      await app.shown(app.button('Create Lobby'), 'the lobby selection screen');
+      if (await app.text('Connection problem').count()) throw new Error('the connection problem is still shown');
+    } },
+
+  { name: 'sign-in: with Firestore out of reach, the connection problem is reported with a way out',
+    world: { firestore: 'down' },
+    // the SDK saying so
+    expectErrors: /@firebase\/firestore|Could not reach Cloud Firestore/,
+    run: async app => {
+      await app.signInAnonymously({ landing: false });
+      await app.shown(app.loading, 'the loading screen');
+      await app.sees('Couldn\'t load your profile. Still trying', PROFILE_GIVE_UP + WATCHDOG_SLACK);
+      await app.notLanded('with Firestore out of reach');
+      await app.shown(app.button('Reload'), 'the Reload button');
+      await app.button('Logout').click();
+      const confirm = app.page.getByRole('dialog').filter({ hasText: 'Logout?' });
+      await app.shown(confirm, 'the logout confirmation');
+      await confirm.getByRole('button', { name: 'Logout' }).click();
+      await app.shown(app.exact('Anonymous'), 'the login screen');
+    } },
+
   // -- starting up: what index.html shows before the app runs, or instead of it --
   { name: 'startup: a spinner shows while the bundle loads, then the app replaces it',
     setup: async page => {
@@ -412,17 +551,18 @@ const SCENARIOS = [
 // ---- running ----
 
 // The noise of running without a backend: the browser reporting each request a scenario
-// failed on purpose, and the Firestore SDK reporting that it cannot connect.
+// failed on purpose. (The Firestore SDK reporting that it cannot connect is not noise:
+// only a scenario that cuts Firestore off expects it, see [FIRESTORE_DOWN].)
 const expectedConsoleError = text =>
-  /Failed to load resource|net::ERR_|@firebase\/firestore|Could not reach Cloud Firestore|Cross-Origin Request Blocked|due to access control checks|XMLHttpRequest cannot load|Fetch API cannot load/i.test(text);
+  /Failed to load resource|net::ERR_|Cross-Origin Request Blocked|due to access control checks|XMLHttpRequest cannot load|Fetch API cannot load/i.test(text);
 
 (async () => {
-  const h = await launch([BUNDLE_DIR, WEB_DIR]);
+  const h = await launch([BUNDLE_DIR, WEB_DIR], { mockedHosts: [AUTH, API, MAILCHECK, FIRESTORE] });
   console.log(`client bundle on ${h.engine} ${h.version}: ${h.origin}`);
   const tests = SCENARIOS.filter(s => !ONLY || ONLY.test(s.name)).map(scenario => ({
     name: scenario.name,
     fn: async () => {
-      const backend = world(scenario.world);
+      const backend = world(scenario.world, h.origin);
       const leaksBefore = h.leaks.length;
       // a fresh context per scenario: no sign-in state carries over
       const context = await h.newContext({ viewport: { width: 1280, height: 800 }, ...scenario.context }, backend.intercept);
@@ -453,6 +593,7 @@ const expectedConsoleError = text =>
         if (errors.length && !errors.some(x => String(e.message).includes(x))) e.message += `\n${errors.join('\n')}`;
         throw e;
       } finally {
+        backend.firestore.dispose();
         await context.close();
       }
     },

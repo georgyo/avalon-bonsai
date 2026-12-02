@@ -16,7 +16,12 @@
 //      and reported as a leak, which fails the run.
 //   2. The browser is given this process as its proxy for every non-loopback host, so
 //      traffic that never reaches a route handler (preconnects, WebSockets, a worker) ends
-//      here too: it is refused, and reported as a leak.
+//      here too: it is refused, and reported as a leak. Except that a tunnel (CONNECT) to
+//      a host the suite mocks is refused without being reported: browsers open those on
+//      their own, ahead of or after requests they then send through the routes (WebKit
+//      and Firefox do for Firestore's long-held Listen requests), and a refused tunnel
+//      carries nothing. A mocked host's requests are caught by guard 1, and with
+//      VERBOSE=1 those tunnels are logged.
 // The one exception is the static assets index.html links from public CDNs (the Roboto
 // and Font Awesome stylesheets and their font files). By default they are answered with
 // an empty stylesheet (which fails Font Awesome's integrity check, to the same effect),
@@ -90,7 +95,8 @@ function serve(roots, onForeign) {
   });
 }
 
-// Start the server (see [serve] for [roots]) and the browser. Returns
+// Start the server (see [serve] for [roots]) and the browser. [mockedHosts] are the hosts
+// the suite's intercept answers (see guard 2 above). Returns
 //   origin            http://127.0.0.1:<port>
 //   leaks             every attempt to reach a host the run did not expect, as strings
 //   newContext(options, intercept)
@@ -99,7 +105,7 @@ function serve(roots, onForeign) {
 //                     another host and returns true once it has fulfilled or aborted it
 //                     on purpose; requests it declines are aborted and added to [leaks].
 //   close()
-async function launch(roots) {
+async function launch(roots, { mockedHosts = [] } = {}) {
   roots = [].concat(roots).map(r => path.resolve(r));
   if (!fs.existsSync(path.join(roots[0], 'main.bc.js'))) {
     throw new Error(`${roots[0]} has no main.bc.js; build it first (see tests/e2e/README.md)`);
@@ -109,6 +115,10 @@ async function launch(roots) {
   const leaks = [];
   const server = await serve(roots, (host, what) => {
     if (BROWSER_OWN_HOSTS.test(host)) return false;
+    if (mockedHosts.includes(host) && what.startsWith('CONNECT ')) {
+      if (process.env.VERBOSE) console.log(`      [proxy] refused ${what}, a host the suite mocks`);
+      return false;
+    }
     const asset = ASSET_HOSTS.includes(host);
     if (!asset) leaks.push(`${what} (bypassed request routing)`);
     return asset && CDN_ALLOWED;

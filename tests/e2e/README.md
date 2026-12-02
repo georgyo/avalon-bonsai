@@ -107,7 +107,7 @@ run anywhere and as often as you like: they create nothing on the production ser
 - `fixture.cjs` walks every screen and dialog of the client on the **scene harness**
   (`harness/`): the real UI, mounted on fabricated models.
 - `offline.cjs` drives the **real bundle** through its sign-in and pre-lobby flows with
-  the network mocked underneath.
+  the network mocked underneath; `firestore.cjs` is its stand-in for Firestore.
 - `hermetic.cjs` is what they share: the static server, the browser launch and the
   guards that keep a run offline.
 
@@ -116,7 +116,7 @@ dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js ha
 
 export PLAYWRIGHT=$(node -e "console.log(require.resolve('playwright'))")
 node tests/e2e/fixture.cjs      # ~1 min: 60 views x desktop and phone viewports
-node tests/e2e/offline.cjs      # ~20 s: 15 scenarios
+node tests/e2e/offline.cjs      # ~75 s: 26 scenarios, 40 s of it waiting out the client's watchdogs
 ```
 
 Both exit non-zero on any failure (a violation of `index.html`'s Content-Security-Policy
@@ -132,7 +132,8 @@ counts as one), and both take:
 `fixture.cjs` also takes `VIEWPORTS` (`desktop`, `phone` or both, comma-separated;
 `phone` is 390 px wide with touch input, so its interactions are taps), `SHOTS_DIR` (write
 one screenshot per view and viewport there), `HARNESS_DIR` and `CDN` (below);
-`offline.cjs` takes `BUNDLE_DIR` (e.g. `./result` after `nix build`).
+`offline.cjs` takes `BUNDLE_DIR` (e.g. `./result` after `nix build`) and `VERBOSE=1`
+(log every Firestore request and what the stand-in answered).
 
 ### Staying offline
 
@@ -144,7 +145,10 @@ A run is confined by two independent guards, and fails if either is hit:
 2. The browser's proxy for every other host is the test process itself, which refuses the
    connection and reports it. That catches what request interception does not see
    (WebSockets, preconnects). Firefox's own update check to `mozilla.org` is refused the
-   same way, but is not held against the page.
+   same way, but is not held against the page. Nor are connections the browser opens on
+   its own to a host the suite mocks (WebKit and Firefox do, around Firestore's
+   long-held requests): a refused connection carries nothing, and the requests
+   themselves are held to guard 1. `VERBOSE=1` lists them.
 
 The stylesheets `index.html` links from public CDNs (Roboto, Font Awesome) are the one
 exception: they are answered with an empty stylesheet, so by default pages render without
@@ -198,17 +202,23 @@ So this complements the live `play.cjs` run; it does not replace it.
 
 `offline.cjs` loads the bundle that gets deployed, with the real Firebase SDK, and
 answers its network calls itself: the Firebase Auth REST endpoints (anonymous sign-up,
-email-link sign-in, account lookup, sending the sign-in email), `api.avalon.onl` and
-`api.mailcheck.ai`, as each scenario dictates. Firestore is cut off. It covers what
-needs neither a lobby document nor a second player: signing in and out, the requests
-sent to `/api/login`, `/api/createLobby` and `/api/joinLobby`, how their failures are
-surfaced and that buttons are released afterwards, and the email checks.
+email-link sign-in, account lookup, sending the sign-in email), `api.avalon.onl`,
+`api.mailcheck.ai` and Firestore, as each scenario dictates. It covers what needs
+neither a lobby document nor a second player: signing in and out, the requests sent to
+`/api/login`, `/api/createLobby` and `/api/joinLobby`, how their failures are surfaced
+and that buttons are released afterwards, the email checks, and what the client does
+with its user document: the loading screen until it arrives, the name and stats it
+carries, the lobby it points to, and the connection-problem screen (and its recovery)
+when it does not come or Firestore is out of reach.
 
-Because Firestore never delivers a document, everything after joining a lobby is out of
-its reach (use the scene harness for how those screens render, `play.cjs` for the real
-thing). The mocks also depend on the Auth SDK's private REST protocol and on it
-accepting an unsigned token, so a Firebase upgrade can break the suite without the
-client being wrong.
+`firestore.cjs` answers the SDK's Listen stream, the WebChannel protocol its document
+listeners and `getDoc` calls run over, with the documents a scenario sets up: by default
+no user document (a first-time player) and no global stats. A lobby document it never
+answers, so everything after joining a lobby is out of reach (use the scene harness for
+how those screens render, `play.cjs` for the real thing). The mocks depend on private
+protocols, the Auth SDK's REST calls (and it accepting an unsigned token) and
+Firestore's WebChannel framing, so a Firebase upgrade can break the suite without the
+client being wrong; `VERBOSE=1` shows the Firestore side of a run.
 
 Both suites were written against Playwright 1.61 and pass in its Chromium, WebKit and
 Firefox.
