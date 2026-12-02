@@ -442,6 +442,13 @@ const VIEWS = [
       await v.press(v.button('Create Lobby'));
       await v.called('createLobby', { name: 'ZOE' });
     } },
+  { name: 'lobby-select-display-name', scene: 'lobby-select-display-name',
+    check: async v => {
+      // a name the server would refuse is not put in the field to look like a valid one
+      await v.value('input[placeholder="Your Name"]', '');
+      await v.disabled(v.button('Create Lobby'), 'Create Lobby');
+      await v.count(v.inlineError, 0, 'inline errors');
+    } },
   { name: 'lobby-select-code-rules', scene: 'lobby-select',
     check: async v => {
       await v.press(v.button('Join Lobby'));

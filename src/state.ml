@@ -584,13 +584,15 @@ let subscribe_to_lobby name =
 (* ---- user doc + auth ---- *)
 
 (* A minimal user_data built straight from the auth record, used instead of the Firestore
-   user doc while that doesn't exist yet. *)
+   user doc while that doesn't exist yet. Its name is what the lobby picker's name field
+   starts with, so there is no placeholder such as "Anonymous": the server, taking only
+   capital letters, would refuse it. *)
 let synthetic_user () : user_data option =
   Option.map
     (Auth.current_user (auth ()))
     ~f:(fun au ->
       { uid = Auth.User.uid au
-      ; name = Option.value (Auth.User.display_name au) ~default:"Anonymous"
+      ; name = Option.value (Auth.User.display_name au) ~default:""
       ; email = Auth.User.email au
       ; lobby = None
       ; stats = None
@@ -605,9 +607,9 @@ let user_doc_updated snap =
     | None when Snapshot.from_cache snap ->
       (* As for the lobby: a cache-sourced miss only says that the doc is not in the local
          cache (after a reload it never is) while the backend is out of reach. Taking it
-         for a player with no doc yet would put a seated player on the lobby picker as
-         "Anonymous" with no stats — and a Logout button that, for a guest, throws their
-         seat and their account away for good. *)
+         for a player with no doc yet would put a seated player on the lobby picker with
+         no name and no stats — and a Logout button that, for a guest, throws their seat
+         and their account away for good. *)
       false
     | None ->
       update ~f:(fun m -> { m with auth_initialized = true; user = synthetic_user () });

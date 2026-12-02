@@ -47,11 +47,15 @@ let lobby_select (local_ graph) =
   (* Pre-fill the name field from the signed-in user. Firebase auth resolves after the
      graph is built, so a one-shot read at build time would miss it: instead watch the
      user's name and seed the field when it becomes available, but only while the field is
-     still empty (peeked at callback time) so user typing is never clobbered. *)
+     still empty (peeked at callback time) so user typing is never clobbered. Only with a
+     name the server takes, though: a name that is not one (a Firebase display name such
+     as "John Smith") would sit in the field looking fine and get refused. *)
   let peek_name = Bonsai.peek name graph in
   let user_name =
     let%arr m = State.value () in
-    Option.value_map m.user ~default:"" ~f:(fun u -> u.name)
+    match m.user with
+    | Some u when Option.is_none (Avalonlib.name_error u.name) -> u.name
+    | Some _ | None -> ""
   in
   let () =
     Bonsai.Edge.on_change
