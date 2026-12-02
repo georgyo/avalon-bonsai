@@ -43,7 +43,10 @@ exits 2. Run `webkit` as well as `chromium` before trusting a change to the vend
 or the jsoo link flags: Chromium and Firefox have a native `Temporal`, so only WebKit goes
 through the bundled polyfill the way Safari does, and a missing or broken polyfill shows
 up only there, as a blank page (the run fails at the login screen and lists the
-`"unknown zone"` page error). `BROWSER_PATH` launches a specific executable instead of the
+`"unknown zone"` page error). `play.cjs` is only ever run by hand, against production, so
+it is no regression guard for the polyfill: the automated WebKit check is the hermetic
+`offline.cjs` run with `BROWSER=webkit`, which loads the same release bundle with no
+backend at all. `BROWSER_PATH` launches a specific executable instead of the
 one Playwright bundles for that engine (`CHROME` is still honoured for Chromium).
 
 Playwright is not a dependency of this repository and nothing here pins a version. Install
