@@ -31,13 +31,13 @@ val btn
 val fa : ?color:string -> string -> string -> Vdom.Node.t
 val team_icon : team -> Vdom.Node.t
 val fa_layers : ?attrs:Vdom.Attr.t list -> Vdom.Node.t list -> Vdom.Node.t
+
 (** A centered, dimmed, focus-trapped, Esc/click-outside-closable modal (toplayer), shown
     while [value] is [Some]. Portaled into the browser's top layer, so it returns [unit]
     rather than a node to splice into the tree; closing runs [on_close] (which typically
     clears the same [value] option). [content] receives the [Some] payload and a [~close]
     effect for its own buttons. [box_attrs] styles the top-layer container itself
-    (defaults to the centered [modal_box]; pass something else for e.g. a bottom
-    sheet). *)
+    (defaults to the centered [modal_box]; pass something else for e.g. a bottom sheet). *)
 val modal
   :  ?box_attrs:Vdom.Attr.t list
   -> 'a option Bonsai.t

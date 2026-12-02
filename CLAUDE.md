@@ -57,8 +57,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   strips comments — but rebuild anyway to be sure). Embedded bundles must stay
   generator-free ES5 (the build pipelines handle this); jsoo's embedded-JS printer mangles
   ES2015 generators.
-- `dune fmt` reflows files via promotion — accept its output. It skips
-  `src/components/ui.mli` (pre-existing ocamlformat warning 50); that's known.
+- `dune fmt` reflows files via promotion — accept its output.
 
 ## Architecture
 
