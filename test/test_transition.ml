@@ -325,7 +325,11 @@ let%test_unit "a phase is reported only for an active game" =
     ~expect:""
 ;;
 
-let%test_unit "whichever writes were missed, a new game and its end are reported" =
+let finished_missions (game : game_data) =
+  List.count game.missions ~f:(fun m -> not (equal_mission_state m.state M_pending))
+;;
+
+let%test_unit "whichever writes were missed: a new game, its end, a mission result" =
   List.iter (List.range 1 21) ~f:(fun seed ->
     let writes = Array.of_list (Lobby_sim.lobby_writes ~seed) in
     Array.iteri writes ~f:(fun i (old : Lobby_sim.write) ->
@@ -344,10 +348,14 @@ let%test_unit "whichever writes were missed, a new game and its end are reported
             [%equal: Transition.event list] events [ Game_ended ]
           | Game_ended | Init -> List.is_empty events
           | Active ->
-            not
-              (List.exists events ~f:(function
-                | Game_started | Game_ended -> true
-                | _ -> false))
+            (* the same game, still going: a mission result exactly when a mission was
+               finished in between, and never a start or an end *)
+            let has event = List.mem events event ~equal:Transition.equal_event in
+            Bool.equal
+              (has Mission_result)
+              (finished_missions new_.data.game > finished_missions old.data.game)
+            && (not (has Game_started))
+            && not (has Game_ended)
         in
         if not ok
         then
@@ -355,14 +363,73 @@ let%test_unit "whichever writes were missed, a new game and its end are reported
       done))
 ;;
 
-(* Within one game nothing looks at what happened in between yet, so this case goes wrong.
-   It is pinned as it is. *)
+(* A player has to vote on every proposal, so the stretch they can be away for is the
+   mission itself — and they come back when the next leader has already proposed. *)
 
-let%test_unit "waking after the next leader has proposed misses the mission result" =
-  [%test_result: string] (detect ~old:proposed ~new_:next_proposed) ~expect:"";
+let%test_unit "waking after the next leader has proposed still shows the mission result" =
+  [%test_result: string]
+    (detect ~old:proposed ~new_:next_proposed)
+    ~expect:"Mission_result";
   [%test_result: string]
     (detect ~old:approved ~new_:next_proposed)
-    ~expect:"(Team_proposed BOB)"
+    ~expect:"Mission_result (Team_proposed BOB)"
+;;
+
+let%test_unit "a mission result comes with whatever the game has moved on to since" =
+  (* the next leader's team was already voted down *)
+  let next_rejected =
+    with_mission
+      mission_done
+      1
+      { (Fixtures.pending_mission ~size:3) with
+        proposals =
+          [ Fixtures.rejected "BOB" [ "BOB"; "CARL"; "DAVE" ]; Fixtures.pending "CARL" ]
+      }
+  in
+  [%test_result: string]
+    (detect ~old:proposed ~new_:next_rejected)
+    ~expect:"Mission_result (Proposal_rejected BOB)";
+  (* a team is already on the next mission *)
+  let next_approved =
+    with_mission
+      { mission_done with phase = Mission_vote }
+      1
+      { (Fixtures.pending_mission ~size:3) with
+        proposals = [ Fixtures.approved "BOB" [ "BOB"; "CARL"; "DAVE" ] ]
+      }
+  in
+  [%test_result: string]
+    (detect ~old:approved ~new_:next_approved)
+    ~expect:"Mission_result";
+  (* several missions on: one result (the dialog shows the latest mission) *)
+  [%test_result: string]
+    (detect ~old:proposed ~new_:assassination)
+    ~expect:"Mission_result"
+;;
+
+let%test_unit "a mission card played is not a mission result" =
+  (* [mission.team] fills up as the cards come in; only its state says it is over *)
+  let playing =
+    with_mission
+      approved
+      0
+      { (List.hd_exn approved.missions) with team = [ "ALICE"; "BOB" ] }
+  in
+  [%test_result: string] (detect ~old:approved ~new_:playing) ~expect:"";
+  [%test_result: string]
+    (detect ~old:proposed ~new_:playing)
+    ~expect:"(Proposal_approved ALICE)"
+;;
+
+let%test_unit "a new game that cannot be told apart is at least not a mission result" =
+  (* no stamps, so this restart is missed; but the first proposal of a game with no
+     finished mission used to be taken for a mission result, with nothing to show *)
+  [%test_result: string]
+    (detect ~old:(unstamped proposed) ~new_:(unstamped started))
+    ~expect:"";
+  [%test_result: string]
+    (detect ~old:(unstamped assassination) ~new_:(unstamped started))
+    ~expect:""
 ;;
 
 (* ---- the seating list ---- *)

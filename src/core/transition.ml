@@ -28,17 +28,20 @@ let proposer_event (proposal : proposal option) ~(f : string -> event) : event l
   Option.to_list (Option.map proposal ~f:(fun p -> f p.proposer))
 ;;
 
-(* The event for having entered the phase the game is now in. *)
+(* The event for having entered the phase the game is now in. Entering TEAM_PROPOSAL for
+   the first proposal of a mission, or ASSASSINATION, is no event of its own: what led
+   there is a finished mission, which [game_events] reports from the missions. *)
 let phase_events (game : Game.t) : event list =
   match Game.phase game with
-  | Team_proposal ->
-    if game.current_proposal_idx > 0
-    then proposer_event (Game.last_proposal game) ~f:(fun p -> Proposal_rejected p)
-    else [ Mission_result ]
-  | Assassination -> [ Mission_result ]
+  | Team_proposal when game.current_proposal_idx > 0 ->
+    proposer_event (Game.last_proposal game) ~f:(fun p -> Proposal_rejected p)
   | Mission_vote -> proposer_event game.current_proposal ~f:(fun p -> Proposal_approved p)
   | Proposal_vote -> proposer_event game.current_proposal ~f:(fun p -> Team_proposed p)
-  | Unknown_phase _ -> []
+  | Team_proposal | Assassination | Unknown_phase _ -> []
+;;
+
+let completed_missions (game : game_data) : int =
+  List.count game.missions ~f:(fun m -> not (equal_mission_state m.state M_pending))
 ;;
 
 (* Whether the two snapshots are known to hold different games. With a stamp missing on
@@ -57,8 +60,21 @@ let game_events ~(old : game_data) ~(new_ : game_data) : event list =
      ENDED -> ENDED, so the state alone does not show that the game was replaced. *)
   if (not (equal_game_state old.state new_.state)) || different_game ~old ~new_
   then [ (if equal_game_state new_.state Active then Game_started else Game_ended) ]
-  else if equal_game_state new_.state Active && not (equal_phase old.phase new_.phase)
-  then phase_events (Game.create new_ ~role_map:Avalonlib.role_map)
+  else if equal_game_state new_.state Active
+  then (
+    (* A mission result is read off the missions, not off the phase the game moved to: the
+       write that finishes a mission moves on to TEAM_PROPOSAL or ASSASSINATION, but a
+       client that was away during the mission comes back when the next leader has already
+       proposed — to PROPOSAL_VOTE, from PROPOSAL_VOTE or MISSION_VOTE. *)
+    let mission_result =
+      if completed_missions new_ > completed_missions old then [ Mission_result ] else []
+    in
+    let phase =
+      if equal_phase old.phase new_.phase
+      then []
+      else phase_events (Game.create new_ ~role_map:Avalonlib.role_map)
+    in
+    mission_result @ phase)
   else []
 ;;
 
