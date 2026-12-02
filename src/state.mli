@@ -101,8 +101,15 @@ val join_lobby
   -> unit
   -> unit
 
-(** Leave [lobby], by default the one subscribed to. *)
-val leave_lobby : ?lobby:string -> unit -> unit
+(** Leave [lobby], by default the one subscribed to. [on_ok] runs once the server has
+    answered and the player has been taken out of the lobby; [on_err] (by default an error
+    toast) gets the server's message. *)
+val leave_lobby
+  :  ?on_ok:(unit -> unit)
+  -> ?on_err:(string -> unit)
+  -> ?lobby:string
+  -> unit
+  -> unit
 
 val kick_player : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val cancel_game : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> unit -> unit

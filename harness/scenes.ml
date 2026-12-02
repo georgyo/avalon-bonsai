@@ -69,6 +69,7 @@ let lobby
   ?(modal = Model.No_modal)
   ?(role_sheet = false)
   ?(in_game_log = false)
+  ?time_created
   ?game
   ?(admin = "ALICE")
   ~me
@@ -78,7 +79,7 @@ let lobby
   let game_data =
     match game with
     | None -> no_game
-    | Some sim -> { (Sim.game sim) with in_game_log }
+    | Some sim -> { (Sim.game sim) with in_game_log; time_created }
   in
   let data : lobby_data =
     { admin = { uid = uid admin; name = admin }
@@ -250,8 +251,8 @@ end
 
 let scene name description model = { name; description; model }
 
-let playing ?modal ?role_sheet ?in_game_log me game =
-  lobby five ~me ~game ?modal ?role_sheet ?in_game_log
+let playing ?modal ?role_sheet ?in_game_log ?time_created me game =
+  lobby five ~me ~game ?modal ?role_sheet ?in_game_log ?time_created
 ;;
 
 let ended game = lobby five ~me:"ALICE" ~game ~modal:End_game
@@ -347,6 +348,15 @@ let all =
       "the Game Started dialog over the first team proposal"
       (playing "ALICE" Five.started ~modal:Start_game)
   ; scene
+      "game-restarted"
+      "a new game that replaced the last one within a single snapshot (canceled and \
+       started again at once), so the board stayed up: the Game Started dialog"
+      (playing
+         "ALICE"
+         Five.started
+         ~modal:Start_game
+         ~time_created:"2026-12-02T20:00:00Z")
+  ; scene
       "game-role-merlin"
       "the role sheet of a good player who sees others (Merlin)"
       (playing "ALICE" Five.started ~role_sheet:true)
@@ -355,13 +365,17 @@ let all =
       "the role sheet of the evil player who is also the assassin"
       (playing "DAVE" Five.started ~role_sheet:true)
   ; scene
+      "game-role-assassin-role"
+      "the role sheet of the player whose role is ASSASSIN"
+      (lobby ten ~me:"DAVE" ~game:Ten.started ~role_sheet:true)
+  ; scene
       "game-role-loyal"
       "the role sheet of a good player who sees nobody (Loyal Follower)"
       (playing "EVE" Five.started ~role_sheet:true)
   ; scene
       "game-proposal-proposer"
       "team proposal as the proposer: selectable players and the Propose Team button"
-      (playing "ALICE" Five.started)
+      (playing "ALICE" Five.started ~time_created:"2026-12-02T19:00:00Z")
   ; scene
       "game-proposal-other"
       "team proposal as somebody else, waiting for the proposer"
@@ -411,7 +425,11 @@ let all =
       "game-log"
       "mission 3 with the in-game log on: one success, one fail and a rejected team so \
        far"
-      (playing "ALICE" Five.mission_2_done ~in_game_log:true)
+      (playing
+         "ALICE"
+         Five.mission_2_done
+         ~in_game_log:true
+         ~time_created:"2026-12-02T18:00:00Z")
   ; scene
       "game-assassination-assassin"
       "the assassination as the assassin: selectable targets and the Assassinate button"

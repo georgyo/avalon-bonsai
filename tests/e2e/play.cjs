@@ -226,7 +226,7 @@ async function closeDialogs(page) {
 }
 
 // The lobby-select screen: the name field, or the lobby-code field once "Join Lobby" has
-// been opened (that form state survives a visit to a lobby).
+// been opened.
 const LOBBY_SELECT = 'input[placeholder="Your Name"], input[placeholder="Lobby"]';
 
 // The app's persistent "Connection problem" screen replaces the whole UI, toolbar included.

@@ -90,12 +90,20 @@ let view_role_button (local_ graph) =
                   ; N.p [ textf "You are on the %s team." (team_to_string rd.role.team) ]
                   ; N.p [ N.text rd.role.description ]
                   ; (if rd.assassin
-                     then
+                     then (
+                       (* the flag, not the role: an ASSASSIN in a game without Merlin has
+                          no one to hunt, and another evil role can hold it *)
+                       let also =
+                         if String.equal rd.role.name "ASSASSIN"
+                         then ""
+                         else "You are also the ASSASSIN! "
+                       in
                        N.p
                          [ N.text
-                             "You are also the ASSASSIN! It will be up to you to \
-                              identify MERLIN if the good team succeeds 3 missions."
-                         ]
+                             (also
+                              ^ "It will be up to you to identify MERLIN if the good \
+                                 team succeeds 3 missions.")
+                         ])
                      else N.none)
                   ; (if List.is_empty rd.sees
                      then N.p [ N.text "You do not see anyone." ]
@@ -123,26 +131,40 @@ let view_role_button (local_ graph) =
 
 (* ---- QuitButton (private) ---- *)
 (* A confirmation dialog on the shared [Ui.modal] (focus trap, Esc and click outside,
-   inert background, body-scroll lock); its open state is local. *)
+   inert background, body-scroll lock); its open state is local. Once confirmed, the
+   button waits for the server's answer, as the Vue client's did: on a slow connection a
+   second press would otherwise send the request again, and its answer ("You are not in
+   that lobby") would report a failure of what had in fact worked. *)
 let quit_button (local_ graph) =
   let is_open, set_open = Bonsai.state false graph in
+  let quitting, set_quitting = Bonsai.state false graph in
   let dialog_model =
     let%arr is_open
-    and m = State.value () in
-    if is_open then Some m else None
+    and m = State.value ()
+    and set_quitting in
+    if is_open then Some (m, set_quitting) else None
   in
   let action_desc m = if D.is_game_in_progress m then "Cancel Game" else "Leave Lobby" in
   Ui.modal
     dialog_model
-    ~label:(fun m -> action_desc m ^ "?")
+    ~label:(fun (m, _) -> action_desc m ^ "?")
     ~on_close:
       (let%arr set_open in
        set_open false)
-    ~content:(fun m ~close ->
+    ~content:(fun (m, set_quitting) ~close ->
       let in_game = D.is_game_in_progress m in
       let confirm =
         Effect.Many
-          [ eff (fun () -> if in_game then State.cancel_game () else State.leave_lobby ())
+          [ set_quitting true
+          ; eff (fun () ->
+              let on_ok () = run (set_quitting false) in
+              let on_err msg =
+                Toast.show ~kind:`Error msg;
+                run (set_quitting false)
+              in
+              if in_game
+              then State.cancel_game ~on_ok ~on_err ()
+              else State.leave_lobby ~on_ok ~on_err ())
           ; close
           ]
       in
@@ -161,11 +183,12 @@ let quit_button (local_ graph) =
             ]
         ])
     graph;
-  let%arr set_open in
+  let%arr set_open and quitting in
   let activator =
     (* named for when the label is hidden (phones), and for its icon *)
     btn
       ~attrs:[ Ui.outlined; Style.quit_btn; A.create "aria-label" "Quit" ]
+      ~loading:quitting
       ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]
@@ -177,16 +200,28 @@ let quit_button (local_ graph) =
 (* ---- GameToolbar ---- *)
 let game_toolbar (local_ graph) =
   let view_role = view_role_button graph in
-  let quit = quit_button graph in
-  let%arr m = State.value ()
-  and view_role
-  and quit in
-  let lobby_named =
+  let in_lobby =
+    let%arr m = State.value () in
+    Option.is_some m.user
+    &&
     match m.lobby with
     | Some l -> not (String.is_empty l.name)
     | None -> false
   in
-  if lobby_named && Option.is_some m.user
+  (* The Quit button, and its dialog, exist only while the bar is a lobby's: a dialog left
+     open when the player is kicked or the lobby goes away closes with it, instead of
+     offering to leave a lobby the player is no longer in, and the next lobby starts with
+     a fresh one. *)
+  let quit =
+    match%sub in_lobby with
+    | true -> Ui.reset_on_deactivate quit_button graph
+    | false -> Bonsai.return N.none
+  in
+  let%arr m = State.value ()
+  and view_role
+  and in_lobby
+  and quit in
+  if in_lobby
   then (
     let lobby_label = Option.value_map m.lobby ~default:"" ~f:(fun l -> l.name) in
     {%html|

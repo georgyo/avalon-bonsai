@@ -278,3 +278,12 @@ let%test_unit "only evil roles can be left out" =
     (List.dedup_and_sort teams ~compare:String.compare)
     ~expect:[ "evil" ]
 ;;
+
+(* The role sheet prints a role's description between full sentences ("You are on the evil
+   team." ... "You see BOB."), so each one is a full sentence too. *)
+let%test_unit "every role description ends with a full stop" =
+  [%test_result: string list]
+    (List.filter_map Avalonlib.roles ~f:(fun r ->
+       if String.is_suffix r.description ~suffix:"." then None else Some r.name))
+    ~expect:[]
+;;

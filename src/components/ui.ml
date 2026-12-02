@@ -370,6 +370,16 @@ let modal
   ()
 ;;
 
+(* An inactive [match%sub] arm keeps its state, so a screen shown again would come back
+   with its old dialogs, fields and tabs. Resetting everything under [f] as the arm
+   deactivates (while nothing of it is on screen) gives it the Vue client's [v-if]
+   lifecycle: a fresh start on every visit. *)
+let reset_on_deactivate f (local_ graph) =
+  let result, reset = Bonsai.with_model_resetter ~f graph in
+  Bonsai.Edge.lifecycle ~on_deactivate:reset graph;
+  result
+;;
+
 (* Upper-case what was typed where it was typed. Returning the upper-cased text alone
    would leave the model ("ABOB") different from the DOM ("aBOB"), and virtual_dom would
    then rewrite the input's value, which moves the caret to the end: an edit in the middle

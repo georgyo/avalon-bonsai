@@ -233,16 +233,18 @@ let game_player_list ~selected ~update_selected (local_ graph) =
 let game_participants ~selected ~update_selected (local_ graph) =
   let tab, set_tab = Bonsai.state "players" graph in
   let players = game_player_list ~selected ~update_selected graph in
+  let role_list = Role_list.role_list_view graph in
   let%arr m = State.value ()
   and tab
   and set_tab
-  and players in
+  and players
+  and role_list in
   match D.game m with
   | None -> N.none
   | Some g ->
     let role_objs = Game.role_infos g in
     let body =
-      if String.equal tab "players" then players else Role_list.role_list_view role_objs
+      if String.equal tab "players" then players else role_list role_objs
     in
     let strip =
       (* this strip sits directly on the indigo page, not on a light card *)

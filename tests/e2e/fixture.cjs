@@ -460,6 +460,20 @@ const VIEWS = [
     } },
 
   // -- choosing a lobby --
+  { name: 'login-fresh-after-a-session', scene: 'login',
+    check: async v => {
+      // the login card starts afresh after a session, not on the "check your email" of
+      // the sign-in before it
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.page.evaluate(() => __scene('lobby-select'));   // signed in (by the link, in another tab)
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.page.evaluate(() => __scene('login'));          // and signed out again
+      await v.shown(v.page.locator('input[type="email"]'), 'the email field');
+      await v.lacks('Check your email');
+    } },
   { name: 'lobby-select', scene: 'lobby-select',
     check: async v => {
       await v.sees(['alice@example.com', 'Logout', 'Win Rate', 'All Users', 'Total Playtime: 17.0 hours']);
@@ -667,6 +681,23 @@ const VIEWS = [
     } },
 
   // -- the lobby --
+  { name: 'lobby-select-afresh', scene: 'lobby-select',
+    check: async v => {
+      // back from a lobby, the picker shows its name form again, not the join form it
+      // was left on
+      await v.press(v.button('Join Lobby'));
+      await v.shown(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.sees('Waiting for ALICE to start game...');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.gone(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      // the next account to sign in on this tab gets its own name, not the last one's
+      await v.page.evaluate(() => __scene('login'));
+      await v.shown(v.exact('Login'), 'the login card');
+      await v.page.evaluate(() => __scene('lobby-select-new'));
+      await v.value('input[placeholder="Your Name"]', '');
+    } },
   { name: 'lobby-admin-1', scene: 'lobby-admin-1',
     check: async v => {
       await v.sees(['Players', 'Need at least 5 players']);
@@ -890,6 +921,26 @@ const VIEWS = [
       await v.press(v.checkbox('MORDRED'));   // the page is usable again
       await until('MORDRED ticked', () => v.checkbox('MORDRED').isChecked(), TIMEOUT);
     } },
+  { name: 'lobby-dialog-gone-with-the-lobby', scene: 'lobby-member-5',
+    check: async v => {
+      // a role dialog left open when the game starts goes with the lobby, instead of
+      // staying up over the board, where it could pass for the player's own role
+      await v.press(v.button('About MORGANA'));
+      await v.dialogNamed('MORGANA');
+      await v.page.evaluate(() => __scene('game-start-dialog'));
+      await v.dialogNamed('Game started');
+      await v.count(v.dialog, 1, 'open dialog');
+      await v.press(v.button('View Role', v.dialog));
+      await v.sees('Your role is MERLIN.', v.sheet);
+      await v.press(v.button('Close', v.sheet));
+      await v.count(v.dialog, 0, 'open dialogs');
+      await v.lacks('Morgana appears');
+      // nor does it come back with the lobby
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.sees('Waiting for ALICE to start game...');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
+    } },
   { name: 'lobby-quit-dialog', scene: 'lobby-admin-5',
     check: async v => {
       await v.press(v.quitButton);
@@ -903,6 +954,34 @@ const VIEWS = [
       await v.gone(v.dialog, 'the quit dialog');
       await v.press(v.quitButton);
       await v.press(v.button('Leave Lobby', v.dialog));
+      await v.called('leaveLobby', { lobby: LOBBY });
+    } },
+  { name: 'lobby-quit-dialog-kicked', scene: 'lobby-member-5',
+    check: async v => {
+      // kicked (or the lobby deleted) with the Quit dialog open: the dialog goes with the
+      // lobby's toolbar, rather than offer to leave a lobby the player is no longer in
+      await v.press(v.quitButton);
+      await v.dialogNamed('Leave Lobby?');
+      await v.page.evaluate(() => __scene('lobby-select'));
+      await v.shown(v.button('Create Lobby'), 'Create Lobby');
+      await v.count(v.dialog, 0, 'open dialogs');
+      // and the next lobby's Quit starts closed
+      await v.page.evaluate(() => __scene('lobby-member-5'));
+      await v.shown(v.quitButton, 'the Quit button');
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
+    } },
+  { name: 'lobby-quit-in-flight', scene: 'lobby-member-5',
+    check: async v => {
+      // until the server answers, Quit waits for it: on a slow connection a second press
+      // would send the request again, and its "You are not in that lobby" would report a
+      // failure of what had worked
+      await v.respond(call => (call.name === 'leaveLobby' ? new Promise(() => {}) : undefined));
+      await v.press(v.quitButton);
+      await v.press(v.button('Leave Lobby', v.dialog));
+      await v.gone(v.dialog, 'the quit dialog');
+      await v.disabled(v.quitButton, 'the Quit button');
+      await v.shown(v.quitButton.locator('[class*="spinner"]'), 'its spinner');
       await v.called('leaveLobby', { lobby: LOBBY });
     } },
   { name: 'lobby-toast', scene: 'lobby-admin-5',
@@ -1080,6 +1159,15 @@ const VIEWS = [
       await v.sees('Your role is MERLIN.', v.sheet);
       await v.lacks('Game Started');
     } },
+  { name: 'game-restarted', scene: 'game-restarted',
+    check: async v => {
+      await v.sees(['Game Started', 'A new game has started.'], v.dialog);
+      await v.dialogNamed('Game started');
+    },
+    then: async v => {
+      await v.press(v.button('View Role', v.dialog));
+      await v.sees('Your role is MERLIN.', v.sheet);
+    } },
   { name: 'game-role-merlin', scene: 'game-role-merlin',
     check: async v => {
       await v.sees(['Your role is MERLIN.', 'You are on the good team.', 'Merlin sees all evil people', 'You see BOB and DAVE.'], v.sheet);
@@ -1108,7 +1196,15 @@ const VIEWS = [
     } },
   { name: 'game-role-assassin', scene: 'game-role-assassin',
     check: async v => {
-      await v.sees(['Your role is EVIL MINION.', 'You are on the evil team.', 'You are also the ASSASSIN', 'You see BOB.'], v.sheet);
+      await v.sees(['Your role is EVIL MINION.', 'You are on the evil team.', 'You are also the ASSASSIN! It will be up to you to identify MERLIN', 'You see BOB.'], v.sheet);
+      // the description is a full sentence among sentences
+      await v.sees('He can see other evil people (except Oberon).', v.sheet);
+    } },
+  { name: 'game-role-assassin-role', scene: 'game-role-assassin-role',
+    check: async v => {
+      await v.sees(['Your role is ASSASSIN.', 'guaranteed to be the Assassin', 'It will be up to you to identify MERLIN'], v.sheet);
+      // not told they are "also" the role they were just told they have
+      await v.lacks('You are also the ASSASSIN', v.sheet);
     } },
   { name: 'game-role-loyal', scene: 'game-role-loyal',
     check: async v => {
@@ -1166,10 +1262,32 @@ const VIEWS = [
       let rows;
       await until('the roles in catalogue order', async () => JSON.stringify(rows = await v.page.locator('.v-list-item').evaluateAll(items => items.map(i => i.textContent.trim()))) === JSON.stringify(order), TIMEOUT)
         .catch(() => { throw new Error(`the Roles tab lists ${JSON.stringify(rows)}, expected ${JSON.stringify(order)}`); });
+      // each role's description is a tap away, as in the lobby (a hover tooltip was the
+      // only way, out of reach on touch and keyboard)
+      await v.count(v.button(/^About /), 5, 'role info buttons');
     },
     then: async v => {
+      await v.press(v.button('About MORGANA'));
+      await v.sees('Morgana appears indistinguishable from Merlin to Percival.', v.dialog);
+      await v.dialogNamed('MORGANA');
+      await v.pressOutside();
+      await v.gone(v.dialog, 'the role dialog');
+      // and a key press away
+      await v.page.getByRole('button', { name: 'About PERCIVAL', exact: true }).focus();
+      await v.key('Enter');
+      await v.dialogNamed('PERCIVAL');
+      await v.key('Escape');
+      await v.gone(v.dialog, 'the role dialog');
       await v.press(v.exact('Players'));
       await v.sees(['CARL', 'DAVE']);
+      // a role dialog open when the game ends goes with the board
+      await v.press(v.exact('Roles'));
+      await v.press(v.button('About MERLIN'));
+      await v.dialogNamed('MERLIN');
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.dialogNamed('Game over');
+      await v.count(v.dialog, 1, 'open dialog');
+      await v.lacks('Merlin sees all evil people');
     } },
   { name: 'game-proposal-after-rejection', scene: 'game-proposal-after-rejection',
     check: async v => {
@@ -1308,6 +1426,9 @@ const VIEWS = [
     then: async v => {
       await v.press(v.button('Cancel Game', v.dialog));
       await v.called('cancelGame', { lobby: LOBBY, name: 'CARL' });
+      // the request failed (offline): said once, and Quit is back for another try
+      await v.count(v.page.locator('.toast.toast-error'), 1, 'error toast');
+      await v.enabled(v.quitButton, 'the Quit button');
     } },
 
   // -- a game: mission --
@@ -1406,6 +1527,62 @@ const VIEWS = [
     } },
 
   // -- a game: assassination --
+  { name: 'game-board-afresh-next-game', scene: 'game-log',
+    check: async v => {
+      // a game ends with the Roles tab and an earlier mission up: the next one starts on
+      // the Players tab and its first mission, so its first proposer sees the checkboxes
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.exact('Roles'));
+      await v.press(v.missionTabs.nth(0));
+      await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.sees('Game Canceled', v.dialog);
+      await v.page.evaluate(() => __scene('game-proposal-proposer'));
+      await v.tabs('Participants', ['Players', 'Roles'], 'Players');
+      await v.tabs('Missions', missions, missions[0]);
+      await v.count(v.tickableBoxes, 5, 'selectable players');
+    },
+    then: async v => {
+      // within a game, both stay where the player put them...
+      await v.page.evaluate(() => __scene('game-log'));
+      await v.press(v.exact('Roles'));
+      await v.press(v.missionTabs.nth(0));
+      await v.page.evaluate(() => __scene('game-log'));
+      await v.sees('Team: ALICE and BOB');
+      await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
+      // ... but not into a game that replaced it within one snapshot (the board stayed up)
+      await v.page.evaluate(() => __scene('game-restarted'));
+      await v.press(v.button('View Role', v.dialog));
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the role sheet');
+      await v.tabs('Participants', ['Players', 'Roles'], 'Players');
+      await v.tabs('Missions', ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'], 'Mission 1: current, team of 2');
+      await v.count(v.tickableBoxes, 5, 'selectable players');
+    } },
+  { name: 'game-mission-tab-afresh-next-game', scene: 'game-proposal-proposer',
+    check: async v => {
+      // a mission picked in a game that is still on its first mission: the next game is
+      // on its first mission too, so following the current mission does not move the
+      // tab, and only starting the board afresh brings it back to Mission 1
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.missionTabs.nth(3));
+      await v.tabs('Missions', missions, missions[3]);
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.sees('Game Canceled', v.dialog);
+      await v.page.evaluate(() => __scene('game-proposal-proposer'));
+      await v.tabs('Missions', missions, missions[0]);
+    },
+    then: async v => {
+      // and the same across a cancel and restart within one snapshot (the board stayed up)
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.missionTabs.nth(3));
+      await v.tabs('Missions', missions, missions[3]);
+      await v.page.evaluate(() => __scene('game-restarted'));
+      await v.press(v.button('View Role', v.dialog));
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the role sheet');
+      await v.tabs('Missions', missions, missions[0]);
+    } },
   { name: 'game-assassination-assassin', scene: 'game-assassination-assassin',
     check: async v => {
       await v.sees('Assassination Attempt');

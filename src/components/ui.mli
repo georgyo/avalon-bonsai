@@ -82,6 +82,14 @@ val modal
   -> local_ Bonsai.graph
   -> unit
 
+(** [f], with all of its state (fields, open dialogs, [on_change] memories...) reset to
+    the initial values whenever it deactivates. Wrap a [match%sub] arm in it to get a Vue
+    [v-if]: an inactive arm otherwise keeps its state, and comes back with it. *)
+val reset_on_deactivate
+  :  (local_ Bonsai.graph -> 'a Bonsai.t)
+  -> local_ Bonsai.graph
+  -> 'a Bonsai.t
+
 (** A filled text input. [attrs] go first on the [<input>], [extra] last.
 
     It is shown with a visible label, [label] (default: [placeholder]), that rests in the

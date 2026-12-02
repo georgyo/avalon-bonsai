@@ -10,8 +10,9 @@ open Js_of_ocaml
 
     - [index.html?scene=NAME] opens a scene directly;
     - [__scene("NAME")] switches scene on a loaded page (state local to a component, such
-      as a selected tab, carries over as it would across snapshots; reload for a clean
-      slate);
+      as a selected tab, carries over as it would across snapshots while its screen stays
+      up, and starts afresh with a scene on another screen, as in the app; reload for a
+      clean slate);
     - [__scenes()] lists the scene names, and [__harness.scenes] their descriptions;
     - [__harness.calls] and [__harness.respond] observe and script the backend calls the
       UI attempts (see [fake_backend.js]); [__harness.toast(text)] shows a toast, and

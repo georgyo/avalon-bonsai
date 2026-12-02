@@ -860,7 +860,7 @@ let join_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name ~lobby () =
    told by [leaving] that this drop was asked for, and the response drops the local
    pointer along with the subscription — the server has dropped its own — where waiting
    for the snapshot to do it would put the loading spinner up in between. *)
-let leave_lobby ?(lobby = lobby_name ()) () =
+let leave_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ?(lobby = lobby_name ()) () =
   let name = lobby in
   let requester = current_uid () in
   let settled () = if [%equal: string option] !leaving (Some name) then leaving := None in
@@ -884,10 +884,11 @@ let leave_lobby ?(lobby = lobby_name ()) () =
                 if [%equal: string option] u.lobby (Some name)
                 then { u with lobby = None }
                 else u)
-          })))
+          }));
+      on_ok ())
     ~on_err:(fun msg ->
       settled ();
-      toast_err msg)
+      on_err msg)
     ()
 ;;
 
