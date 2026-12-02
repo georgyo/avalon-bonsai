@@ -134,6 +134,29 @@ let screen_of (m : State.Model.t) =
   else Board
 ;;
 
+(* The board of one game. A game that ends takes the board down with it (see [screen]), so
+   the next one starts on the Players tab and its first mission. A cancel and restart that
+   reaches this client as one snapshot keeps the board up, though: the game's identity
+   (the server stamps each game when it starts) resets it then. *)
+let board_of_the_game (local_ graph) =
+  let game =
+    let%arr m = State.value () in
+    Option.bind (D.game m) ~f:(fun g -> (Avalon_core.Game.data g).time_created)
+  in
+  let board, reset = Bonsai.with_model_resetter ~f:Game_board.game_board graph in
+  Bonsai.Edge.on_change'
+    game
+    ~equal:[%equal: string option]
+    ~callback:
+      (let%arr reset in
+       fun previous (_ : string option) ->
+         match previous with
+         | Some _ -> reset
+         | None -> Effect.Ignore)
+    graph;
+  board
+;;
+
 let screen (local_ graph) =
   let screen =
     let%arr m = State.value () in
@@ -144,7 +167,7 @@ let screen (local_ graph) =
   | Login -> Ui.reset_on_deactivate Login.user_login graph
   | Lobby_select -> Ui.reset_on_deactivate Lobby.lobby_select graph
   | Lobby -> Ui.reset_on_deactivate Lobby.game_lobby graph
-  | Board -> Ui.reset_on_deactivate Game_board.game_board graph
+  | Board -> Ui.reset_on_deactivate board_of_the_game graph
 ;;
 
 let app (local_ graph) =

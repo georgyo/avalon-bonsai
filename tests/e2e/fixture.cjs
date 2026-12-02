@@ -758,6 +758,15 @@ const VIEWS = [
       await v.sees('Your role is MERLIN.', v.sheet);
       await v.lacks('Game Started');
     } },
+  { name: 'game-restarted', scene: 'game-restarted',
+    check: async v => {
+      await v.sees(['Game Started', 'A new game has started.'], v.dialog);
+      await v.dialogNamed('Game started');
+    },
+    then: async v => {
+      await v.press(v.button('View Role', v.dialog));
+      await v.sees('Your role is MERLIN.', v.sheet);
+    } },
   { name: 'game-role-merlin', scene: 'game-role-merlin',
     check: async v => {
       await v.sees(['Your role is MERLIN.', 'You are on the good team.', 'Merlin sees all evil people', 'You see BOB and DAVE.'], v.sheet);
@@ -957,6 +966,38 @@ const VIEWS = [
     } },
 
   // -- a game: assassination --
+  { name: 'game-board-afresh-next-game', scene: 'game-log',
+    check: async v => {
+      // a game ends with the Roles tab and an earlier mission up: the next one starts on
+      // the Players tab and its first mission, so its first proposer sees the checkboxes
+      const missions = ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'];
+      await v.press(v.exact('Roles'));
+      await v.press(v.missionTabs.nth(0));
+      await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
+      await v.page.evaluate(() => __scene('end-canceled'));
+      await v.sees('Game Canceled', v.dialog);
+      await v.page.evaluate(() => __scene('game-proposal-proposer'));
+      await v.tabs('Participants', ['Players', 'Roles'], 'Players');
+      await v.tabs('Missions', missions, missions[0]);
+      await v.count(v.tickableBoxes, 5, 'selectable players');
+    },
+    then: async v => {
+      // within a game, both stay where the player put them...
+      await v.page.evaluate(() => __scene('game-log'));
+      await v.press(v.exact('Roles'));
+      await v.press(v.missionTabs.nth(0));
+      await v.page.evaluate(() => __scene('game-log'));
+      await v.sees('Team: ALICE and BOB');
+      await v.tabs('Participants', ['Players', 'Roles'], 'Roles');
+      // ... but not into a game that replaced it within one snapshot (the board stayed up)
+      await v.page.evaluate(() => __scene('game-restarted'));
+      await v.press(v.button('View Role', v.dialog));
+      await v.press(v.button('Close', v.sheet));
+      await v.gone(v.sheet, 'the role sheet');
+      await v.tabs('Participants', ['Players', 'Roles'], 'Players');
+      await v.tabs('Missions', ['Mission 1: current, team of 2', 'Mission 2: team of 3', 'Mission 3: team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'], 'Mission 1: current, team of 2');
+      await v.count(v.tickableBoxes, 5, 'selectable players');
+    } },
   { name: 'game-assassination-assassin', scene: 'game-assassination-assassin',
     check: async v => {
       await v.sees('Assassination Attempt');
