@@ -310,6 +310,10 @@ let all =
       "the admin of a lobby whose players have 20-character names"
       (lobby long_names ~me:"ALICE")
   ; scene
+      "lobby-member-long-name"
+      "a player whose own name has 20 characters (the toolbar's name button)"
+      (lobby long_names ~me:"WWWWWWWWWWWWWWWWWWWW")
+  ; scene
       "lobby-member-5"
       "a non-admin in a five-player lobby, waiting for the admin"
       (lobby five ~me:"CARL")

@@ -197,6 +197,14 @@ async function iconsAccessible(page) {
   if (bad.length) throw new Error(`icons exposed to assistive tech without a name: ${[...new Set(bad)].join(', ')}`);
 }
 
+// The page does not scroll sideways, and every element of [locator] is within the viewport.
+async function fitsViewport(v, locator, what) {
+  const page = await v.page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  if (page[0] > page[1]) throw new Error(`the page is ${page[0]} px wide in a ${page[1]} px viewport`);
+  const outside = await locator.evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.left < 0 || r.right > document.documentElement.clientWidth).map(r => `${Math.round(r.left)}..${Math.round(r.right)}`));
+  if (outside.length) throw new Error(`${what} outside the viewport: ${outside.join(', ')}`);
+}
+
 // The bottom sheet spans the whole width of the page.
 async function sheetSpansViewport(v) {
   const got = await v.page.evaluate(() => [document.querySelector('.bottom-sheet').getBoundingClientRect().width, document.documentElement.clientWidth]);
@@ -593,6 +601,22 @@ const VIEWS = [
     check: async v => {
       await v.sees(['MAXIMILIANALEXANDRIA', 'WWWWWWWWWWWWWWWWWWWW', 'BARTHOLOMEWTHEBOLDER']);
       await v.count(v.button(/^Kick /), 4, 'kick buttons');
+      // long names are cut short with an ellipsis rather than pushing the kick buttons
+      // off a phone screen
+      await fitsViewport(v, v.button(/^Kick /), 'kick buttons');
+    } },
+  { name: 'lobby-member-long-name', scene: 'lobby-member-long-name',
+    check: async v => {
+      await v.sees('Waiting for ALICE to start game...');
+      // the toolbar's name button is capped (the name ellipsized) and the Quit button
+      // stays on screen
+      await fitsViewport(v, v.quitButton, 'the Quit button');
+      await fitsViewport(v, v.userButton, 'the name button');
+      const width = (await v.userButton.boundingBox()).width;
+      const cap = v.page.viewportSize().width < 600 ? 120 : 160;
+      if (width > cap + 0.5) throw new Error(`the name button is ${width} px wide, more than ${cap}`);
+      await v.press(v.userButton);
+      await v.sees('Your Stats', v.sheet);
     } },
   { name: 'lobby-member-5', scene: 'lobby-member-5',
     check: async v => {

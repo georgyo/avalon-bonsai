@@ -18,6 +18,11 @@ module Style =
   .toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #3949ab; color: #e0f7fa; box-shadow: 0 2px 4px rgba(0,0,0,0.25); }
   .toolbar_email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
   .quit_text { display: inline; }
+  /* the name button is capped and its label ellipsized (as in the Vue client), so that a
+     20-letter name cannot push the Quit button off a phone screen. The doubled classes
+     outrank Ui's .btn whatever the stylesheet order. */
+  .role_btn.role_btn { max-width: 160px; }
+  .role_btn_text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
   /* bottom sheet (view role); [.bottom-sheet] kept global (index.html) so the e2e suite can read the role text.
      [sheet_box] restyles the toplayer modal container from a centered dialog to a
@@ -29,6 +34,9 @@ module Style =
   @media (max-width: 599px) {
     .toolbar_email { max-width: 150px; font-size: 0.85rem; }
     .quit_text { display: none; }
+    .role_btn.role_btn { max-width: 120px; padding: 8px; }
+    /* icon only here: no need for .btn's 88px */
+    .quit_btn.quit_btn { min-width: 40px; padding: 8px; }
   }
 |}]
 
@@ -104,9 +112,11 @@ let view_role_button (local_ graph) =
   let%arr m = State.value () in
   let activator =
     btn
-      ~attrs:[ Ui.outlined ]
+      ~attrs:[ Ui.outlined; Style.role_btn ]
       ~on_click:(eff (fun () -> State.set_show_role_sheet true))
-      [ fa "fas" "fa-user"; N.span [ N.text (D.user_name m) ] ]
+      [ fa "fas" "fa-user"
+      ; spanc ~attrs:[ Style.role_btn_text ] [ N.text (D.user_name m) ]
+      ]
   in
   {%html|<div>%{activator}</div>|}
 ;;
@@ -155,7 +165,7 @@ let quit_button (local_ graph) =
   let activator =
     (* named for when the label is hidden (phones), and for its icon *)
     btn
-      ~attrs:[ Ui.outlined; A.create "aria-label" "Quit" ]
+      ~attrs:[ Ui.outlined; Style.quit_btn; A.create "aria-label" "Quit" ]
       ~on_click:(set_open true)
       [ fa "fas" "fa-right-from-bracket"
       ; spanc ~attrs:[ Style.quit_text ] [ N.text "Quit" ]

@@ -32,7 +32,9 @@ module Style =
   .container { max-width: 1100px; margin: 0 auto; padding: 16px; }
   .row { display: flex; flex-direction: row; gap: 8px; }
   .col { display: flex; flex-direction: column; }
-  .col6 { display: flex; flex-direction: column; flex: 1 1 320px; }
+  /* (min-width: 0 lets a column shrink below its content, so that the ellipsis of a long
+     name in a list row engages instead of the column overflowing the page) */
+  .col6 { display: flex; flex-direction: column; flex: 1 1 320px; min-width: 0; }
   .wrap { flex-wrap: wrap; }
   .center { align-items: center; justify-content: center; text-align: center; }
   .center_v { align-items: center; }
