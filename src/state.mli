@@ -5,7 +5,8 @@ open Types
 (** The application store: an immutable {!Model.t} snapshot in a single
     [Bonsai.Expert.Var], updated imperatively by the Firebase listeners, plus the derived
     predicates and the UI-invoked actions. Internals (the Var, the Firebase subscription
-    bookkeeping, the transition logic) are private. *)
+    bookkeeping) are private; what a new lobby snapshot means for the players is decided
+    by the pure {!Avalon_core.Transition}, which this module only acts on. *)
 
 module Model : sig
   type modal =

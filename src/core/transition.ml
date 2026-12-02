@@ -1,0 +1,76 @@
+open! Core
+open Types
+
+type event =
+  | New_admin of admin
+  | Users_changed
+  | Game_started
+  | Game_ended
+  | Proposal_rejected of string
+  | Mission_result
+  | Proposal_approved of string
+  | Team_proposed of string
+[@@deriving sexp_of, equal]
+
+let admin_events ~(old : lobby_data) ~(new_ : lobby_data) : event list =
+  if String.equal old.admin.uid new_.admin.uid then [] else [ New_admin new_.admin ]
+;;
+
+let users_events ~(old : lobby_data) ~(new_ : lobby_data) : event list =
+  let new_keys = String.Set.of_list (List.map new_.users ~f:fst) in
+  if List.length old.users <> List.length new_.users
+     || not (List.for_all old.users ~f:(fun (key, _) -> Set.mem new_keys key))
+  then [ Users_changed ]
+  else []
+;;
+
+let proposer_event (proposal : proposal option) ~(f : string -> event) : event list =
+  Option.to_list (Option.map proposal ~f:(fun p -> f p.proposer))
+;;
+
+(* The event for having entered the phase the game is now in. *)
+let phase_events (game : Game.t) : event list =
+  match Game.phase game with
+  | Team_proposal ->
+    if game.current_proposal_idx > 0
+    then proposer_event (Game.last_proposal game) ~f:(fun p -> Proposal_rejected p)
+    else [ Mission_result ]
+  | Assassination -> [ Mission_result ]
+  | Mission_vote -> proposer_event game.current_proposal ~f:(fun p -> Proposal_approved p)
+  | Proposal_vote -> proposer_event game.current_proposal ~f:(fun p -> Team_proposed p)
+  | Unknown_phase _ -> []
+;;
+
+let game_events ~(old : game_data) ~(new_ : game_data) : event list =
+  if not (equal_game_state old.state new_.state)
+  then [ (if equal_game_state new_.state Active then Game_started else Game_ended) ]
+  else if not (equal_phase old.phase new_.phase)
+  then phase_events (Game.create new_ ~role_map:Avalonlib.role_map)
+  else []
+;;
+
+let detect ~(old : lobby_data) ~(new_ : lobby_data) : event list =
+  List.concat
+    [ admin_events ~old ~new_
+    ; users_events ~old ~new_
+    ; game_events ~old:old.game ~new_:new_.game
+    ]
+;;
+
+type roster_change =
+  | Left of string
+  | Joined of string
+[@@deriving sexp_of, equal]
+
+let merge_player_list ~(current : string list) ~(users : string list)
+  : string list * roster_change list
+  =
+  if List.is_empty current
+  then users, []
+  else (
+    let left = Util.difference current users in
+    let joined = Util.difference users current in
+    ( Util.difference current left @ joined
+    , List.map left ~f:(fun name -> Left name)
+      @ List.map joined ~f:(fun name -> Joined name) ))
+;;

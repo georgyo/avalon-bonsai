@@ -1,0 +1,304 @@
+open! Core
+open Avalon_core
+open Types
+
+let show (events : Transition.event list) : string =
+  String.concat
+    ~sep:" "
+    (List.map events ~f:(fun e -> Sexp.to_string [%sexp (e : Transition.event)]))
+;;
+
+let lobby ?(admin = "ALICE") ?(users = Fixtures.players) (game : game_data) : lobby_data =
+  { name = ""
+  ; admin = { uid = "uid-" ^ admin; name = admin }
+  ; users =
+      List.map users ~f:(fun name : (string * lobby_user) ->
+        name, { name; uid = Some ("uid-" ^ name) })
+  ; game
+  }
+;;
+
+(* the events for a lobby whose game goes from [old] to [new_] and nothing else changes *)
+let detect ~(old : game_data) ~(new_ : game_data) : string =
+  show (Transition.detect ~old:(lobby old) ~new_:(lobby new_))
+;;
+
+(* ---- the lobby document as the server writes it through one 5-player game ---- *)
+
+let with_mission (game : game_data) idx (mission : mission) : game_data =
+  { game with
+    missions = List.mapi game.missions ~f:(fun i m -> if i = idx then mission else m)
+  }
+;;
+
+let mission_0 ~proposals =
+  Fixtures.make_mission ~state:M_pending ~size:2 ~team:[] ~proposals ()
+;;
+
+let team = [ "ALICE"; "BOB" ]
+
+(* startGame: mission 1, ALICE to propose *)
+let started = Fixtures.mid_game
+
+(* proposeTeam *)
+let proposed =
+  with_mission
+    { started with phase = Proposal_vote }
+    0
+    (mission_0 ~proposals:[ { (Fixtures.pending "ALICE") with team } ])
+;;
+
+(* the vote fails: BOB to propose *)
+let rejected =
+  with_mission
+    started
+    0
+    (mission_0 ~proposals:[ Fixtures.rejected "ALICE" team; Fixtures.pending "BOB" ])
+;;
+
+(* the vote passes: the team is on the mission *)
+let approved =
+  with_mission
+    { started with phase = Mission_vote }
+    0
+    (mission_0 ~proposals:[ Fixtures.approved "ALICE" team ])
+;;
+
+(* the mission is over: mission 2, BOB to propose *)
+let mission_done =
+  let game = with_mission started 0 (Fixtures.success ~size:2 ~team ~proposer:"ALICE") in
+  with_mission
+    game
+    1
+    { (Fixtures.pending_mission ~size:3) with proposals = [ Fixtures.pending "BOB" ] }
+;;
+
+(* BOB has proposed a team for mission 2 *)
+let next_proposed =
+  with_mission
+    { mission_done with phase = Proposal_vote }
+    1
+    { (Fixtures.pending_mission ~size:3) with
+      proposals = [ { (Fixtures.pending "BOB") with team = [ "BOB"; "CARL"; "DAVE" ] } ]
+    }
+;;
+
+(* the third mission succeeded: the assassin picks a target *)
+let assassination = { Fixtures.good_win with state = Active; outcome = None }
+let ended = Fixtures.good_win
+
+let canceled (game : game_data) : game_data =
+  { game with
+    state = Game_ended
+  ; outcome =
+      Some
+        { state = Canceled
+        ; message = "Canceled by ALICE"
+        ; assassinated = None
+        ; roles = Fixtures.roles_assignment
+        ; votes = []
+        }
+  }
+;;
+
+let init : game_data =
+  { state = Init
+  ; phase = Unknown_phase ""
+  ; players = []
+  ; roles = []
+  ; missions = []
+  ; outcome = None
+  ; in_game_log = false
+  }
+;;
+
+(* ---- one write after another: what a connected client sees ---- *)
+
+let%test_unit "identical snapshots are no event" =
+  List.iter [ init; started; proposed; approved; assassination; ended ] ~f:(fun game ->
+    [%test_result: string] (detect ~old:game ~new_:game) ~expect:"")
+;;
+
+let%test_unit "a recorded vote or mission card is no event" =
+  let voted =
+    with_mission
+      proposed
+      0
+      (mission_0
+         ~proposals:[ { (Fixtures.pending "ALICE") with team; votes = [ "CARL" ] } ])
+  in
+  let played =
+    with_mission approved 0 { (List.hd_exn approved.missions) with team = [ "BOB" ] }
+  in
+  [%test_result: string] (detect ~old:proposed ~new_:voted) ~expect:"";
+  [%test_result: string] (detect ~old:approved ~new_:played) ~expect:""
+;;
+
+let%test_unit "a proposed team names its proposer" =
+  [%test_result: string]
+    (detect ~old:started ~new_:proposed)
+    ~expect:"(Team_proposed ALICE)"
+;;
+
+let%test_unit "an approved team names its proposer" =
+  [%test_result: string]
+    (detect ~old:proposed ~new_:approved)
+    ~expect:"(Proposal_approved ALICE)"
+;;
+
+let%test_unit "a rejected team names the proposer who lost the vote, not the next one" =
+  [%test_result: string]
+    (detect ~old:proposed ~new_:rejected)
+    ~expect:"(Proposal_rejected ALICE)"
+;;
+
+let%test_unit "a finished mission is a mission result, not a rejection" =
+  [%test_result: string]
+    (detect ~old:approved ~new_:mission_done)
+    ~expect:"Mission_result"
+;;
+
+let%test_unit "the mission that leads to the assassination is a mission result" =
+  let last_mission =
+    with_mission
+      { assassination with phase = Mission_vote }
+      2
+      (Fixtures.make_mission
+         ~state:M_pending
+         ~size:2
+         ~team:[]
+         ~proposals:[ Fixtures.approved "CARL" team ]
+         ())
+  in
+  [%test_result: string]
+    (detect ~old:last_mission ~new_:assassination)
+    ~expect:"Mission_result"
+;;
+
+let%test_unit "an unknown phase is no event" =
+  [%test_result: string]
+    (detect ~old:proposed ~new_:{ proposed with phase = Unknown_phase "LUNCH" })
+    ~expect:""
+;;
+
+let%test_unit "a game starts from a fresh lobby and after an earlier game" =
+  [%test_result: string] (detect ~old:init ~new_:started) ~expect:"Game_started";
+  [%test_result: string] (detect ~old:ended ~new_:started) ~expect:"Game_started";
+  [%test_result: string]
+    (detect ~old:(canceled proposed) ~new_:started)
+    ~expect:"Game_started"
+;;
+
+let%test_unit "a game that ends is only that, whatever else the write changed" =
+  (* the assassination, a cancel, and a mission or fifth rejection that decides the game *)
+  [%test_result: string] (detect ~old:assassination ~new_:ended) ~expect:"Game_ended";
+  [%test_result: string]
+    (detect ~old:proposed ~new_:(canceled proposed))
+    ~expect:"Game_ended";
+  [%test_result: string]
+    (detect
+       ~old:{ ended with state = Active; phase = Mission_vote; outcome = None }
+       ~new_:ended)
+    ~expect:"Game_ended"
+;;
+
+let%test_unit "admin, roster and game changes come out in that order" =
+  let old = lobby proposed in
+  let new_ =
+    lobby approved ~admin:"BOB" ~users:[ "BOB"; "CARL"; "DAVE"; "EVE"; "FRAN" ]
+  in
+  [%test_result: string]
+    (show (Transition.detect ~old ~new_))
+    ~expect:"(New_admin((uid uid-BOB)(name BOB))) Users_changed (Proposal_approved ALICE)"
+;;
+
+let%test_unit "the roster changed when anyone joined, left, or was swapped for another" =
+  let roster users =
+    show (Transition.detect ~old:(lobby init) ~new_:(lobby init ~users))
+  in
+  [%test_result: string] (roster (Fixtures.players @ [ "FRAN" ])) ~expect:"Users_changed";
+  [%test_result: string]
+    (roster [ "ALICE"; "BOB"; "CARL"; "DAVE" ])
+    ~expect:"Users_changed";
+  [%test_result: string]
+    (roster [ "ALICE"; "BOB"; "CARL"; "DAVE"; "FRAN" ])
+    ~expect:"Users_changed";
+  (* the same people in another key order is not a change *)
+  [%test_result: string] (roster (List.rev Fixtures.players)) ~expect:""
+;;
+
+let%test_unit "every write of a simulated lobby yields exactly its event" =
+  List.iter (List.range 1 21) ~f:(fun seed ->
+    let writes = Lobby_sim.lobby_writes ~seed in
+    List.iter2_exn
+      (List.drop_last_exn writes)
+      (List.tl_exn writes)
+      ~f:(fun (old : Lobby_sim.write) (new_ : Lobby_sim.write) ->
+        [%test_result: string]
+          (show (Transition.detect ~old:old.data ~new_:new_.data))
+          ~expect:(show new_.events)
+          ~message:(sprintf "seed %d: %s, then %s" seed old.label new_.label)))
+;;
+
+(* ---- writes missed in between: what a client sees that was away ---- *)
+
+(* Nothing in these comparisons tells one game from the next or looks at what happened in
+   between, so the three cases below go wrong. They are pinned as they are. *)
+
+let%test_unit "cancel and restart seen as one step is taken for a mission result" =
+  [%test_result: string] (detect ~old:proposed ~new_:started) ~expect:"Mission_result";
+  [%test_result: string]
+    (detect ~old:assassination ~new_:started)
+    ~expect:"Mission_result";
+  [%test_result: string] (detect ~old:proposed ~new_:proposed) ~expect:""
+;;
+
+let%test_unit "start and cancel seen as one step is not taken for a game end" =
+  [%test_result: string]
+    (detect ~old:ended ~new_:(canceled started))
+    ~expect:"Mission_result";
+  [%test_result: string]
+    (detect ~old:ended ~new_:(canceled proposed))
+    ~expect:"(Team_proposed ALICE)"
+;;
+
+let%test_unit "waking after the next leader has proposed misses the mission result" =
+  [%test_result: string] (detect ~old:proposed ~new_:next_proposed) ~expect:"";
+  [%test_result: string]
+    (detect ~old:approved ~new_:next_proposed)
+    ~expect:"(Team_proposed BOB)"
+;;
+
+(* ---- the seating list ---- *)
+
+let show_merge (list, changes) =
+  sprintf
+    "%s | %s"
+    (String.concat ~sep:" " list)
+    (String.concat
+       ~sep:" "
+       (List.map changes ~f:(fun c ->
+          Sexp.to_string [%sexp (c : Transition.roster_change)])))
+;;
+
+let%test_unit "merge keeps the arranged order, drops leavers and appends joiners" =
+  [%test_result: string]
+    (show_merge
+       (Transition.merge_player_list
+          ~current:[ "C"; "A"; "B" ]
+          ~users:[ "A"; "D"; "C"; "E" ]))
+    ~expect:"C A D E | (Left B) (Joined D) (Joined E)"
+;;
+
+let%test_unit "merge with an unchanged roster keeps the list and reports nothing" =
+  [%test_result: string]
+    (show_merge
+       (Transition.merge_player_list ~current:[ "C"; "A"; "B" ] ~users:[ "A"; "B"; "C" ]))
+    ~expect:"C A B | "
+;;
+
+let%test_unit "the first roster is adopted as it is, with nobody reported as joining" =
+  [%test_result: string]
+    (show_merge (Transition.merge_player_list ~current:[] ~users:[ "B"; "A" ]))
+    ~expect:"B A | "
+;;

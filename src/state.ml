@@ -180,17 +180,17 @@ let cur_game () : Game.t option = Derived.game (model ())
 let update_player_list ~(users : (string * lobby_user) list) ~notify (m : Model.t)
   : Model.t
   =
-  let name_list = List.map users ~f:(fun (_, u) -> u.name) in
-  if List.is_empty m.player_list
-  then { m with player_list = name_list }
-  else (
-    let removed = Util.difference m.player_list name_list in
-    let new_players = Util.difference name_list m.player_list in
-    if notify
-    then (
-      List.iter removed ~f:(fun r -> Toast.show (r ^ " left the lobby"));
-      List.iter new_players ~f:(fun p -> Toast.show (p ^ " joined the lobby")));
-    { m with player_list = Util.difference m.player_list removed @ new_players })
+  let player_list, changes =
+    Transition.merge_player_list
+      ~current:m.player_list
+      ~users:(List.map users ~f:(fun (_, u) -> u.name))
+  in
+  if notify
+  then
+    List.iter changes ~f:(function
+      | Transition.Left name -> Toast.show (name ^ " left the lobby")
+      | Transition.Joined name -> Toast.show (name ^ " joined the lobby"));
+  { m with player_list }
 ;;
 
 let update_roles ~roles (m : Model.t) : Model.t =
@@ -304,54 +304,39 @@ let lobby_doc_updated snap =
            | Some old when not (String.equal old.name new_data.name) ->
              connected_case base
            | Some old ->
-             let m = ref base in
-             if not (String.equal old.admin.uid new_data.admin.uid)
-             then (
-               let is_admin =
-                 match !m.user with
-                 | Some u -> String.equal u.uid new_data.admin.uid
-                 | None -> false
-               in
-               Toast.show
-                 (if is_admin
-                  then "You are now lobby administrator"
-                  else sprintf "%s became lobby administrator" new_data.admin.name));
-             let old_keys = List.map old.users ~f:fst in
-             let new_keys = String.Set.of_list (List.map new_data.users ~f:fst) in
-             let users_changed =
-               List.length old.users <> List.length new_data.users
-               || not (List.for_all old_keys ~f:(Set.mem new_keys))
-             in
-             if users_changed
-             then m := update_player_list ~users:new_data.users ~notify:true !m;
-             if not (equal_game_state old.game.state new_data.game.state)
-             then
-               if equal_game_state new_data.game.state Active
-               then (
-                 m := update_roles ~roles:new_data.game.roles !m;
-                 m := { !m with modal = Start_game })
-               else m := { !m with modal = End_game; show_role_sheet = false }
-             else if not (equal_phase old.game.phase new_data.game.phase)
-             then (
-               match new_data.game.phase with
-               | Team_proposal ->
-                 if game.current_proposal_idx > 0
-                 then (
-                   match Game.last_proposal game with
-                   | Some p -> Toast.show (sprintf "%s's team rejected" p.proposer)
-                   | None -> ())
-                 else m := { !m with modal = Mission_result }
-               | Assassination -> m := { !m with modal = Mission_result }
-               | Mission_vote ->
-                 (match game.current_proposal with
-                  | Some p -> Toast.show (sprintf "%s's team approved" p.proposer)
-                  | None -> ())
-               | Proposal_vote ->
-                 (match game.current_proposal with
-                  | Some p -> Toast.show (sprintf "%s has proposed a team" p.proposer)
-                  | None -> ())
-               | Unknown_phase _ -> ());
-             !m
+             (* [Transition.detect] decides what happened; this only acts on it, in the
+                order given. *)
+             List.fold
+               (Transition.detect ~old ~new_:new_data)
+               ~init:base
+               ~f:(fun (m : Model.t) (event : Transition.event) ->
+                 match event with
+                 | New_admin admin ->
+                   let is_admin =
+                     match m.user with
+                     | Some u -> String.equal u.uid admin.uid
+                     | None -> false
+                   in
+                   Toast.show
+                     (if is_admin
+                      then "You are now lobby administrator"
+                      else sprintf "%s became lobby administrator" admin.name);
+                   m
+                 | Users_changed ->
+                   update_player_list ~users:new_data.users ~notify:true m
+                 | Game_started ->
+                   { (update_roles ~roles:new_data.game.roles m) with modal = Start_game }
+                 | Game_ended -> { m with modal = End_game; show_role_sheet = false }
+                 | Mission_result -> { m with modal = Model.Mission_result }
+                 | Proposal_rejected proposer ->
+                   Toast.show (sprintf "%s's team rejected" proposer);
+                   m
+                 | Proposal_approved proposer ->
+                   Toast.show (sprintf "%s's team approved" proposer);
+                   m
+                 | Team_proposed proposer ->
+                   Toast.show (sprintf "%s has proposed a team" proposer);
+                   m)
          in
          set final)
   with
