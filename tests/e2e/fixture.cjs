@@ -254,6 +254,15 @@ const VIEWS = [
       await v.shown(v.page.getByLabel('Email Address', { exact: true }).and(v.page.locator('[autocomplete="email"]')), 'the email field, by its label');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.lacks('Please try logging in again');
+      // the keyboard focus ring has a band that reads on the light card (navy) and one
+      // that reads on the indigo page (white)
+      await v.page.locator('input[type="email"]').focus();
+      await v.key('Tab');
+      let ring;
+      await until('the focus ring', async () => {
+        ring = await v.page.evaluate(() => { const s = getComputedStyle(document.activeElement); return `${document.activeElement.textContent} ${s.outlineColor} ${s.boxShadow}`; });
+        return ring === 'Login rgb(255, 255, 255) rgb(26, 35, 126) 0px 0px 0px 2px';
+      }, TIMEOUT).catch(() => { throw new Error(`unexpected focus ring: ${ring}`); });
     } },
   { name: 'login-email-invalid', scene: 'login',
     check: async v => {

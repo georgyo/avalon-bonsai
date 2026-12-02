@@ -87,8 +87,11 @@ module Style =
     .cta_on_dark:hover:not(:disabled) { background: #e8eaf6; }
     .outlined:hover:not(:disabled) { background: rgba(255,255,255,0.12); }
   }
-  .btn:focus-visible { outline: 2px solid #90caf9; outline-offset: 2px; }
-  .btn:active:not(:disabled) { box-shadow: none; }
+  /* the keyboard focus ring, two-tone so that it reads on every surface: the navy inner
+     band on the light cards, tabs and title bars (9.8:1 or better), the white outer band
+     on the indigo page and toolbar (7.7:1 or better) */
+  .btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 2px #1a237e; }
+  .btn:active:not(:disabled):not(:focus-visible) { box-shadow: none; }
   .btn:disabled { background: #e0e0e0; color: rgba(0,0,0,0.38); box-shadow: none; cursor: default; }
   .primary { background: #3949ab; color: #fff; }
   .primary:disabled { background: #9fa8da; color: rgba(255,255,255,0.8); }
@@ -118,6 +121,9 @@ module Style =
     .tab:hover:not(:disabled) { background: rgba(0,0,0,0.04); }
     .tab_dark:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
   }
+  /* tabs draw the same two bands inside their edge: a neighbouring tab's fill would paint
+     over a ring outside it */
+  .tab:focus-visible { outline-offset: -2px; box-shadow: inset 0 0 0 4px #1a237e; }
 
   /* list-item internals; the .v-list / .v-list-item rules themselves are global (index.html) */
   .li_prepend { display: flex; align-items: center; gap: 6px; min-width: 28px; }
