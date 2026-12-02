@@ -84,6 +84,12 @@ Six dune units, layered bottom-up:
   iOS with `"unknown zone" <local zone>` (blank page).
 - `bin/` — entry point; jsoo compiled with `--effects cps`.
 
+**Browser floor**: Safari/iOS 17, Chrome/Edge 114, Firefox 125, because toplayer's
+dialogs and tooltips need the Popover API. The ES5 startup script at the end of
+`web/index.html` checks for it (and for ppx_css's constructable stylesheets) before it
+inserts `main.bc.js`, shows a spinner in `#app` until Bonsai replaces that element, and
+a failure card if the app does not mount.
+
 Data flow: `State.init` initializes Firebase once (app/auth/firestore handles live in a
 `services` ref inside `state.ml`; access via `State.auth ()` etc., which raise before
 init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding

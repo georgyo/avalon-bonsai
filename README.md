@@ -137,5 +137,10 @@ custom domain is configured in the repo's Pages settings). The REST API at
   indicates a broken build, not a blocked CDN).
 - Icons use FontAwesome 6 + Material Design Icons web fonts (loaded via CDN in
   `index.html`) instead of Vuetify's bundled icon sets.
+- Browser support: Safari/iOS 17, Chrome/Edge 114, Firefox 125 or later. Every dialog
+  and tooltip is a toplayer popover, so the Popover API sets the floor (ppx_css's
+  constructable stylesheets need less). The startup script in `web/index.html` checks
+  for both before it loads `main.bc.js`, and tells an older browser so instead of
+  letting it freeze at the first dialog.
 - The dev bundle is large and unminified; pass `--profile release` (e.g. `dune build
   --profile release bin/main.bc.js bin/index.html`) for an optimized build.

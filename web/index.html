@@ -7,6 +7,9 @@
     <meta name="theme-color" content="#303f9f" />
     <!-- Inline SVG favicon: no extra request, and beats the empty data: icon in the tab strip. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
+    <!-- The bundle is inserted by the startup script at the end of <body>, which the
+         preload scanner cannot see: start the download now, not after the stylesheets. -->
+    <link rel="preload" href="main.bc.js" as="script" />
 
     <!-- Roboto, the Vuetify default UI font (without it the app falls back to a serif face). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -71,6 +74,7 @@
       .boot-spinner { display: inline-block; border: 8px solid rgba(0,0,0,0.2); border-top-color: yellow; border-radius: 50%; width: 120px; height: 120px; animation: boot-spin 0.8s linear infinite; }
       .boot-card { max-width: 760px; margin: 24px auto; padding: 20px 16px; background: #e0f7fa; }
       .boot-card p { margin: 0 0 16px; }
+      .boot-card > :last-child { margin-bottom: 0; }
       .boot-card button { font: inherit; font-weight: 500; padding: 8px 20px; border: 0; border-radius: 4px; background: #3949ab; color: #fff; cursor: pointer; }
       @media (max-width: 599px) { #app { padding: 8px; } }
     </style>
@@ -87,13 +91,35 @@
          a live region is only announced reliably if it exists before its content changes. -->
     <div id="toast-container" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
     <script>
-      // Startup, until the app is mounted. ES5, so that it runs on any browser. Until
-      // Bonsai replaces #app with the application root, #app shows a spinner, or why the
-      // app did not start: the bundle failed to load, threw while starting, or had still
-      // not mounted 5 s after the page finished loading. (Should it mount after all, it
-      // replaces the message.)
+      // Startup, until the app is mounted. ES5, so that it runs on any browser.
+      //
+      // The app needs the Popover API (every dialog and tooltip is a toplayer popover)
+      // and constructable stylesheets (ppx_css): Safari/iOS 17, Chrome/Edge 114, Firefox
+      // 125 or later. An older browser would show the first screens and then freeze at
+      // the first dialog, so it is told up front instead, and the bundle is not run.
+      //
+      // Otherwise this loads the bundle and, until Bonsai replaces #app with the
+      // application root, shows a spinner there, or why the app did not start: the
+      // bundle failed to load, threw while starting, or had still not mounted 5 s after
+      // the page finished loading. (Should it mount after all, it replaces the message.)
       (function () {
         var app = document.getElementById("app");
+        var supported =
+          typeof HTMLElement !== "undefined" &&
+          typeof HTMLElement.prototype.showPopover === "function" &&
+          typeof CSSStyleSheet !== "undefined" &&
+          "replaceSync" in CSSStyleSheet.prototype &&
+          "adoptedStyleSheets" in document;
+        function card(html) {
+          app.innerHTML = '<div class="boot-card" role="alert">' + html + "</div>";
+        }
+        if (!supported) {
+          card(
+            "<p>This browser is too old for Avalon.</p>" +
+            "<p>Please use Safari 17, Chrome 114, Edge 114, Firefox 125 or a later version " +
+            "(on an iPhone or iPad: iOS 17 or later).</p>");
+          return;
+        }
         var spinner = document.createElement("div");
         spinner.className = "boot-spinner";
         spinner.setAttribute("role", "status");
@@ -103,20 +129,20 @@
         function fail() {
           if (failed || document.getElementById("app") !== app) return;
           failed = true;
-          app.innerHTML =
-            '<div class="boot-card" role="alert"><p>Avalon failed to start. Check your connection, then reload the page.</p>' +
-            '<button type="button">Reload</button></div>';
+          card(
+            "<p>Avalon failed to start. Check your connection, then reload the page.</p>" +
+            '<button type="button">Reload</button>');
           app.querySelector("button").onclick = function () { location.reload(); };
         }
-        // an uncaught exception, or the bundle failing to load (that error event does not
-        // bubble, but a capturing listener on the window sees it)
-        window.addEventListener("error", function (event) {
-          var target = event.target;
-          if (target === window || (target && target.tagName === "SCRIPT")) fail();
-        }, true);
+        window.addEventListener("error", function (event) {   // an uncaught exception
+          if (event.target === window) fail();
+        });
         window.addEventListener("load", function () { setTimeout(fail, 5000); });
+        var bundle = document.createElement("script");
+        bundle.src = "main.bc.js";
+        bundle.onerror = fail;
+        document.body.appendChild(bundle);
       })();
     </script>
-    <script defer src="main.bc.js"></script>
   </body>
 </html>

@@ -341,6 +341,8 @@ const SCENARIOS = [
     setup: async page => {
       page.bundleRequests = 0;
       page.on('request', r => { if (new URL(r.url()).pathname === '/main.bc.js') page.bundleRequests++; });
+      page.preloadWarnings = [];
+      page.on('console', m => { if (/preload/i.test(m.text())) page.preloadWarnings.push(m.text()); });
       await page.route(url => url.pathname === '/main.bc.js', async route => {
         await new Promise(resolve => setTimeout(resolve, 1500));   // a slow connection
         await route.continue();
@@ -351,9 +353,11 @@ const SCENARIOS = [
       await app.shown(app.page.locator('.boot-spinner'), 'the startup spinner');
       await app.shown(app.exact('Anonymous'), 'the login screen', SIGN_IN_TIMEOUT);
       if (await app.page.locator('#app, .boot-spinner').count()) throw new Error('the startup placeholder is still there');
+      // the startup script's request for the bundle is served by the <link rel=preload>
       if (app.page.bundleRequests !== 1) throw new Error(`main.bc.js was requested ${app.page.bundleRequests} times`);
       await app.page.waitForTimeout(6000);   // past the startup watchdog
       if (await app.text(BOOT_FAILED).count()) throw new Error('the startup watchdog fired on a running app');
+      if (app.page.preloadWarnings.length) throw new Error(app.page.preloadWarnings.join('\n'));
     } },
 
   { name: 'startup: a bundle that fails to load says so and offers to reload',
@@ -379,6 +383,19 @@ const SCENARIOS = [
       await app.page.waitForTimeout(4000);
       if (await app.text(BOOT_FAILED).count()) throw new Error('gave up within 4 s');
       await app.sees(BOOT_FAILED);
+    } },
+
+  { name: 'startup: a browser without the Popover API is told it is too old, and the bundle is not run',
+    // what Safari 16, Firefox 115 ESR or Chrome 109 look like to the page
+    setup: page => page.addInitScript(() => {
+      for (const name of ['showPopover', 'hidePopover', 'togglePopover', 'popover']) delete HTMLElement.prototype[name];
+    }),
+    run: async app => {
+      await app.sees('This browser is too old for Avalon.');
+      await app.sees('Firefox 125');
+      await app.page.waitForTimeout(1000);
+      const state = await app.page.evaluate(() => ({ app: Boolean(document.getElementById('app')), bundle: document.querySelectorAll('script[src]').length }));
+      if (!state.app || state.bundle) throw new Error(`the app was started anyway: ${JSON.stringify(state)}`);
     } },
 
   { name: 'startup: with JavaScript off, the page asks for it',
