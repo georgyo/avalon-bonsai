@@ -725,7 +725,10 @@ let on_auth_state_changed (user : Auth.User.t option) =
        the login screen they signed in from, which would sit there unchanged for as long
        as the doc takes, nor their predecessor's lobby picker — nor, on it, their
        predecessor's lobby to leave. *)
-    update ~f:(fun m -> { m with user = None; auth_initialized = false });
+    (* Whatever went wrong with a sign-in link is over now that somebody is signed in: it
+       must not greet them on the login screen once they log out. *)
+    update ~f:(fun m ->
+      { m with user = None; auth_initialized = false; confirming_email_error = None });
     (* Call login unconditionally (even for anonymous users with no email) so the server
        creates the user doc; otherwise createLobby fails with "No such user". Should it
        fail, [ensure_login] has another go when it matters. *)
@@ -952,6 +955,10 @@ let toggle_role ~name ~selected =
       if selected then Set.add m.selected_roles name else Set.remove m.selected_roles name
     in
     { m with selected_roles })
+;;
+
+let clear_confirming_email_error () =
+  update ~f:(fun m -> { m with confirming_email_error = None })
 ;;
 
 let set_modal modal = update ~f:(fun m -> { m with modal })

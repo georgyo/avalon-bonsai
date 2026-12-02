@@ -128,6 +128,10 @@ val sign_in_anonymously
   -> unit
   -> unit
 
+(** Take down the error of a refused sign-in link (see [Model.confirming_email_error]), as
+    a new sign-in attempt starts. *)
+val clear_confirming_email_error : unit -> unit
+
 val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit

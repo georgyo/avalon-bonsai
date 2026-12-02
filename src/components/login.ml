@@ -61,6 +61,8 @@ let user_login (local_ graph) =
       eff (fun () ->
         run (set_submitting true);
         run (set_email_error "");
+        (* a new link is on its way: the old one's error is no longer the news *)
+        State.clear_confirming_email_error ();
         Email_auth.submit_email_addr
           ~auth:(State.auth ())
           email

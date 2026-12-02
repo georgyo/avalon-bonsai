@@ -386,6 +386,14 @@ const VIEWS = [
       await v.sees('Please try logging in again.');
       await v.shown(v.page.getByRole('alert').filter({ hasText: 'Please try logging in again.' }), 'the banner, as an alert');
       await v.shown(v.exact('Login'), 'the Login button');
+    },
+    then: async v => {
+      // asking for a new link takes the old one's error down
+      await v.respond(call => (call.name === 'sendSignInLinkToEmail' ? {} : undefined));
+      await v.fill('input[type="email"]', 'alice@gmail.com');
+      await v.press(v.exact('Login'));
+      await v.sees('Check your email for the verification link');
+      await v.lacks('Please try logging in again.');
     } },
 
   // -- choosing a lobby --
