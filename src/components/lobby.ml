@@ -320,6 +320,30 @@ let lobby_player_list (local_ graph) =
       let%arr name in
       {%html|<div *{[ Style.drag_ghost ]}>#{name}</div>|})
   in
+  (* The confirmation follows the roster: it closes as soon as its player stops being
+     kickable (they left, the game started, we are no longer admin or in the lobby), where
+     confirming would fail with "No such user", or kick a newcomer of the same name. It is
+     cleared rather than hidden, so that it does not come back if the name does. *)
+  let kickable =
+    let%arr m = State.value () in
+    if D.is_admin m && not (D.is_game_in_progress m)
+    then (
+      let me = D.user_name m in
+      List.filter m.player_list ~f:(fun p -> not (String.equal p me)))
+    else []
+  in
+  let peek_kick_target = Bonsai.peek kick_target graph in
+  Bonsai.Edge.on_change
+    kickable
+    ~equal:[%equal: string list]
+    ~callback:
+      (let%arr set_kick_target and peek_kick_target in
+       fun kickable ->
+         match%bind.Effect peek_kick_target with
+         | Bonsai.Computation_status.Active (Some player)
+           when not (List.mem kickable player ~equal:String.equal) -> set_kick_target None
+         | Active _ | Inactive -> Effect.Ignore)
+    graph;
   (* The players whose kick is in flight: their kick button is busy until the server has
      answered, as a second kick of somebody already gone fails with "No such user". *)
   let kicking, update_kicking =

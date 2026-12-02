@@ -721,6 +721,28 @@ const VIEWS = [
       await v.shown(v.page.locator('.toast.toast-error'), 'the error toast');
       await v.enabled(v.button('Kick CARL'), 'Kick CARL');
     } },
+  { name: 'lobby-kick-follows-roster', scene: 'lobby-admin-10',
+    check: async v => {
+      // the confirmation stays up while others come and go...
+      await v.press(v.button('Kick BOB'));
+      await v.dialogNamed('Kick BOB?');
+      await v.page.evaluate(() => __scene('lobby-admin-5'));
+      await sleep(300);
+      await v.sees('Do you wish to kick BOB from the lobby?', v.dialog);
+      await v.press(v.button('Cancel', v.dialog));
+      await v.gone(v.dialog, 'the kick dialog');
+      // ... and goes once its player has left
+      await v.page.evaluate(() => __scene('lobby-admin-10'));
+      await v.press(v.button('Kick FRANK'));
+      await v.dialogNamed('Kick FRANK?');
+      await v.page.evaluate(() => __scene('lobby-admin-5'));
+      await v.gone(v.dialog, 'the kick dialog');
+      // and does not come back with the name
+      await v.page.evaluate(() => __scene('lobby-admin-10'));
+      await sleep(300);
+      await v.count(v.dialog, 0, 'open dialogs');
+      await v.notCalled('kickPlayer');
+    } },
   { name: 'lobby-kick-in-flight', scene: 'lobby-admin-5',
     check: async v => {
       // a kick under way cannot be sent again (the second would fail: "No such user")
