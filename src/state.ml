@@ -456,9 +456,19 @@ let connect_watchdog doc_ref ~still_waiting ~on_snapshot ~on_give_up : unit -> u
 
 let subscribe_to_lobby name =
   let m = model () in
-  match m.lobby with
-  | Some _ -> ()
-  | None ->
+  match m.lobby, m.user with
+  | Some _, _ ->
+    (* Already subscribed: the user doc and the create/join response both lead here. *)
+    ()
+  | None, None ->
+    (* Nobody to subscribe for. Both callers have a user — the user doc has just set it,
+       and creating or joining takes the lobby picker — unless a create/join response
+       comes in after a sign-out, or after signing back in and before the user doc has
+       loaded. Subscribing then would leave a lobby without its role listener, which the
+       user doc, finding the lobby subscribed, would not add; let the user doc do the
+       subscribing instead. *)
+    ()
+  | None, Some user ->
     set
       { m with
         lobby = Some { name; connected = false; data = None; role = None; game = None }
@@ -474,15 +484,15 @@ let subscribe_to_lobby name =
              Lobby
              "Lost connection to the lobby. Please reload.")
     in
-    (* The role doc lives at lobbies/<name>/roles/<uid>. With no signed-in user (or an
-       empty uid) there is no such doc, and an empty path segment makes Firestore's [doc]
-       throw synchronously — so only register the role listener when a non-empty uid
-       exists. *)
+    (* The role doc lives at lobbies/<name>/roles/<uid>. With an empty uid there is no
+       such doc, and an empty path segment makes Firestore's [doc] throw synchronously —
+       so only register the role listener when the uid is not empty. *)
     let role_unsubs =
-      match m.user with
-      | Some u when not (String.is_empty u.uid) ->
+      if String.is_empty user.uid
+      then []
+      else
         [ Firestore.on_snapshot
-            (Firestore.doc (firestore ()) [ "lobbies"; name; "roles"; u.uid ])
+            (Firestore.doc (firestore ()) [ "lobbies"; name; "roles"; user.uid ])
             ~on_next:role_doc_updated
               (* Without its role doc the player would be left on the lobby screen when a
                  game starts, with everybody else waiting on them. *)
@@ -492,7 +502,6 @@ let subscribe_to_lobby name =
                  Lobby
                  "Lost connection to the lobby. Please reload.")
         ]
-      | Some _ | None -> []
     in
     (* Until the first lobby snapshot has been taken in, [connected] is false and the
        spinner is up: see [connect_watchdog]. Teardown cancels it via [lobby_unsubs]. *)
@@ -669,21 +678,31 @@ let subscribe_from_response json ~on_ok ~on_err =
     on_ok ())
 ;;
 
+(* Creating and joining both answer with the lobby to subscribe to. That answer belongs to
+   whoever asked: once they have signed out, or someone else has signed in, it is dropped.
+   Subscribing regardless would put a lobby — and then, its listener being refused or
+   never connecting, a connection problem — in front of the login screen, or leave the
+   next player on their lobby picker under the toolbar of a lobby they are not in. Whoever
+   is signed in by then is taken to their lobby by their own user doc.
+
+   A dropped answer, error or not, still reports [on_ok]: the lobby picker is one
+   component across sign-outs, and its button would otherwise keep spinning, or its form
+   show the error, for the next player. *)
+let enter_lobby ~on_ok ~on_err request =
+  let requester = current_uid () in
+  let stale () = not ([%equal: string option] requester (current_uid ())) in
+  request
+    ~on_ok:(fun json ->
+      if stale () then on_ok () else subscribe_from_response json ~on_ok ~on_err)
+    ~on_err:(fun msg -> if stale () then on_ok () else on_err msg)
+;;
+
 let create_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name () =
-  Api.create_lobby
-    ~auth:(auth ())
-    ~name
-    ~on_ok:(fun json -> subscribe_from_response json ~on_ok ~on_err)
-    ~on_err
+  enter_lobby ~on_ok ~on_err (Api.create_lobby ~auth:(auth ()) ~name)
 ;;
 
 let join_lobby ?(on_ok = noop_ok) ?(on_err = toast_err) ~name ~lobby () =
-  Api.join_lobby
-    ~auth:(auth ())
-    ~name
-    ~lobby
-    ~on_ok:(fun json -> subscribe_from_response json ~on_ok ~on_err)
-    ~on_err
+  enter_lobby ~on_ok ~on_err (Api.join_lobby ~auth:(auth ()) ~name ~lobby)
 ;;
 
 (* The response and the snapshots that the leave causes arrive in either order. Whichever
