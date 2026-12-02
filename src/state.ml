@@ -949,6 +949,14 @@ let sign_in_anonymously ?(on_ok = noop_ok) ?(on_err = noop_err) () =
 (* ---- UI-only state setters ---- *)
 let set_player_list list = update ~f:(fun m -> { m with player_list = list })
 
+(* On the list as it is now, not as it was rendered: a roster snapshot can land between
+   the render and the click, and writing back the rendered list would drop whoever it
+   added. *)
+let move_player ~name ~dir =
+  update ~f:(fun m ->
+    { m with player_list = Util.move_adjacent m.player_list ~name ~dir })
+;;
+
 let toggle_role ~name ~selected =
   update ~f:(fun m ->
     let selected_roles =

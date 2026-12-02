@@ -616,6 +616,24 @@ const VIEWS = [
       });
       await v.enabled(v.button('Start Game'), 'Start Game');   // the offline failure released it
     } },
+  { name: 'lobby-seat-arrow-race', scene: 'lobby-admin-5',
+    check: async v => {
+      // a seat arrow pressed before the page has caught up with a join moves the seat in
+      // the lobby as it now is, without dropping the newcomer
+      await v.page.evaluate(() => {
+        __scene('lobby-admin-10');   // the five, and five more who have joined
+        document.querySelector('[aria-label="Move BOB down"]').click();
+      });
+      await v.count(v.page.locator('.v-list').first().locator('.v-list-item'), 10, 'player rows');
+      await v.sees('10 players: 6 good, 4 evil');
+      await v.press(v.button('Start Game'));
+      await v.called('startGame', {
+        lobby: LOBBY,
+        playerList: ['ALICE', 'CARL', 'BOB', 'DAVE', 'EVE', 'FRANK', 'GRACE', 'HEIDI', 'IVAN', 'JUDY'],
+        roles: ['MERLIN', 'PERCIVAL', 'MORGANA'],
+        options: { inGameLog: false },
+      });
+    } },
   { name: 'lobby-kick-dialog', scene: 'lobby-admin-5',
     check: async v => {
       await v.press(v.button('Kick BOB'));

@@ -29,3 +29,18 @@ let move_to (l : string list) ~name ~target_idx : string list =
     let idx = Int.max 0 (Int.min target_idx (List.length without)) in
     List.take without idx @ [ name ] @ List.drop without idx)
 ;;
+
+let move_adjacent (l : string list) ~name ~dir : string list =
+  match List.findi l ~f:(fun _ p -> String.equal p name) with
+  | None -> l
+  | Some (i, _) ->
+    let i =
+      match dir with
+      | `Up -> i - 1
+      | `Down -> i
+    in
+    (match List.nth l i, List.nth l (i + 1) with
+     | Some a, Some b ->
+       List.mapi l ~f:(fun j x -> if j = i then b else if j = i + 1 then a else x)
+     | _ -> l)
+;;

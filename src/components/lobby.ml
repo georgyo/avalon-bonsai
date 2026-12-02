@@ -315,13 +315,12 @@ let lobby_player_list (local_ graph) =
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s up" player) ]
             ~disabled:(idx = 0)
-            ~on_click:
-              (eff (fun () -> State.set_player_list (swap_at m.player_list (idx - 1))))
+            ~on_click:(eff (fun () -> State.move_player ~name:player ~dir:`Up))
             [ fa "fas" "fa-chevron-up" ]
         ; btn
             ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Move %s down" player) ]
             ~disabled:(idx = n - 1)
-            ~on_click:(eff (fun () -> State.set_player_list (swap_at m.player_list idx)))
+            ~on_click:(eff (fun () -> State.move_player ~name:player ~dir:`Down))
             [ fa "fas" "fa-chevron-down" ]
         ]
       else []

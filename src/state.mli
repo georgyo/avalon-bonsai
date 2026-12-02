@@ -137,6 +137,10 @@ val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit
 val set_player_list : string list -> unit
 
+(** Swap the player [name] with their neighbour in the seating order (see
+    {!Avalon_core.Util.move_adjacent}); nothing if they are no longer seated. *)
+val move_player : name:string -> dir:[ `Up | `Down ] -> unit
+
 (** Test-only seam for the offline scene harness ([harness/], see tests/e2e/README.md),
     which mounts the real UI on fabricated models instead of Firebase snapshots. Nothing
     in the application may use it: outside a test the model is written only by the

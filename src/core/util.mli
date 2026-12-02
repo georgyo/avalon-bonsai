@@ -11,3 +11,8 @@ val difference : string list -> string list -> string list
     returned unchanged when [name] is not in it, so that a drag of a player who has left
     in the meantime cannot bring them back. *)
 val move_to : string list -> name:string -> target_idx:int -> string list
+
+(** [move_adjacent l ~name ~dir] swaps [name] with its neighbour in [l]: [`Up] towards the
+    head, [`Down] towards the tail. [l] is returned unchanged when [name] is not in it, or
+    already at that end. *)
+val move_adjacent : string list -> name:string -> dir:[ `Up | `Down ] -> string list
