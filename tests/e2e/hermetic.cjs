@@ -36,7 +36,7 @@ const ASSET_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudfl
 // Firefox asks its update service (aus5.mozilla.org) for component updates. The proxy
 // refuses these like anything else, but does not blame the page under test for them.
 const BROWSER_OWN_HOSTS = /(^|\.)mozilla\.(org|com|net)$/;
-const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json', '.ico': 'image/x-icon' };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

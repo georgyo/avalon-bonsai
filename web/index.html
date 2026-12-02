@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Avalon: The Resistance Online</title>
     <meta name="theme-color" content="#303f9f" />
-    <!-- Inline SVG favicon: no extra request, and beats the empty data: icon in the tab strip. -->
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
+    <!-- The original client's icon (a sword, 16 and 32 px), so both sites look the same in
+         tabs and bookmarks. Relative, so that it also works from a sub-path. -->
+    <link rel="icon" href="favicon.ico" />
     <!-- The bundle is inserted by the startup script at the end of <body>, which the
          preload scanner cannot see: start the download now, not after the stylesheets. -->
     <link rel="preload" href="main.bc.js" as="script" />

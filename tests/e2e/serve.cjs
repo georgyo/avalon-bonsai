@@ -7,7 +7,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '../../_build/default/bin');
 const PORT = process.env.PORT || 8123;
-const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.map': 'application/json', '.ico': 'image/x-icon' };
 
 const server = http.createServer((req, res) => {
   let file = req.url === '/' ? '/index.html' : req.url.split('?')[0];
