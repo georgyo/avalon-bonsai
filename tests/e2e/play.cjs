@@ -16,8 +16,10 @@
 // Exit status: 0 only if the expected side won and no app-level failure was seen (uncaught
 // page errors, console.error output from the app, failed or 4xx/5xx API calls); 1 for
 // anything else ("Game Canceled", the wrong winner, a setup step failing, the tick budget
-// running out); 2 for a bad MODE/BROWSER value. On the way out it leaves the lobby
-// (canceling a game that is still running) and always closes the browser.
+// running out, an interrupted run); 2 for a bad MODE/BROWSER value. On the way out it
+// leaves the lobby (canceling a game that is still running) and always closes the browser.
+// That includes a run stopped with Ctrl-C (SIGINT) or SIGTERM; a second signal exits at
+// once without cleanup.
 //
 // Usage:
 //   node tests/e2e/serve.cjs &              # in one terminal (serves _build/default/bin)
@@ -66,6 +68,23 @@ const team = {};
 let evilNames = [];
 const joined = new Set(); // players the server has put in the lobby (cleanup must get them out)
 
+// ---- interruption: Ctrl-C (SIGINT) or SIGTERM ends the run through the normal failure
+// path (verdict, screenshots, cleanup, closing the browser) instead of killing it on the
+// spot, which would strand the lobby and a running game. A second signal exits at once. ----
+let interrupted = null;
+let rejectInterruption;
+const interruption = new Promise((_, reject) => { rejectInterruption = reject; });
+interruption.catch(() => {}); // only ever observed through [must]'s race
+function onSignal(sig) {
+  if (interrupted) { console.error(`${sig} again: exiting without cleanup`); process.exit(130); }
+  interrupted = new Error(`interrupted by ${sig}`);
+  log(`${sig}: stopping the run and cleaning up (send it again to exit at once)`);
+  rejectInterruption(interrupted);
+}
+process.on('SIGINT', onSignal);
+process.on('SIGTERM', onSignal);
+function checkInterrupted() { if (interrupted) throw interrupted; }
+
 const btn = (page, text) => page.locator(`button:has-text("${text}")`);
 const endTitle = page => page.getByText(END_TITLE).first();
 
@@ -84,9 +103,15 @@ async function click(loc) {
 }
 
 // ---- strict helpers: for setup, where a step that does not happen is a failure that must
-// name itself instead of surfacing minutes later as a stalled game. ----
+// name itself instead of surfacing minutes later as a stalled game. A signal ends the
+// wait at once. ----
 async function must(what, promise) {
-  try { return await promise; } catch (e) { throw new Error(`step failed: ${what}: ${String((e && e.message) || e).split('\n')[0]}`); }
+  try {
+    return await Promise.race([promise, interruption]);
+  } catch (e) {
+    if (e === interrupted) throw e;
+    throw new Error(`step failed: ${what}: ${String((e && e.message) || e).split('\n')[0]}`);
+  }
 }
 const mustClick = (loc, what, timeout = 15000) => must(what, loc.first().click({ timeout }));
 
@@ -251,7 +276,9 @@ async function leaveLobby(page, who) {
 
 async function main() {
   const fs = require('fs'); fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await engine.launch({ headless: true, executablePath: BROWSER_PATH });
+  // Playwright's own signal handlers would close the browser under the cleanup; the
+  // handlers above run it instead.
+  const browser = await engine.launch({ headless: true, executablePath: BROWSER_PATH, handleSIGINT: false, handleSIGTERM: false });
   const pages = []; const errs = []; const noise = []; const late = [];
   let sink = errs; // switched to [late] once the verdict is in, so cleanup cannot change it
   let ended = false; let outcome = ''; let fatal = null;
@@ -259,6 +286,7 @@ async function main() {
     try {
       log(`${BROWSER} ${browser.version()}, MODE=${MODE}`);
       for (let i = 0; i < NAMES.length; i++) {
+        checkInterrupted();
         const ctx = await browser.newContext(); const p = await ctx.newPage(); const who = NAMES[i];
         p.setDefaultTimeout(5000); // no stray probe may hang for Playwright's default 30 s
         // The client turns its worst failures into non-exceptions (a console.error plus a
@@ -309,6 +337,7 @@ async function main() {
 
       for (let tick = 0; tick < TICKS && !ended; tick++) {
         for (let i = 0; i < NAMES.length; i++) {
+          checkInterrupted();
           const p = pages[i];
           if (await vis(endTitle(p))) {
             ended = true;
@@ -323,7 +352,7 @@ async function main() {
         }
         if (!ended) await sleep(1500);
       }
-    } catch (e) { fatal = e; console.error('FATAL', e); }
+    } catch (e) { fatal = e; if (e !== interrupted) console.error('FATAL', e); }
 
     // ---- verdict (decided before any cleanup click) ----
     sink = late;

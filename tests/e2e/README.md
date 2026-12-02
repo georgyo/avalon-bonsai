@@ -64,7 +64,10 @@ the five pages, taken before any cleanup.
   the game first if one is still running, so the lobby document is deleted. The
   anonymous Firebase users, and the log and stats of a game that finished, stay behind.
   A player that could not be got out is reported as a `cleanup: WARNING` line. The
-  browser is always closed.
+  browser is always closed. This holds for a run stopped with Ctrl-C (SIGINT) or
+  SIGTERM too: the first signal ends the run as a failure and cleans up (which can take
+  some seconds); a second one exits at once and leaves the lobby, and any running game,
+  behind on the server.
 - 5 contexts each load the JS bundle; use the `--profile release` build (≈1.7 MB) rather
   than the dev build (≈70 MB).
 - `play.cjs` covers a full all-approve game (`MODE=good`: three successful missions, then
@@ -78,8 +81,8 @@ the five pages, taken before any cleanup.
   once with `step failed: <player>: <step>` — for example a 404 from `serve.cjs`, or the
   server's own message when it rejects a join.
 - The exit status is 0 only when the expected side won and no app-level failure was seen.
-  "Game Canceled", the other side winning, a failed setup step or an exhausted tick
-  budget exit 1; an unknown `MODE` or `BROWSER` exits 2 before anything is launched.
+  "Game Canceled", the other side winning, a failed setup step, an exhausted tick
+  budget or an interruption exit 1; an unknown `MODE` or `BROWSER` exits 2 before anything is launched.
 - App-level failures are uncaught page errors, anything the app logs with
   `console.error` (it reports malformed server data that way rather than throwing), an
   API response with status 400 or above, and an API request that fails outright. They are
