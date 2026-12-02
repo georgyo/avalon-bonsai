@@ -114,10 +114,11 @@ let lobby_select (local_ graph) =
     if not show_lobby_input
     then
       [ text_field
-          ~attrs:[ Ui.upper ]
           ~placeholder:"Your Name"
+          ~uppercase:true
+          ~autocomplete:"nickname"
           ~value:name
-          ~on_input:(fun s -> set_name (String.uppercase s))
+          ~on_input:set_name
           ~extra:[ A.create "maxlength" "20" ]
           ()
       ; error_text error
@@ -137,11 +138,13 @@ let lobby_select (local_ graph) =
       ]
     else
       [ text_field
-          ~attrs:[ Ui.upper ]
           ~placeholder:"Lobby"
+          ~label:"Lobby code"
+          ~uppercase:true
+          ~autocomplete:"off"
           ~value:lobby
-          ~on_input:(fun s -> set_lobby (String.uppercase s))
-          ~extra:[ on_enter do_join ]
+          ~on_input:set_lobby
+          ~extra:[ A.create "enterkeyhint" "go"; on_enter do_join ]
           ()
       ; error_text error
       ; div

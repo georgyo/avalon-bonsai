@@ -249,6 +249,8 @@ const VIEWS = [
       await v.shown(v.exact('Email'), 'the Email tab');
       await v.shown(v.exact('Anonymous'), 'the Anonymous tab');
       await v.shown(v.page.locator('input[type="email"][placeholder="Email Address"]'), 'the email field');
+      // named by a visible label, and offered the saved address
+      await v.shown(v.page.getByLabel('Email Address', { exact: true }).and(v.page.locator('[autocomplete="email"]')), 'the email field, by its label');
       await v.shown(v.exact('Login'), 'the Login button');
       await v.lacks('Please try logging in again');
     } },
@@ -326,6 +328,7 @@ const VIEWS = [
     check: async v => {
       await v.press(v.button('Join Lobby'));
       await v.shown(v.page.locator('input[placeholder="Lobby"]'), 'the lobby code field');
+      await v.shown(v.page.getByLabel('Lobby code', { exact: true }), 'the lobby code field, by its label');
       await v.shown(v.button('Cancel'), 'Cancel');
       await v.disabled(v.button('Join Lobby'), 'Join Lobby');
     },
@@ -350,6 +353,18 @@ const VIEWS = [
       await v.fill('input[placeholder="Your Name"]', 'zoe');
       await v.value('input[placeholder="Your Name"]', 'ZOE');
       await v.enabled(v.button('Create Lobby'), 'Create Lobby');
+      // the field still says what it is for once it has text
+      await v.shown(v.exact('Your Name'), 'the label of the name field');
+      // upper-casing what is typed does not move the caret: an edit in the middle stays there
+      const name = v.page.locator('input[placeholder="Your Name"]');
+      await name.fill('');
+      await name.focus();
+      await v.page.keyboard.type('bob');
+      await v.key('Home');
+      await v.page.keyboard.type('al');
+      await v.value('input[placeholder="Your Name"]', 'ALBOB');
+      const caret = await name.evaluate(input => input.selectionStart);
+      if (caret !== 2) throw new Error(`the caret is at ${caret} after typing "al" at the start, expected 2`);
     } },
 
   // -- the lobby --

@@ -83,9 +83,10 @@ let user_login (local_ graph) =
         [ text_field
             ~typ:"email"
             ~placeholder:"Email Address"
+            ~autocomplete:"email"
             ~value:email
             ~on_input:set_email
-            ~extra:[ on_enter submit_email ]
+            ~extra:[ Vdom.Attr.create "enterkeyhint" "go"; on_enter submit_email ]
             ()
         ; field_err
         ; btn

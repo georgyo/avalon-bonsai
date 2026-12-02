@@ -131,6 +131,24 @@ module Style =
   }
   /* focus keeps the 1px border and fakes the 2px rule with a shadow, so the layout never shifts */
   .text_field:focus { outline: none; border-bottom: 1px solid #3949ab; box-shadow: 0 1px 0 0 #3949ab; background: rgba(0,0,0,0.09); }
+  /* (the UA placeholder grey is about 3.5:1 on the fill; opacity: 1 undoes Firefox's own) */
+  .text_field::placeholder { color: rgba(0,0,0,0.6); opacity: 1; }
+  /* A labelled field (Vuetify's filled field): the label rests inside the empty field like
+     a placeholder and floats up, small, once the field has focus or text, so what the
+     field is for stays on screen after typing. The input keeps its placeholder attribute
+     (selectors rely on it, and :placeholder-shown is how CSS knows it is empty), but the
+     label is what shows. */
+  .field { position: relative; display: block; width: 100%; margin-bottom: 8px; text-align: left; }
+  .field .text_field { margin-bottom: 0; padding: 22px 12px 6px; }
+  .field .text_field::placeholder { color: transparent; }
+  .field_label {
+    position: absolute; left: 12px; top: 6px; max-width: calc(100% - 24px);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.75rem; line-height: 1.2; color: rgba(0,0,0,0.6); pointer-events: none;
+    transition: top 0.15s, font-size 0.15s, color 0.15s;
+  }
+  .text_field:placeholder-shown:not(:focus) + .field_label { top: 15px; font-size: 1rem; }
+  .text_field:focus + .field_label { color: #3949ab; }
   .field_error { background: #ffebee; color: #c62828; padding: 4px 10px; border-radius: 4px; font-size: 0.85rem; margin-bottom: 8px; }
 
   /* welcome / hero card (login + the connection-error screen); wide enough that the
@@ -321,25 +339,78 @@ let modal
   ()
 ;;
 
+(* Upper-case what was typed where it was typed. Returning the upper-cased text alone
+   would leave the model ("ABOB") different from the DOM ("aBOB"), and virtual_dom would
+   then rewrite the input's value, which moves the caret to the end: an edit in the middle
+   of the field would continue at its end. Rewriting the value here, with the selection
+   put back, keeps the two equal. (Not during an IME composition, which a rewrite would
+   break; then the model is upper-cased as before.) *)
+let upcase_input (ev : _ Js_of_ocaml.Js.t) text =
+  let open Js_of_ocaml in
+  let ev : Dom_html.event Js.t = Js.Unsafe.coerce ev in
+  let upper = String.uppercase text in
+  let composing =
+    Js.Optdef.case
+      (Js.Unsafe.get ev (Js.string "isComposing"))
+      (fun () -> false)
+      Js.to_bool
+  in
+  if (not composing) && not (String.equal upper text)
+  then
+    Js.Opt.iter ev##.target (fun target ->
+      Js.Opt.iter (Dom_html.CoerceTo.input target) (fun input ->
+        try
+          let start = input##.selectionStart
+          and end_ = input##.selectionEnd in
+          input##.value := Js.string upper;
+          input##setSelectionRange start end_
+        with
+        | _ -> ()));
+  upper
+;;
+
 let text_field
   ?(attrs = [])
   ?(typ = "text")
   ?(placeholder = "")
+  ?label
+  ?autocomplete
+  ?(uppercase = false)
   ?(extra = [])
   ~value
   ~on_input
   ()
   =
+  let label = Option.value label ~default:placeholder in
+  let placeholder = if String.is_empty placeholder then label else placeholder in
+  let hints =
+    Option.value_map autocomplete ~default:[] ~f:(fun a -> [ A.create "autocomplete" a ])
+    @
+    if uppercase
+    then
+      [ Style.upper
+      ; A.create "autocapitalize" "characters"
+      ; A.create "autocorrect" "off"
+      ; A.create "spellcheck" "false"
+      ]
+    else []
+  in
   let all =
     (Style.text_field :: attrs)
+    @ hints
     @ [ A.type_ typ
       ; A.placeholder placeholder
       ; A.value value
-      ; A.on_input (fun _ s -> on_input s)
+      ; A.on_input (fun ev s -> on_input (if uppercase then upcase_input ev s else s))
       ]
     @ extra
   in
-  {%html|<input *{all} />|}
+  let input = {%html|<input *{all} />|} in
+  if String.is_empty label
+  then input
+  else
+    (* the <label> around the input is what names it *)
+    {%html|<label *{[ Style.field ]}>%{input}<span *{[ Style.field_label ]}>#{label}</span></label>|}
 ;;
 
 (* inline error text (named [error_text] to leave the [field_error] class accessor free) *)

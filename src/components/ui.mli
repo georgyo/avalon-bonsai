@@ -81,10 +81,24 @@ val modal
   -> local_ Bonsai.graph
   -> unit
 
+(** A filled text input. [attrs] go first on the [<input>], [extra] last.
+
+    It is shown with a visible label, [label] (default: [placeholder]), that rests in the
+    empty field and floats up once there is focus or text; the [<label>] element names the
+    input. The [placeholder] attribute (default: [label]) is kept, but not shown. With
+    neither, a bare input.
+
+    [autocomplete] sets the [autocomplete] hint ("email", "nickname", "off", ...).
+    [uppercase] (default [false]) shows the text in capitals, asks on-screen keyboards for
+    capitals without autocorrection, and passes [on_input] the text upper-cased, without
+    moving the caret. *)
 val text_field
   :  ?attrs:Vdom.Attr.t list
   -> ?typ:string
   -> ?placeholder:string
+  -> ?label:string
+  -> ?autocomplete:string
+  -> ?uppercase:bool
   -> ?extra:Vdom.Attr.t list
   -> value:string
   -> on_input:(string -> unit Effect.t)
