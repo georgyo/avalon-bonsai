@@ -233,18 +233,42 @@
         # update-package-defs-lock flake app.
         scope = (on.materializedDefsToScope { } ./package-defs.json).overrideScope overlay;
 
-        overlay = final: prev: {
-          # The OxCaml compiler build assumes a couple of things the pure Nix sandbox lacks:
-          #   - its Makefiles hardcode `SHELL = /usr/bin/env bash` (no /usr/bin/env in sandbox);
-          #   - its `install` target shells out to `rsync` (not in the default stdenv).
-          oxcaml-compiler = prev.oxcaml-compiler.overrideAttrs (oa: {
-            nativeBuildInputs = (oa.nativeBuildInputs or [ ]) ++ [ pkgs.rsync ];
-            postPatch = (oa.postPatch or "") + ''
-              find . -name 'Makefile*' -type f \
-                -exec sed -i 's@^SHELL *= */usr/bin/env bash@SHELL = bash@' {} +
-            '';
-          });
-        };
+        # opam 2.1's `x-subpath` field builds a package from a subdirectory of its source
+        # archive; opam-nix ignores it and builds from the archive root. OxCaml 5.4 ships
+        # js_of_ocaml and merlin inside the compiler monorepo (`external/js_of_ocaml`,
+        # `external/merlin`), so without this their builds trip over the monorepo's
+        # top-level dune files ("File duneconf/dirs-to-ignore.inc doesn't exist"). Every
+        # resolved package carrying the field gets its source root moved to that
+        # subdirectory, so this follows re-materializations without a hand-kept list.
+        subpathOverlay =
+          final: prev:
+          lib.mapAttrs
+            (
+              name: def:
+              prev.${name}.overrideAttrs (_: {
+                setSourceRoot = ''sourceRoot="$(echo */${def."x-subpath"})"'';
+              })
+            )
+            (
+              lib.filterAttrs (name: def: lib.isAttrs def && def ? "x-subpath" && prev ? ${name}) (
+                lib.importJSON ./package-defs.json
+              )
+            );
+
+        overlay = lib.composeExtensions subpathOverlay (
+          final: prev: {
+            # The OxCaml compiler build assumes a couple of things the pure Nix sandbox lacks:
+            #   - its Makefiles hardcode `SHELL = /usr/bin/env bash` (no /usr/bin/env in sandbox);
+            #   - its `install` target shells out to `rsync` (not in the default stdenv).
+            oxcaml-compiler = prev.oxcaml-compiler.overrideAttrs (oa: {
+              nativeBuildInputs = (oa.nativeBuildInputs or [ ]) ++ [ pkgs.rsync ];
+              postPatch = (oa.postPatch or "") + ''
+                find . -name 'Makefile*' -type f \
+                  -exec sed -i 's@^SHELL *= */usr/bin/env bash@SHELL = bash@' {} +
+              '';
+            });
+          }
+        );
 
         # Direct build inputs; opam-nix propagates each package's transitive deps, so the
         # whole closure (bonsai, incremental, ppxlib, …) ends up on OCAMLPATH.
