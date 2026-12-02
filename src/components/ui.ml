@@ -232,13 +232,6 @@ let on_enter e =
     else Effect.return ())
 ;;
 
-let swap_at (l : 'a list) i =
-  match List.nth l i, List.nth l (i + 1) with
-  | Some a, Some b ->
-    List.mapi l ~f:(fun j x -> if j = i then b else if j = i + 1 then a else x)
-  | _ -> l
-;;
-
 (* ---- building blocks, rendered with ppx_html + the Style module ---- *)
 let div ?(attrs = []) children = {%html|<div *{attrs}>*{children}</div>|}
 let spanc ?(attrs = []) children = {%html|<span *{attrs}>*{children}</span>|}
