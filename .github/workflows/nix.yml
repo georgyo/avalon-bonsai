@@ -1,5 +1,8 @@
 name: Nix
 
+# Every action is pinned to a full commit SHA, with the release it corresponds to noted
+# alongside; Dependabot bumps the pins (it cannot track a branch or a moving major tag).
+
 on:
   push:
     branches: [main, master]
@@ -11,6 +14,11 @@ concurrency:
   group: nix-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege by default: a job that needs more (nix-build, deploy-pages) declares its
+# own block, which replaces this one entirely.
+permissions:
+  contents: read
+
 jobs:
   # Fast drift checks that gate the expensive build: committed generated files must match
   # what their sources produce.
@@ -19,6 +27,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The steps below run `npm ci`, i.e. install scripts from the shim dependency
+          # trees. Nothing in this job pushes, so do not leave the token in .git/config
+          # for them to find.
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -49,11 +62,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
+      contents: read
+      # niks3-action exchanges a GitHub OIDC token for push access to the binary cache.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: NixOS/nix-installer-action@main
-      - uses: Mic92/niks3-action@v1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
+      - uses: Mic92/niks3-action@53fc4d8be8e7f3693e1a6be91eede40590b0d1d2 # v1.12.0
         with:
           server-url: https://niks3.fu.io
 
