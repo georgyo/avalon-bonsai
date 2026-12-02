@@ -148,6 +148,10 @@ let report_problem scope ~provisional message =
     })
 ;;
 
+let clear_problem scope =
+  update ~f:(fun m -> { m with problems = Session.Problem.clear m.problems scope })
+;;
+
 (* ---- the Firebase service handles ---- *)
 
 (* Mirroring the modular SDK, the bindings hold no global state: [init] initializes the
@@ -171,11 +175,14 @@ let firestore () =
 let user_doc_unsub : (unit -> unit) option ref = ref None
 
 let unsubscribe_user_doc () =
-  match !user_doc_unsub with
-  | Some u ->
-    u ();
-    user_doc_unsub := None
-  | None -> ()
+  (match !user_doc_unsub with
+   | Some u ->
+     u ();
+     user_doc_unsub := None
+   | None -> ());
+  (* With the listener gone, so is whatever was wrong with it: the user is signed out, or
+     the next one gets a listener of their own. *)
+  clear_problem Profile
 ;;
 
 let lobby_unsubs : (unit -> unit) list ref = ref []
@@ -251,6 +258,24 @@ let unsubscribe_from_lobby () =
 let on_callback_exn exn =
   Console.console##error (Js.string (Exn.to_string exn));
   Toast.show "Received malformed data from the server"
+;;
+
+(* A snapshot listener's error is terminal ("No further callbacks will occur"): the
+   listener will never fire again, so a passing toast — or silence — would leave a screen
+   that looks live but can never progress. Log the cause and put up the same persistent
+   reload screen as for a Firebase-load failure. Not once signed out, though: signing out
+   makes Firestore re-listen unauthenticated, [on_auth_state_changed] drops the listeners
+   anyway, and the login screen has no use for the card. *)
+let listener_lost ~what scope message (e : Firebase.Error.t) =
+  Console.console##error
+    (Js.string
+       (sprintf
+          "%s listener failed: %s: %s"
+          what
+          (Firebase.Error.code e)
+          (Firebase.Error.message e)));
+  if Option.is_some (Auth.current_user (auth ()))
+  then report_problem scope ~provisional:false message
 ;;
 
 let role_doc_updated snap =
@@ -440,14 +465,11 @@ let subscribe_to_lobby name =
       Firestore.on_snapshot
         lobby_ref
         ~on_next:lobby_doc_updated
-          (* Snapshot-listener errors are terminal: the listener will never fire again, so
-             a transient toast would leave a UI that looks live but never updates. Surface
-             the same persistent reload screen as a Firebase-load failure. *)
-        ~on_error:(fun _ ->
-          report_problem
-            Lobby
-            ~provisional:false
-            "Lost connection to the lobby. Please reload.")
+        ~on_error:
+          (listener_lost
+             ~what:"lobby"
+             Lobby
+             "Lost connection to the lobby. Please reload.")
     in
     (* The role doc lives at lobbies/<name>/roles/<uid>. With no signed-in user (or an
        empty uid) there is no such doc, and an empty path segment makes Firestore's [doc]
@@ -459,7 +481,13 @@ let subscribe_to_lobby name =
         [ Firestore.on_snapshot
             (Firestore.doc (firestore ()) [ "lobbies"; name; "roles"; u.uid ])
             ~on_next:role_doc_updated
-            ~on_error:(fun _ -> ())
+              (* Without its role doc the player would be left on the lobby screen when a
+                 game starts, with everybody else waiting on them. *)
+            ~on_error:
+              (listener_lost
+                 ~what:"role"
+                 Lobby
+                 "Lost connection to the lobby. Please reload.")
         ]
       | Some _ | None -> []
     in
@@ -484,8 +512,8 @@ let subscribe_to_lobby name =
 
 (* ---- user doc + auth ---- *)
 
-(* A minimal user_data built straight from the auth record, used before/instead of the
-   Firestore user doc (e.g. the doc doesn't exist yet, or its listener errored). *)
+(* A minimal user_data built straight from the auth record, used instead of the Firestore
+   user doc while that doesn't exist yet. *)
 let synthetic_user () : user_data option =
   Option.map
     (Auth.current_user (auth ()))
@@ -566,12 +594,15 @@ let on_auth_state_changed (user : Auth.User.t option) =
       Firestore.on_snapshot
         (Firestore.doc (firestore ()) [ "users"; Auth.User.uid user ])
         ~on_next:user_doc_updated
-          (* Don't hang on a listener error: fall back to a minimal user from auth so the
-             UI still renders (login -> lobby-select) instead of spinning forever. *)
-        ~on_error:(fun _ ->
-          update ~f:(fun m ->
-            { m with auth_initialized = true; user = synthetic_user () });
-          Toast.show "Couldn't sync your profile. Try reloading.")
+          (* No falling back to a minimal user from auth here: with no listener to ever
+             deliver the lobby pointer, the lobby picker that would render leads nowhere —
+             and shown in place of a lobby, it would look as if the player had been thrown
+             out of their game. *)
+        ~on_error:
+          (listener_lost
+             ~what:"user"
+             Profile
+             "Couldn't load your profile. Please reload.")
     in
     user_doc_unsub := Some unsub;
     Firestore.get_doc
