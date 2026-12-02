@@ -479,7 +479,8 @@ let almost_lost t =
     let nplayers = Array.length players in
     (* An empty player list would make the modulo below raise; skip the badge instead
        (same guard as the hammer computation in game.ml). A proposer who is not in the
-       player list still yields index -1 / seat 0 — a JS quirk this port preserves. *)
+       player list still yields index -1, so counting starts at seat 0 — a JS quirk this
+       port preserves. *)
     if nplayers = 0
     then None
     else (
@@ -493,15 +494,17 @@ let almost_lost t =
         let result =
           match List.last me.m.proposals with
           | Some last_p when !num_fails = 2 && List.length me.m.proposals < 5 ->
+            (* Deliberate divergence from the original JS, which awarded this unless EVERY
+               remaining proposer up to the hammer seat was evil: it fired in nearly every
+               3-2 good win, including when a good player held the hammer, and stayed
+               silent only when evil held every remaining proposal — the opposite of the
+               badge text. Award it iff the player who would have made the 5th (hammer)
+               proposal is evil. *)
             let num_behind = 5 - List.length me.m.proposals in
-            let proposer = ref last_p.proposer in
-            let players_behind = ref [] in
-            for _ = 0 to num_behind - 1 do
-              let pidx = player_index !proposer in
-              proposer := players.((pidx + 1) % nplayers);
-              players_behind := !proposer :: !players_behind
-            done;
-            if not (List.for_all !players_behind ~f:(fun p -> is_evil t p))
+            let hammer =
+              players.((player_index last_p.proposer + num_behind) % nplayers)
+            in
+            if is_evil t hammer
             then
               Some
                 { title = "By the skin of our teeth"

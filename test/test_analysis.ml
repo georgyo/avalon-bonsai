@@ -107,42 +107,55 @@ let%test_unit "Universal acclaim: unanimous vs 4-of-5 approvals" =
 
 (* ----- almost_lost ----- *)
 
-(* Good win after two failed missions; on mission 3 the team got approved on the 4th
-   proposal, so exactly one player was "behind" the last proposer. Positive: last proposer
-   EVE (seat 4) — the seat index wraps around to ALICE (good), so good really was one
-   rejection away from an evil hammer. Negative: last proposer CARL (seat 2) — the only
-   player behind is DAVE (evil), so the badge must not fire. *)
-let%test_unit "By the skin of our teeth: hammer counting wraps around the seats" =
-  let m3 ~proposals =
-    Fixtures.make_mission ~state:Success ~size:2 ~team:[ "ALICE"; "BOB" ] ~proposals ()
-  in
-  let game m3_proposals =
-    five_with
-      [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"BOB"
-      ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"CARL"
-      ; m3 ~proposals:m3_proposals
-      ; Fixtures.pending_mission ~size:3
-      ; Fixtures.pending_mission ~size:3
-      ]
-  in
+(* A good win after two failed missions, with the given proposals on mission 3. Seats:
+   ALICE 0, BOB 1, CARL 2 (good); DAVE 3, EVE 4 (evil). Missions 4 and 5 are approved on
+   their 1st proposal under BOB and CARL, whose hammers (4 seats on) are ALICE and BOB, so
+   only mission 3 can earn the badge. *)
+let two_fails_then ?(players = Fixtures.players) m3_proposals =
+  analyze
+    { Fixtures.good_win with
+      players
+    ; missions =
+        [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"BOB"
+        ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"CARL"
+        ; Fixtures.make_mission
+            ~state:Success
+            ~size:2
+            ~team:[ "ALICE"; "BOB" ]
+            ~proposals:m3_proposals
+            ()
+        ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"BOB"
+        ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"CARL"
+        ]
+    }
+;;
+
+let skin_of_our_teeth t = find_body t "By the skin of our teeth"
+
+(* The badge is about who would have held the hammer (the 5th proposal) had the table kept
+   rejecting. Mission 3 is approved on the 4th proposal, so the hammer is the next seat.
+   Positive: approved under CARL (seat 2), hammer DAVE (evil). Negative: approved under
+   EVE (seat 4), the hammer wraps around to ALICE (good). The original JS had these two
+   the wrong way round. *)
+let%test_unit "By the skin of our teeth: awarded iff the hammer seat is evil" =
   let pos =
-    game
-      [ Fixtures.rejected "BOB" [ "BOB"; "DAVE" ]
-      ; Fixtures.rejected "CARL" [ "CARL"; "DAVE" ]
-      ; Fixtures.rejected "DAVE" [ "DAVE"; "EVE" ]
-      ; Fixtures.approved "EVE" [ "ALICE"; "BOB" ]
-      ]
-  in
-  let neg =
-    game
+    two_fails_then
       [ Fixtures.rejected "BOB" [ "BOB"; "DAVE" ]
       ; Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
       ; Fixtures.rejected "EVE" [ "DAVE"; "EVE" ]
       ; Fixtures.approved "CARL" [ "ALICE"; "BOB" ]
       ]
   in
+  let neg =
+    two_fails_then
+      [ Fixtures.rejected "BOB" [ "BOB"; "DAVE" ]
+      ; Fixtures.rejected "CARL" [ "CARL"; "DAVE" ]
+      ; Fixtures.rejected "DAVE" [ "DAVE"; "EVE" ]
+      ; Fixtures.approved "EVE" [ "ALICE"; "BOB" ]
+      ]
+  in
   [%test_result: string]
-    (pos_neg pos neg "By the skin of our teeth")
+    (lines [ skin_of_our_teeth pos; skin_of_our_teeth neg ])
     ~expect:
       (lines
          [ "Good came close to losing on mission 3 when evil team had hammer"
@@ -150,14 +163,41 @@ let%test_unit "By the skin of our teeth: hammer counting wraps around the seats"
          ])
 ;;
 
-(* Degenerate: an empty player list must not raise (the seat modulo would divide by zero);
-   the badge is simply skipped, matching the hammer guard in game.ml. *)
-let%test_unit "By the skin of our teeth: empty player list does not raise" =
+(* Only the hammer seat counts, not the proposers in between. Approved on the 1st proposal
+   under EVE (seat 4): the hammer is 4 seats on, (4 + 4) mod 5 = DAVE (evil), with ALICE,
+   BOB and CARL in between, so the badge fires. Under BOB (seat 1) the hammer is ALICE and
+   it must not, even though DAVE and EVE would have proposed before her. Approved on the
+   3rd proposal under BOB, the hammer is DAVE again. *)
+let%test_unit "By the skin of our teeth: good proposers before the hammer do not matter" =
+  let approved_first proposer = [ Fixtures.approved proposer [ "ALICE"; "BOB" ] ] in
+  let third_under_bob =
+    [ Fixtures.rejected "EVE" [ "DAVE"; "EVE" ]
+    ; Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
+    ; Fixtures.approved "BOB" [ "ALICE"; "BOB" ]
+    ]
+  in
+  [%test_result: string]
+    (lines
+       [ skin_of_our_teeth (two_fails_then (approved_first "EVE"))
+       ; skin_of_our_teeth (two_fails_then (approved_first "BOB"))
+       ; skin_of_our_teeth (two_fails_then third_under_bob)
+       ])
+    ~expect:
+      (lines
+         [ "Good came close to losing on mission 3 when evil team had hammer"
+         ; "<absent>"
+         ; "Good came close to losing on mission 3 when evil team had hammer"
+         ])
+;;
+
+(* A mission that actually went to the hammer is "Hammer time", not a near miss: mission 3
+   is skipped and the scan moves on to mission 4, approved on its 1st proposal under EVE
+   with DAVE on the hammer. *)
+let%test_unit "By the skin of our teeth: a mission that reached the hammer is skipped" =
   let t =
     analyze
       { Fixtures.good_win with
-        players = []
-      ; missions =
+        missions =
           [ Fixtures.fail ~team:[ "ALICE"; "DAVE" ] ~proposer:"BOB"
           ; Fixtures.fail ~team:[ "BOB"; "CARL"; "EVE" ] ~proposer:"CARL"
           ; Fixtures.make_mission
@@ -165,14 +205,39 @@ let%test_unit "By the skin of our teeth: empty player list does not raise" =
               ~size:2
               ~team:[ "ALICE"; "BOB" ]
               ~proposals:
-                [ Fixtures.rejected "BOB" [ "BOB"; "DAVE" ]
-                ; Fixtures.approved "EVE" [ "ALICE"; "BOB" ]
+                [ Fixtures.rejected "EVE" [ "DAVE"; "EVE" ]
+                ; Fixtures.rejected "ALICE" [ "ALICE"; "CARL" ]
+                ; Fixtures.rejected "BOB" [ "BOB"; "CARL" ]
+                ; Fixtures.rejected "CARL" [ "CARL"; "DAVE" ]
+                ; Fixtures.approved "DAVE" [ "ALICE"; "BOB" ]
                 ]
               ()
+          ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"EVE"
+          ; Fixtures.success ~size:3 ~team:[ "ALICE"; "BOB"; "CARL" ] ~proposer:"ALICE"
           ]
       }
   in
-  [%test_result: string] (find_body t "By the skin of our teeth") ~expect:"<absent>"
+  [%test_result: string]
+    (skin_of_our_teeth t)
+    ~expect:"Good came close to losing on mission 4 when evil team had hammer"
+;;
+
+(* Degenerate inputs must not raise. An empty player list skips the badge (the seat modulo
+   would divide by zero), matching the hammer guard in game.ml. A proposer who is not in
+   the player list counts from "seat -1" as in the JS: approved on the 1st proposal, the
+   hammer is seat 3 = DAVE. *)
+let%test_unit "By the skin of our teeth: empty player list and unknown proposer" =
+  let m3 = [ Fixtures.approved "ZED" [ "ALICE"; "BOB" ] ] in
+  [%test_result: string]
+    (lines
+       [ skin_of_our_teeth (two_fails_then ~players:[] m3)
+       ; skin_of_our_teeth (two_fails_then m3)
+       ])
+    ~expect:
+      (lines
+         [ "<absent>"
+         ; "Good came close to losing on mission 3 when evil team had hammer"
+         ])
 ;;
 
 (* ----- same_team ----- *)
