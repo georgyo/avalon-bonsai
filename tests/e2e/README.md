@@ -17,7 +17,8 @@ backend (Firebase + the `https://api.avalon.onl/api` REST server).
   origins, so no browser flags are needed.
 - `play.cjs` — spawns 5 anonymous players, creates/joins a lobby, starts a game, and plays
   it to completion. Reads each player's secret role and either succeeds every mission
-  (`MODE=good`) or has evil players sabotage (`MODE=evil`).
+  (`MODE=good`) or has evil players sabotage (`MODE=evil`), then checks that the expected
+  side won.
 
 ## Running
 
@@ -51,12 +52,16 @@ A full-page screenshot of the end-game dialog is written to `$SHOTS_DIR/endgame.
 - These create real lobbies/games on the production server, so they have side effects.
 - 5 contexts each load the JS bundle; use the `--profile release` build (≈1.7 MB) rather
   than the dev build (≈70 MB).
-- `play.cjs` covers a full all-approve game (`MODE=good`) and evil sabotage (`MODE=evil`,
-  Mission Failed rendering). It always approves proposals, so proposal rejection,
-  re-proposal and the hammer are not automated, and nothing asserts the achievements list.
+- `play.cjs` covers a full all-approve game (`MODE=good`: three successful missions, then
+  the assassin deliberately targets the other evil player, so the game must end with
+  "Good wins!") and evil sabotage (`MODE=evil`: every team carries both evil players, who
+  fail three missions, so it must end with "Evil wins!"; Mission Failed rendering). It
+  always approves proposals, so proposal rejection, re-proposal and the hammer are not
+  automated, and nothing asserts the achievements list.
 - Setup (page load, login, create/join lobby, start, reading the roles) waits for the app
   state it needs instead of sleeping, and a step that does not happen ends the run at
   once with `step failed: <player>: <step>` — for example a 404 from `serve.cjs`, or the
   server's own message when it rejects a join.
-- The exit status is 0 when an end-game dialog appears and no uncaught page error was
-  logged; it does not check which side won.
+- The exit status is 0 only when the expected side won and no uncaught page error was
+  logged. "Game Canceled", the other side winning, a failed setup step or an exhausted
+  tick budget exit 1; an unknown `MODE` exits 2 before anything is launched.

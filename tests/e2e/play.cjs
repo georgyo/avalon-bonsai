@@ -4,11 +4,18 @@
 // the live backend (the client POSTs straight to https://api.avalon.onl/api; serve.cjs
 // only serves the static bundle), starts a game, and plays it to completion. It reads each
 // player's secret role from the role sheet and:
-//   MODE=good (default) -> everyone succeeds missions  -> Good wins
-//   MODE=evil           -> evil players sabotage       -> typically Evil wins
+//   MODE=good (default) -> everyone succeeds missions, and the assassin deliberately
+//                          targets the other evil player (never Merlin)
+//                                                     -> asserts "Good wins!"
+//   MODE=evil           -> every team carries both evil players, who sabotage
+//                                                     -> asserts "Evil wins!"
 //
 // Every setup step (load, login, create/join lobby, start, read roles) waits for the state
 // it needs and fails at once, naming itself, if that state does not arrive.
+//
+// Exit status: 0 only if the expected side won and no uncaught page error was logged; 1
+// for anything else ("Game Canceled", the wrong winner, a setup step failing, the tick
+// budget running out); 2 for a bad MODE value.
 //
 // Usage:
 //   node tests/e2e/serve.cjs &              # in one terminal (serves _build/default/bin)
@@ -19,14 +26,21 @@
 // PLAYWRIGHT defaults to the playwright package resolvable from this script's directory
 // (or NODE_PATH); CHROME, if unset, uses Playwright's bundled browser.
 
+const MODE = process.env.MODE || 'good';
+// Checked before Playwright is even loaded: a typo must not start a run against production.
+function usage(msg) { console.error(msg); process.exit(2); }
+if (!['good', 'evil'].includes(MODE)) usage(`MODE must be "good" or "evil", got "${MODE}"`);
+
 const PW = process.env.PLAYWRIGHT || 'playwright';
 const { chromium } = require(PW);
 const CHROME = process.env.CHROME || undefined;
 const URL = process.env.URL || 'http://localhost:8123/index.html';
 const API = 'https://api.avalon.onl/api/'; // src/api.ml [api_base]
-const MODE = process.env.MODE || 'good';
 const SHOTS = process.env.SHOTS_DIR || '/tmp/avalon-e2e';
 const NAMES = ['ALICE', 'BOB', 'CARL', 'DAVE', 'EVE'];
+const NUM_EVIL = 2; // a 5-player game
+const EXPECTED = MODE === 'evil' ? 'Evil wins!' : 'Good wins!';
+const END_TITLE = /^(Good wins!|Evil wins!|Game Canceled)$/; // src/components/modals.ml [end_node]
 const TICKS = 80;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -35,7 +49,7 @@ const team = {};
 let evilNames = [];
 
 const btn = (page, text) => page.locator(`button:has-text("${text}")`);
-const endTitle = page => page.locator('text=/wins!|Game Canceled/').first();
+const endTitle = page => page.getByText(END_TITLE).first();
 
 // ---- tolerant helpers: for the polling loop only, where "not there (yet)" is normal.
 // They never wait long and never throw. ----
@@ -115,11 +129,14 @@ async function dismissResult(page) {
 }
 
 async function checkPlayer(page, name) {
-  const cb = page.locator('.v-list-item', { hasText: name }).first().locator('input[type="checkbox"]:not([disabled])').first();
+  // exact match on the name: the assassin's target decides the outcome
+  const row = page.locator('.v-list-item').filter({ has: page.getByText(name, { exact: true }) }).first();
+  const cb = row.locator('input[type="checkbox"]:not([disabled])').first();
   try { if ((await cb.count()) && !(await cb.isChecked({ timeout: 1000 }))) await cb.click({ timeout: 4000 }); } catch {}
 }
 
 async function act(page, i) {
+  const who = NAMES[i];
   if (await vis(btn(page, 'Propose Team'))) {
     const t = await page.locator('text=/Propose a team of/').first().textContent({ timeout: 1000 }).catch(() => '');
     const mm = t && t.match(/of\s+(\d+)/); const size = mm ? parseInt(mm[1]) : 2;
@@ -132,13 +149,18 @@ async function act(page, i) {
   }
   if (await click(btn(page, 'Approve'))) return 'approved';
   if (await vis(btn(page, 'SUCCESS'))) {
-    if (MODE === 'evil' && team[NAMES[i]] === 'evil') { if (await click(btn(page, 'FAIL'))) return 'FAIL'; }
+    if (MODE === 'evil' && team[who] === 'evil') { if (await click(btn(page, 'FAIL'))) return 'FAIL'; }
     if (await click(btn(page, 'SUCCESS'))) return 'success';
   }
-  if (await click(btn(page, 'Assassinate'))) return 'assassinated';
-  if (await vis(btn(page, 'Select target'))) {
-    const cbs = page.locator('.v-list input[type="checkbox"]:not([disabled])');
-    if (await cbs.count()) { try { await cbs.first().click({ timeout: 4000 }); } catch {} return 'picked-target'; }
+  // Only the assassin gets this button ("Select target", then "Assassinate <name>"). Miss on
+  // purpose: the other evil player is never Merlin, so a MODE=good game ends in a Good win
+  // instead of an Evil win whenever the first seat happens to be Merlin.
+  if (await vis(btn(page, 'Select target')) || await vis(btn(page, 'Assassinate'))) {
+    const target = evilNames.find(n => n !== who);
+    if (!target) return null;
+    if (await click(page.locator('button', { hasText: new RegExp(`^\\s*Assassinate ${target}\\s*$`) }))) return `assassinated ${target}`;
+    await checkPlayer(page, target);
+    return `picked-target ${target}`;
   }
   return null;
 }
@@ -189,15 +211,17 @@ async function describe(page) {
   for (let i = 0; i < NAMES.length; i++) await readRole(pages[i], NAMES[i]);
   evilNames = NAMES.filter(n => team[n] === 'evil');
   log('evil:', evilNames.join(', '));
+  if (evilNames.length !== NUM_EVIL) throw new Error(`step failed: expected ${NUM_EVIL} evil players, read ${evilNames.length}`);
 
-  let ended = false;
+  let ended = false; let outcome = '';
   for (let tick = 0; tick < TICKS && !ended; tick++) {
     for (let i = 0; i < NAMES.length; i++) {
       const p = pages[i];
       if (await vis(endTitle(p))) {
         ended = true;
+        outcome = ((await endTitle(p).textContent().catch(() => '')) || '').trim();
         await p.screenshot({ path: `${SHOTS}/endgame.png`, fullPage: true, timeout: 15000 }).catch(() => {});
-        log('ENDGAME: ' + (await endTitle(p).textContent()));
+        log('ENDGAME: ' + outcome);
         break;
       }
       if (await dismissResult(p)) continue;
@@ -209,7 +233,9 @@ async function describe(page) {
     log(`did NOT reach endgame within ${TICKS} ticks`);
     for (let i = 0; i < NAMES.length; i++) log(`${NAMES[i]} shows: ${await describe(pages[i])}`);
   }
+  const won = ended && outcome === EXPECTED;
+  if (ended && !won) log(`expected "${EXPECTED}" for MODE=${MODE}, got "${outcome}"`);
   log('pageerrors: ' + (errs.length ? '\n' + errs.join('\n') : 'none'));
   await browser.close();
-  process.exit(ended && errs.length === 0 ? 0 : 1);
+  process.exit(won && errs.length === 0 ? 0 : 1);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
