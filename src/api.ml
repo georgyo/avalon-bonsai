@@ -14,11 +14,20 @@ let api_base = "https://api.avalon.onl/api"
 
 (* The text for a non-2xx response; [body_message] is the [message] of its JSON error
    body, when it has one. *)
-let error_message (resp : Ffi.any) ~(body_message : string option) : string =
-  Avalon_core.Api_error.message
-    ~status:(Ffi.field_int resp "status")
-    ~status_text:(Ffi.field_string resp "statusText")
-    ~body_message
+let error_message ~endpoint (resp : Ffi.any) ~(body_message : string option) : string =
+  let msg =
+    Avalon_core.Api_error.message
+      ~status:(Ffi.field_int resp "status")
+      ~status_text:(Ffi.field_string resp "statusText")
+      ~body_message
+  in
+  (* When the player is shown something other than the server's own words (see
+     [Api_error.friendly]), keep those in the console for diagnosis. *)
+  (match body_message with
+   | Some raw when not (String.equal raw msg) ->
+     Console.console##warn (Js.string (sprintf "%s: %s" endpoint raw))
+   | Some _ | None -> ());
+  msg
 ;;
 
 let post
@@ -66,13 +75,14 @@ let post
                    rather than the game server. *)
                 if ok
                 then on_ok (Ffi.obj [])
-                else on_err (error_message resp ~body_message:None))
+                else on_err (error_message ~endpoint resp ~body_message:None))
               ~on_ok:(fun json ->
                 if ok
                 then on_ok json
                 else
                   on_err
                     (error_message
+                       ~endpoint
                        resp
                        ~body_message:(Ffi.field_string_opt json "message")))))
 ;;

@@ -26,6 +26,51 @@ let%test_unit "message prefers the server's text, then the status" =
       ]
 ;;
 
+let%test_unit "friendly rewrites the server's validation internals" =
+  let moved_on = "That action is no longer available. The game has moved on." in
+  [%test_result: string list]
+    (List.map
+       [ "game.state should be ACTIVE but was ENDED"
+       ; "game.phase should be PROPOSAL_VOTE but was MISSION_VOTE"
+       ; "Mission state should be PENDING but was SUCCESS"
+       ; "Proposal state should be PENDING but was APPROVED"
+       ; "Bad player list: ALICE,BOB,CARL,DAVE,EVE. In lobby: \
+          ALICE,BOB,CARL,DAVE,EVE,FRANK"
+       ; "User hW3xkQ0aZ1 does not exist"
+       ]
+       ~f:Api_error.friendly)
+    ~expect:
+      [ moved_on
+      ; moved_on
+      ; moved_on
+      ; moved_on
+      ; "The player list just changed. Check the lobby and press Start Game again."
+      ; "The game server doesn't know this session yet. Reload the page and try again."
+      ]
+;;
+
+let%test_unit "friendly leaves messages that already read fine alone" =
+  let unchanged =
+    [ "Name taken"
+    ; "Lobby XYZ does not exist"
+    ; "No such user"
+    ; "Cannot join while game is in progress"
+    ; "Game already in progress"
+    ; "Bad player list ALICE"
+    ; "You have already voted"
+    ; "Request failed (HTTP 502)"
+    ; ""
+    ]
+  in
+  [%test_result: string list] (List.map unchanged ~f:Api_error.friendly) ~expect:unchanged
+;;
+
+let%test_unit "message applies friendly to the server's text" =
+  [%test_result: string]
+    (message (400, "", Some "game.state should be ACTIVE but was ENDED"))
+    ~expect:"That action is no longer available. The game has moved on."
+;;
+
 (* The statuses that reach the client without a JSON body: express-rate-limit's plain-text
    429 and nginx's HTML error pages while the API container restarts. *)
 let%test_unit "message explains rate limiting and an unavailable server" =
