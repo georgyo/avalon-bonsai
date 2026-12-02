@@ -1,3 +1,12 @@
+(env
+ ; Release builds run js_of_ocaml's optimizer to a fixpoint with more aggressive inlining
+ ; (--opt 3): a smaller bundle for a slower link. Dev builds keep the fast default. An
+ ; executable-level (js_of_ocaml (flags ...)) without :standard would discard this.
+ (release
+  (js_of_ocaml
+   (flags
+    (:standard --opt 3)))))
+
 (executable
  (name main)
  ; temporal_shim carries no modules; linking it embeds the vendored Temporal polyfill
@@ -14,9 +23,6 @@
   (:standard -w +70 -warn-error +70))
  (preprocess
   (pps ppx_jane js_of_ocaml-ppx bonsai.ppx_bonsai))
- (js_of_ocaml
-  (flags
-   (--effects cps)))
  (modes js))
 
 (rule

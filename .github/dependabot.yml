@@ -9,3 +9,29 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+
+  # The JS dependencies of the two vendored shims. A PR that changes a bundle's output
+  # fails the drift-checks job until someone runs `npm ci && npm run build` in the shim
+  # directory on the PR branch and commits extjs/*/vendor/*.js — treat these PRs as
+  # reminders to re-vendor, never as auto-merges (see extjs/firebase/shim/README.md).
+  # Monthly, and only releases at least a week old: every runtime bump is manual work, and
+  # this code is the app's whole auth and data path. Security updates are not affected by
+  # the schedule, the cooldown or the groups.
+  - package-ecosystem: "npm"
+    directories:
+      - "/extjs/firebase/shim"
+      - "/extjs/temporal/shim"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      # firebase, temporal-polyfill: always changes a bundle.
+      shim-runtime:
+        dependency-type: "production"
+        patterns: ["*"]
+      # babel, esbuild, regenerator-runtime: kept apart so a toolchain bump that breaks the
+      # generator-free ES5 pipeline is not tangled up with an SDK bump.
+      shim-build-tools:
+        dependency-type: "development"
+        patterns: ["*"]

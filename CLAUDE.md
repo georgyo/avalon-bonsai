@@ -11,23 +11,42 @@ REST server at `https://api.avalon.onl/api`.
 
 ## Commands
 
-Every dune command needs the OxCaml switch in the environment first:
+Every dune command needs the OxCaml toolchain (5.4.0+ox, dune >= 3.24.2) in the
+environment first — the opam switch, or the Nix dev shell:
 
 ```sh
-eval $(opam env --switch=5.4.0+ox)
+eval $(opam env --switch=5.4.0+ox)   # or: nix develop  (one-off: nix develop --command dune build)
 
 dune build                                              # everything
-dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~1.7 MB vs ~70 MB dev)
+dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.1 MB vs ~55 MB dev)
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
+node tests/smoke/bundle.cjs _build/default/bin/main.bc.js   # network-free bundle smoke test
 ```
 
 Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
 static; serve that directory with anything (`node tests/e2e/serve.cjs` serves it on :8123).
 
-Hermetic Nix build: `nix build .#default`; dev shell: `nix develop` (intentionally has no
-ocamlformat/ocaml-lsp — use the opam switch for those). opam-nix is the
-`georgyo/opam-nix` fork (branch `dev`). After bumping the opam repo flake inputs,
+**In a git worktree nested inside another checkout (Claude Code's
+`.claude/worktrees/<name>`), run dune from the worktree root and pass `--root .` to every
+command** (`dune build --root .`, `dune build --root . --profile release bin/main.bc.js
+bin/index.html`, `dune runtest --root . test`, `dune fmt --root .`), or `export
+DUNE_ROOT=.` once. Dune takes the outermost ancestor `dune-project` as the workspace root
+and skips dot-directories, so a bare command prints `Entering directory '<main
+checkout>'`, fails (`No rule found for alias .claude/worktrees/<name>/default`,
+`".claude/worktrees/<name>/test" does not match any known test`, `Don't know how to build
+…`), and uses the main checkout's `_build` and build lock, leaving the worktree's own
+`_build/` empty or stale for `tests/e2e/serve.cjs`. Both `--root .` and `DUNE_ROOT=.` are
+relative to the current directory, so only use them from the worktree root.
+
+**`nix develop` is the supported way to get the toolchain when there is no `5.4.0+ox`
+opam switch** (check `opam switch list`; an older switch such as `5.2.0+ox` cannot build
+this tree). The dev shell has the compiler, dune, js_of_ocaml, every library the dune
+files reference, and Node, but intentionally no ocamlformat/ocaml-lsp — use an opam switch
+for those.
+
+Hermetic Nix build: `nix build .#default`. opam-nix is the `georgyo/opam-nix` fork (branch
+`dev`). After bumping the opam repo flake inputs,
 re-materialize the opam resolution with `nix run .#update-package-defs` (CI fails on
 drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
 maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
@@ -51,7 +70,11 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
   directory and commit the result (comment-only `entry.mjs` changes are a no-op — esbuild
   strips comments — but rebuild anyway to be sure). Embedded bundles must stay
   generator-free ES5 (the build pipelines handle this); jsoo's embedded-JS printer mangles
-  ES2015 generators.
+  ES2015 generators. It can also print other post-ES5 syntax into invalid JavaScript and
+  still exit 0, so the Nix build runs `node --check` and `tests/smoke/bundle.cjs` on the
+  installed bundle: it must parse and both shims must publish their globals. That script
+  hardcodes the `globalThis.__fb` export names — update it when `entry.mjs` gains or
+  loses an export.
 - Each shim build also regenerates `vendor/<name>-shim.LICENSES.txt`, the third-party
   licence notices for that bundle: commit it together with the `.js` (CI fails on anything
   modified or untracked under the two `vendor/` directories). The build itself fails, naming
@@ -70,7 +93,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 ## Architecture
 
-Six dune units, layered bottom-up:
+Six dune units, layered bottom-up (plus the `test/` inline-test library):
 
 - `extjs/firebase/` — typed bindings to the Firebase v13 **modular** SDK, one file per upstream
   module (`app`, `auth`, `firestore`, `error`), mirroring the upstream API shapes; mli docs
@@ -95,11 +118,25 @@ Six dune units, layered bottom-up:
   Temporal API; Safari has no native `globalThis.Temporal`, and without the
   `globalThis.TemporalPolyfill` fallback this provides, the app crashes at startup on
   iOS with `"unknown zone" <local zone>` (blank page).
-- `bin/` — entry point; jsoo compiled with `--effects cps`.
+- `bin/` — entry point. The release profile adds `--opt 3` to the jsoo flags (the `env`
+  stanza in `bin/dune`). Linked in js_of_ocaml's default direct style (no `--effects`
+  flag): nothing linked uses OCaml effect handlers (Bonsai's `Effect.t` is unrelated). If
+  a dependency ever starts performing effects, it fails only at runtime with `Failure
+  "Effect handlers are not supported"`, so the Nix build greps the release bundle for
+  that message and fails; the fix is then `(js_of_ocaml (flags (:standard --effects cps)))`
+  on the executable in `bin/dune`.
 
-Data flow: `State.init` initializes Firebase once (app/auth/firestore handles live in a
-`services` ref inside `state.ml`; access via `State.auth ()` etc., which raise before
-init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding
+**Browser floor**: Chrome/Edge 114, Safari/iOS 17.0, Firefox 125. The Temporal polyfill
+above is a Safari workaround; this is a hard requirement. Every dialog, the bottom sheet
+and the tooltips (`Ui.modal`, `Ui.tooltip_text`, the toolbar's `Modal.create`) go through
+Bonsai's toplayer (`bonsai_web_components.toplayer`), which renders into the browser's top
+layer with the Popover API (`showPopover`, `:popover-open`) and has no fallback, so on an
+older engine the first dialog cannot open. Keep the floor in mind when testing (use a
+browser at or above it) and do not describe older browsers as supported.
+
+Data flow: `State.init` initializes Firebase once (the auth/firestore handles live in a
+`services` ref inside `state.ml`; `State.auth ()` is the only exported accessor and raises
+before init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding
 the whole `Model`; the entire UI derives from that var. User actions call `Api.*`, which
 POST to `https://api.avalon.onl/api/<endpoint>` with a Firebase ID token in
 `X-Avalon-Auth` — `Api` and `Email_auth` take `~auth:Firebase.Auth.t` explicitly (they

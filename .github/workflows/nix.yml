@@ -1,15 +1,25 @@
 name: Nix
 
+# Every action is pinned to a full commit SHA, with the release it corresponds to noted
+# alongside; Dependabot bumps the pins (it cannot track a branch or a moving major tag).
+
 on:
   push:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
 
-# Cancel superseded runs on the same ref — a cold OxCaml build is too expensive to waste.
+# Cancel superseded pull-request runs — a cold OxCaml build is too expensive to waste. A
+# run on master is never cancelled mid-flight, because it deploys to Pages: a newer push
+# waits for it, and only a run that is still pending gets replaced by a newer one.
 concurrency:
   group: nix-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege by default: a job that needs more (nix-build, deploy-pages) declares its
+# own block, which replaces this one entirely.
+permissions:
+  contents: read
 
 jobs:
   # Fast drift checks that gate the expensive build: committed generated files must match
@@ -19,6 +29,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The steps below run esbuild and babel from the shim dependency trees (their
+          # install scripts are off, see each shim's .npmrc, but the build still executes
+          # that code). Nothing in this job pushes, so do not leave the token in
+          # .git/config for it to find.
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -65,11 +81,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
+      contents: read
+      # niks3-action exchanges a GitHub OIDC token for push access to the binary cache.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: NixOS/nix-installer-action@main
-      - uses: Mic92/niks3-action@v1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
+      - uses: Mic92/niks3-action@53fc4d8be8e7f3693e1a6be91eede40590b0d1d2 # v1.12.0
         with:
           server-url: https://niks3.fu.io
 
@@ -94,14 +114,24 @@ jobs:
           nix fmt
           git diff --exit-code
 
-      - name: Build the flake (client bundle + avalon_core unit tests)
-        # doCheck = true in the derivation runs `dune runtest test`, so this builds and tests.
+      - name: Build the flake (client bundle, unit tests, dev-profile check, bundle smoke test)
+        # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
+        # `dune build @check`, so this builds, tests, and holds the JS layers to the
+        # warnings-as-errors a plain `dune build` applies (the release build does not).
+        # doInstallCheck = true then syntax-checks the installed main.bc.js and loads it in
+        # Node (tests/smoke/bundle.cjs), so a bundle that does not parse, or whose embedded
+        # shims did not survive js_of_ocaml, fails here and never reaches deploy-pages.
         run: nix build --print-build-logs .#default
 
       - name: Stage the client bundle
+        # Recursive, like the flake's installPhase (`cp -r web/. $out/`): a plain
+        # `cp result/*` fails on the first subdirectory added under web/. The store tree
+        # is read-only, so make the copy writable. Dotfiles are copied too, but both
+        # uploads below skip hidden files unless given `include-hidden-files: true`.
         run: |
           mkdir -p dist
-          cp -L result/* dist/
+          cp -rL result/. dist/
+          chmod -R u+w dist
 
       - name: Upload the client bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
