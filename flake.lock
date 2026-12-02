@@ -221,11 +221,11 @@
     "oxcaml-opam": {
       "flake": false,
       "locked": {
-        "lastModified": 1793883397,
-        "narHash": "sha256-NmFkPju4wJ5cBxPM7KSc4QD/4KdTOXnAuZD4z6mJBjA=",
+        "lastModified": 1795610516,
+        "narHash": "sha256-Vci9iE6G8LjQyl1V/kQfJFOvjRzjucqio+hkZv1Q3/Y=",
         "owner": "oxcaml",
         "repo": "opam-repository",
-        "rev": "a70ed316f02290fa267f9105f30cf21e3c7f5f05",
+        "rev": "b55228f98b66180813286ab3b6719436efb29529",
         "type": "github"
       },
       "original": {

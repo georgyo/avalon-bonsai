@@ -165,7 +165,11 @@ module Style =
 let run (e : unit Effect.t) : unit = Effect.Expert.handle_non_dom_event_exn e
 let eff f = Effect.of_thunk f
 let textf fmt = Printf.ksprintf N.text fmt
-let on_enter e = A.on_keyup (fun ev -> if ev##.keyCode = 13 then e else Effect.return ())
+let on_enter e =
+  A.on_keyup (fun ev ->
+    if Float.equal (Js_of_ocaml.Js.float_of_number ev##.keyCode) 13.
+    then e
+    else Effect.return ())
 
 let swap_at (l : 'a list) i =
   match List.nth l i, List.nth l (i + 1) with

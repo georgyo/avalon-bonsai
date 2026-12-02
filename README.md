@@ -25,14 +25,13 @@ extjs/temporal/  temporal_shim — vendored Temporal polyfill (core's jsoo timez
 test/        avalon_tests — inline_test suites over avalon_core
 bin/
   main.ml             entry point
-  runtime_avalon.js   runtime stub for a primitive missing in the jsoo runtime
 web/
   index.html          loads FontAwesome/MDI fonts, the global CSS, and the bundle
 ```
 
 ## Prerequisites
 
-- opam switch `5.2.0+ox` (the OxCaml compiler) with `bonsai_web` installed:
+- opam switch `5.4.0+ox` (the OxCaml compiler) with `bonsai_web` installed:
   ```
   opam install bonsai_web
   ```
@@ -40,7 +39,7 @@ web/
 ## Build
 
 ```
-eval $(opam env --switch=5.2.0+ox)
+eval $(opam env --switch=5.4.0+ox)
 dune build                 # everything, or:
 dune build bin/main.bc.js  # just the client bundle
 ```

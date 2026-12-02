@@ -1,7 +1,7 @@
 {
   description = "avalon-bonsai — OxCaml Bonsai web client (hermetic opam-nix build)";
 
-  # OxCaml (ocaml-variants.5.2.0+ox) and the Jane Street Bonsai preview packages are not in
+  # OxCaml (ocaml-variants.5.4.0+ox) and the Jane Street Bonsai preview packages are not in
   # nixpkgs — they live only in github.com/oxcaml/opam-repository. So we build hermetically
   # with opam-nix, resolving against those opam repos (opam's real solver handles the
   # `{post}` patch-guard disjunctions that defeat dune's own package manager). The compiler
@@ -21,7 +21,7 @@
     };
     flake-utils.url = "github:numtide/flake-utils";
 
-    # The opam repositories the local 5.2.0+ox switch uses, pinned as flake inputs so the
+    # The opam repositories the local 5.4.0+ox switch uses, pinned as flake inputs so the
     # resolution is reproducible. Order = search priority: oxcaml first, then upstream
     # opam-repository (oxcaml is an overlay, not a full fork — leaf packages come from
     # upstream). package-defs.json records this list, in order, and the build checks it —
@@ -84,12 +84,17 @@
         # The OxCaml compiler plus every library the dune files reference. "*" lets opam pick
         # the matching preview versions from the oxcaml repos.
         query = {
-          ocaml-variants = "5.2.0+ox";
-          # Not "*": the oxcaml repo now allows upstream dune >= 3.24.2, but dune 3.24
-          # expands `%{deps}` with a leading `./` (ocaml/dune#15156), which ppx_css's
-          # css_inliner turns into `include ./app__generated` and breaks bonsai_web.
-          # Drop the pin once a ppx_css preview basenames its input.
-          dune = "3.22.2+ox";
+          ocaml-variants = "5.4.0+ox";
+          # `latest` is the oxcaml repo's marker for the current OxCaml release (it pins
+          # `oxcaml-compiler` to it); older compilers resolve it to `archived`, against which
+          # the repo's +ox package patches are no longer kept compatible. Requiring it turns
+          # the next compiler move into a solver error instead of a broken package build.
+          oxcaml = "latest";
+          # Unpinned since OxCaml 5.4: the oxcaml repo requires upstream dune >= 3.24.2
+          # (the 5.4 sources declare `(lang dune 3.23)`), and ppx_css 133.03's css_inliner
+          # basenames its input, so dune 3.24's `./`-prefixed `%{deps}` (ocaml/dune#15156)
+          # no longer breaks bonsai_web.
+          dune = "*";
           core = "*";
           bonsai = "*";
           bonsai_web = "*";
@@ -228,18 +233,42 @@
         # update-package-defs-lock flake app.
         scope = (on.materializedDefsToScope { } ./package-defs.json).overrideScope overlay;
 
-        overlay = final: prev: {
-          # The OxCaml compiler build assumes a couple of things the pure Nix sandbox lacks:
-          #   - its Makefiles hardcode `SHELL = /usr/bin/env bash` (no /usr/bin/env in sandbox);
-          #   - its `install` target shells out to `rsync` (not in the default stdenv).
-          oxcaml-compiler = prev.oxcaml-compiler.overrideAttrs (oa: {
-            nativeBuildInputs = (oa.nativeBuildInputs or [ ]) ++ [ pkgs.rsync ];
-            postPatch = (oa.postPatch or "") + ''
-              find . -name 'Makefile*' -type f \
-                -exec sed -i 's@^SHELL *= */usr/bin/env bash@SHELL = bash@' {} +
-            '';
-          });
-        };
+        # opam 2.1's `x-subpath` field builds a package from a subdirectory of its source
+        # archive; opam-nix ignores it and builds from the archive root. OxCaml 5.4 ships
+        # js_of_ocaml and merlin inside the compiler monorepo (`external/js_of_ocaml`,
+        # `external/merlin`), so without this their builds trip over the monorepo's
+        # top-level dune files ("File duneconf/dirs-to-ignore.inc doesn't exist"). Every
+        # resolved package carrying the field gets its source root moved to that
+        # subdirectory, so this follows re-materializations without a hand-kept list.
+        subpathOverlay =
+          final: prev:
+          lib.mapAttrs
+            (
+              name: def:
+              prev.${name}.overrideAttrs (_: {
+                setSourceRoot = ''sourceRoot="$(echo */${def."x-subpath"})"'';
+              })
+            )
+            (
+              lib.filterAttrs (name: def: lib.isAttrs def && def ? "x-subpath" && prev ? ${name}) (
+                lib.importJSON ./package-defs.json
+              )
+            );
+
+        overlay = lib.composeExtensions subpathOverlay (
+          final: prev: {
+            # The OxCaml compiler build assumes a couple of things the pure Nix sandbox lacks:
+            #   - its Makefiles hardcode `SHELL = /usr/bin/env bash` (no /usr/bin/env in sandbox);
+            #   - its `install` target shells out to `rsync` (not in the default stdenv).
+            oxcaml-compiler = prev.oxcaml-compiler.overrideAttrs (oa: {
+              nativeBuildInputs = (oa.nativeBuildInputs or [ ]) ++ [ pkgs.rsync ];
+              postPatch = (oa.postPatch or "") + ''
+                find . -name 'Makefile*' -type f \
+                  -exec sed -i 's@^SHELL *= */usr/bin/env bash@SHELL = bash@' {} +
+              '';
+            });
+          }
+        );
 
         # Direct build inputs; opam-nix propagates each package's transitive deps, so the
         # whole closure (bonsai, incremental, ppxlib, …) ends up on OCAMLPATH.
