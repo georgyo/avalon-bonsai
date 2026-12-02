@@ -308,8 +308,6 @@ let lobby_doc_updated snap =
          let final =
            match old_data with
            | None -> connected_case base
-           | Some old when not (String.equal old.name new_data.name) ->
-             connected_case base
            | Some old ->
              (* [Transition.detect] decides what happened; this only acts on it, in the
                 order given. *)

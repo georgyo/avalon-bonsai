@@ -9,8 +9,7 @@ let show (events : Transition.event list) : string =
 ;;
 
 let lobby ?(admin = "ALICE") ?(users = Fixtures.players) (game : game_data) : lobby_data =
-  { name = ""
-  ; admin = { uid = "uid-" ^ admin; name = admin }
+  { admin = { uid = "uid-" ^ admin; name = admin }
   ; users =
       List.map users ~f:(fun name : (string * lobby_user) ->
         name, { name; uid = Some ("uid-" ^ name) })

@@ -68,8 +68,7 @@ let game_data (v : Ffi.any) : game_data =
   { state = game_state_of_string (Ffi.field_string v "state")
   ; phase = phase_of_string (Ffi.field_string v "phase")
   ; players = Ffi.field_str_list v "players"
-  ; roles =
-      (if Ffi.is_nullish (Ffi.get v "roles") then [] else Ffi.field_str_list v "roles")
+  ; roles = Ffi.field_str_list v "roles"
   ; missions = Ffi.to_list (Ffi.get v "missions") |> List.map ~f:mission
   ; outcome = (if Ffi.is_nullish outcome_v then None else Some (outcome outcome_v))
   ; in_game_log =
@@ -91,11 +90,7 @@ let lobby_data (v : Ffi.any) : lobby_data =
   let users =
     Ffi.keys users_v |> List.map ~f:(fun k -> k, lobby_user (Ffi.get users_v k))
   in
-  { name = Ffi.field_string v "name"
-  ; admin = admin (Ffi.get v "admin")
-  ; users
-  ; game = game_data (Ffi.get v "game")
-  }
+  { admin = admin (Ffi.get v "admin"); users; game = game_data (Ffi.get v "game") }
 ;;
 
 let stats (v : Ffi.any) : stats =
@@ -129,8 +124,7 @@ let role_doc (v : Ffi.any) : role_doc option =
     | Some role ->
       Some
         { role
-        ; sees =
-            (if Ffi.is_nullish (Ffi.get v "sees") then [] else Ffi.field_str_list v "sees")
+        ; sees = Ffi.field_str_list v "sees"
         ; assassin = Ffi.field_bool v "assassin"
         })
 ;;

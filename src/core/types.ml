@@ -151,9 +151,10 @@ type admin =
   }
 [@@deriving sexp, equal, compare]
 
+(* The lobby document. Its name (the lobby code) is not in it: that is the document's id,
+   kept in [State.Model.lobby.name]. *)
 type lobby_data =
-  { name : string
-  ; admin : admin
+  { admin : admin
   ; (* preserves Firestore key order *)
     users : (string * lobby_user) list
   ; game : game_data

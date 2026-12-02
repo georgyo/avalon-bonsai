@@ -213,9 +213,7 @@ let lobby_writes ~seed : write list =
   in
   let writes = Queue.create () in
   let emit ~game_no ~label ~events game =
-    Queue.enqueue
-      writes
-      { label; game_no; events; data = { name = ""; admin; users; game } }
+    Queue.enqueue writes { label; game_no; events; data = { admin; users; game } }
   in
   (* createLobby writes [game: { state: 'INIT' }] and nothing else about a game *)
   emit
