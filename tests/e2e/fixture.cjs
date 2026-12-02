@@ -801,6 +801,11 @@ const VIEWS = [
       // earlier missions stay reachable from the mission tabs
       await v.press(v.missionTabs.nth(0));
       await v.tabs('Missions', ['Mission 1: succeeded', 'Mission 2: failed', 'Mission 3: current, team of 2', 'Mission 4: team of 3', 'Mission 5: team of 3'], 'Mission 1: succeeded');
+      // the tapped (on a phone) or hovered tab keeps its light-blue fill
+      const expected = v.touch ? 'rgb(179, 229, 252)' : 'rgb(172, 220, 242)';
+      let fill;
+      await until('the mission tab fill', async () => (fill = await v.missionTabs.nth(0).evaluate(tab => getComputedStyle(tab).backgroundColor)) === expected, TIMEOUT)
+        .catch(() => { throw new Error(`the pressed mission tab is ${fill}, expected ${expected}`); });
       await v.sees(['Mission 1', 'SUCCESS', 'Team: ALICE and BOB']);
       await v.press(v.missionTabs.nth(1));
       await v.sees(['Mission 2', 'FAIL', 'Team: ALICE, BOB and CARL']);

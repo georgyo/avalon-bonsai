@@ -108,12 +108,16 @@ module Style =
     flex: 1; background: transparent; box-shadow: none; border-radius: 0; min-width: 0;
     color: rgba(0,0,0,0.6); padding: 12px 16px; border-bottom: 2px solid transparent;
   }
-  .tab:hover:not(:disabled) { background: rgba(0,0,0,0.04); }
   .tab_active { background: transparent; color: #3949ab; border-bottom-color: #3949ab; font-weight: 500; }
   /* variant for a tab strip sitting directly on the dark indigo page */
   .tab_dark { color: rgba(255,255,255,0.7); }
-  .tab_dark:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
   .tab_dark.tab_active { color: #90caf9; border-bottom-color: #90caf9; }
+  /* like the button fills above (and after them, to win over .btn:hover): real-hover
+     devices only, since :hover sticks after a tap on touch */
+  @media (hover: hover) {
+    .tab:hover:not(:disabled) { background: rgba(0,0,0,0.04); }
+    .tab_dark:hover:not(:disabled) { background: rgba(255,255,255,0.08); }
+  }
 
   /* list-item internals; the .v-list / .v-list-item rules themselves are global (index.html) */
   .li_prepend { display: flex; align-items: center; gap: 6px; min-width: 28px; }

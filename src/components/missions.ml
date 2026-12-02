@@ -16,6 +16,11 @@ module Style =
     {|
   /* mission tabs keep a light-blue fill (Vuetify bg-light-blue-lighten-4) under the indicator */
   .tab_mission { background: #b3e5fc; border-radius: 0; }
+  /* keep the fill on hover: Ui's .tab:hover would replace it with a 4% black over the
+     indigo page (the doubled class outranks it whatever the stylesheet order) */
+  @media (hover: hover) {
+    .tab_mission.tab_mission:hover:not(:disabled) { background: #acdcf2; }
+  }
   .mission_panel { margin-top: 4px; }
   .bg_fail { background: #ffcdd2; }
   .bg_success { background: #c8e6c9; }
