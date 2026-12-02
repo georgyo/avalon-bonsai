@@ -11,6 +11,6 @@
  (name temporal_shim)
  (modules)
  (flags
-  (:standard -w +70 -warn-error +70))
+  (:standard -w +26+27+32..39+60+69+70 -warn-error +26+27+32..39+60+69+70))
  (js_of_ocaml
   (javascript_files vendor/temporal-shim.js)))

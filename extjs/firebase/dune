@@ -4,7 +4,7 @@
  ; module namespace clean (Core would shadow this library's Error module).
  (libraries js_of_ocaml)
  (flags
-  (:standard -w +70 -warn-error +70))
+  (:standard -w +26+27+32..39+60+69+70 -warn-error +26+27+32..39+60+69+70))
  ; Embed the vendored Firebase SDK bundle (built from shim/ to vendor/firebase-shim.js)
  ; directly into any js_of_ocaml executable that links this library, exactly like the
  ; bonsai_web_components bindings ship their JS. The bundle runs at startup and exposes the

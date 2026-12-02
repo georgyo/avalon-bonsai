@@ -3,7 +3,6 @@ open Bonsai_web
 open Bonsai.Let_syntax
 open Avalon_core
 module D = State.Derived
-module N = Vdom.Node
 
 (** The in-game board: stacks the mission track, the participants panel, and the action
     pane, and owns the shared team-selection state they read/write. *)

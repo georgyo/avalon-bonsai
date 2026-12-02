@@ -65,8 +65,13 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 ## Hard build rules
 
-- **Warning 70 is a hard error everywhere** (`-w +70 -warn-error +70` in every dune file):
-  every new `.ml` module must have a matching `.mli`.
+- **Warning 70 and the unused-code warnings are hard errors everywhere** (`-w
+  +26+27+32..39+60+69+70` with the same `-warn-error` set in every dune file, release
+  profile included): every new `.ml` module must have a matching `.mli`, and an unused
+  value, open, variable, field, constructor or module fails the build (prefix a
+  deliberately ignored parameter with `_`). `test/` is the exception: inline test bodies
+  are dropped in the release profile, so there the unused-code set applies in the dev
+  profile only (an `env` stanza in `test/dune`).
 - **`web/index.html` carries a Content-Security-Policy.** Its inline style element and
   startup script are allowed by sha256: after editing either, put the new hash in the
   meta (`dune runtest test` fails and prints it). A new network host or asset type must

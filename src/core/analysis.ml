@@ -24,7 +24,6 @@ type t =
   ; names_by_role : string String.Map.t
   ; evil_players : string list
   ; evil_set : String.Set.t
-  ; good_players : string list
   ; missions : mission_ex list
   ; completed_missions : mission_ex list
   }
@@ -74,12 +73,6 @@ let create (game : game_data) ~(role_map : role String.Map.t) : t option =
         | Some Evil -> Some ra.name
         | _ -> None)
     in
-    let good_players =
-      List.filter_map outcome.roles ~f:(fun ra ->
-        match team_of_role ra.role with
-        | Some Good -> Some ra.name
-        | _ -> None)
-    in
     let evil_set = String.Set.of_list evil_players in
     let missions =
       List.map game.missions ~f:(fun m ->
@@ -95,7 +88,6 @@ let create (game : game_data) ~(role_map : role String.Map.t) : t option =
       ; names_by_role
       ; evil_players
       ; evil_set
-      ; good_players
       ; missions
       ; completed_missions
       }

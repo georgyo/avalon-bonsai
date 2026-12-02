@@ -1,3 +1,13 @@
+; The unused-code warnings every other dune file turns on (26, 27, 32..39, 60, 69) apply
+; here in the dev profile only, which is what `dune runtest test` and CI's
+; `dune build @check` use. The release profile drops every inline test body, which leaves
+; the helpers and opens those bodies use unreferenced, so there they are pure noise.
+
+(env
+ (dev
+  (flags
+   (:standard -w +26+27+32..39+60+69 -warn-error +26+27+32..39+60+69))))
+
 (library
  (name avalon_tests)
  (libraries core avalon_core)

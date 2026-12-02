@@ -1,8 +1,6 @@
 open! Core
 open Bonsai_web
 open Bonsai.Let_syntax
-open Avalon_core
-open Types
 open Ui
 module N = Vdom.Node
 

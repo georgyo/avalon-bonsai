@@ -23,7 +23,7 @@ module Style =
 |}]
 
 (* ---- GamePlayerList (private) ---- *)
-let game_player_list ~selected ~update_selected (local_ graph) =
+let game_player_list ~selected ~update_selected =
   let%arr m = State.value ()
   and selected
   and update_selected in
@@ -232,7 +232,7 @@ let game_player_list ~selected ~update_selected (local_ graph) =
 (* ---- GameParticipants ---- *)
 let game_participants ~selected ~update_selected (local_ graph) =
   let tab, set_tab = Bonsai.state "players" graph in
-  let players = game_player_list ~selected ~update_selected graph in
+  let players = game_player_list ~selected ~update_selected in
   let role_list = Role_list.role_list_view graph in
   let%arr m = State.value ()
   and tab

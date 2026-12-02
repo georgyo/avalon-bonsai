@@ -326,8 +326,9 @@
             runHook preCheck
             dune runtest test
             # Dev-profile type-check of every library and executable. The release build
-            # above leaves ordinary warnings (unused variables, non-exhaustive matches, …)
-            # non-fatal, while the plain `dune build` developers run makes them errors, so
+            # above leaves ordinary warnings (non-exhaustive matches, …; the dune files
+            # make only 70 and the unused-code set fatal in every profile) non-fatal,
+            # while the plain `dune build` developers run makes them errors, so
             # without this a warning can land on master and break everyone's dev build.
             # Must stay `@check`: a bare `dune build` here would overwrite
             # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
