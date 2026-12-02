@@ -381,6 +381,7 @@ let lobby_doc_updated snap =
             | Some u ->
               Api.login
                 ~auth:(auth ())
+                ~on_ok:ignore
                 ~on_err:(fun _ ->
                   Toast.show ~kind:`Error "Couldn't clear your old lobby — try reloading.")
                 (Auth.User.email u)

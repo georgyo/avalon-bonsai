@@ -5,9 +5,6 @@ open Js_of_ocaml
 
 module Email = Avalon_core.Email
 
-let noop_ok () = ()
-let noop_err (_ : string) = ()
-
 (* How long to wait for the optional mailcheck.ai screen before going ahead without it. *)
 let mailcheck_timeout_ms = 5_000.
 
@@ -30,7 +27,7 @@ let send_sign_in_link ~auth ~email ~on_ok ~on_err =
     on_err (error_message e))
 ;;
 
-let submit_email_addr ?(on_ok = noop_ok) ?(on_err = noop_err) ~auth email =
+let submit_email_addr ~on_ok ~on_err ~auth email =
   let proceed () = send_sign_in_link ~auth ~email ~on_ok ~on_err in
   match Email.classify email with
   | Email.Invalid -> on_err "Not a valid email address"

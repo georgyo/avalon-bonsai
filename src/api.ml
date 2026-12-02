@@ -87,10 +87,7 @@ let post
             else on_err (error_message ~endpoint resp)))
 ;;
 
-let ignore_ok _ = ()
-let ignore_err _ = ()
-
-let login ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth (email : string option) =
+let login ~on_ok ~on_err ~auth (email : string option) =
   let email_value =
     match email with
     | Some e -> Ffi.of_string e
@@ -112,11 +109,11 @@ let create_lobby ~on_ok ~on_err ~auth ~name =
   post ~auth ~endpoint:"createLobby" ~data:[ "name", Ffi.of_string name ] ~on_ok ~on_err
 ;;
 
-let leave_lobby ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby () =
+let leave_lobby ~on_ok ~on_err ~auth ~lobby () =
   post ~auth ~endpoint:"leaveLobby" ~data:[ "lobby", Ffi.of_string lobby ] ~on_ok ~on_err
 ;;
 
-let kick_player ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby ~name () =
+let kick_player ~on_ok ~on_err ~auth ~lobby ~name () =
   post
     ~auth
     ~endpoint:"kickPlayer"
@@ -125,7 +122,7 @@ let kick_player ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby ~name (
     ~on_err
 ;;
 
-let cancel_game ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby ~name () =
+let cancel_game ~on_ok ~on_err ~auth ~lobby ~name () =
   post
     ~auth
     ~endpoint:"cancelGame"
@@ -134,17 +131,7 @@ let cancel_game ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby ~name (
     ~on_err
 ;;
 
-let vote_team
-  ?(on_ok = ignore_ok)
-  ?(on_err = ignore_err)
-  ~auth
-  ~lobby
-  ~name
-  ~mission
-  ~proposal
-  ~vote
-  ()
-  =
+let vote_team ~on_ok ~on_err ~auth ~lobby ~name ~mission ~proposal ~vote () =
   post
     ~auth
     ~endpoint:"voteTeam"
@@ -159,16 +146,7 @@ let vote_team
     ~on_err
 ;;
 
-let start_game
-  ?(on_ok = ignore_ok)
-  ?(on_err = ignore_err)
-  ~auth
-  ~lobby
-  ~player_list
-  ~roles
-  ~in_game_log
-  ()
-  =
+let start_game ~on_ok ~on_err ~auth ~lobby ~player_list ~roles ~in_game_log () =
   post
     ~auth
     ~endpoint:"startGame"
@@ -182,17 +160,7 @@ let start_game
     ~on_err
 ;;
 
-let propose_team
-  ?(on_ok = ignore_ok)
-  ?(on_err = ignore_err)
-  ~auth
-  ~lobby
-  ~name
-  ~mission
-  ~proposal
-  ~team
-  ()
-  =
+let propose_team ~on_ok ~on_err ~auth ~lobby ~name ~mission ~proposal ~team () =
   post
     ~auth
     ~endpoint:"proposeTeam"
@@ -207,17 +175,7 @@ let propose_team
     ~on_err
 ;;
 
-let do_mission
-  ?(on_ok = ignore_ok)
-  ?(on_err = ignore_err)
-  ~auth
-  ~lobby
-  ~name
-  ~mission
-  ~proposal
-  ~vote
-  ()
-  =
+let do_mission ~on_ok ~on_err ~auth ~lobby ~name ~mission ~proposal ~vote () =
   post
     ~auth
     ~endpoint:"doMission"
@@ -232,7 +190,7 @@ let do_mission
     ~on_err
 ;;
 
-let assassinate ?(on_ok = ignore_ok) ?(on_err = ignore_err) ~auth ~lobby ~name ~target () =
+let assassinate ~on_ok ~on_err ~auth ~lobby ~name ~target () =
   post
     ~auth
     ~endpoint:"assassinate"

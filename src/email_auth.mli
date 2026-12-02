@@ -12,8 +12,8 @@ open! Core
 val error_message : Firebase.Error.t -> string
 
 val submit_email_addr
-  :  ?on_ok:(unit -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(unit -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> string
   -> unit
