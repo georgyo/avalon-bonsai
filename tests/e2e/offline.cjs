@@ -166,6 +166,16 @@ class App {
 
 // ---- the scenarios ----
 
+// A scenario is { name, run(app) } plus, optionally: [world] (see above), [path] (the URL
+// to open), [waitUntil] (the page.goto option), [context] (browser context options),
+// [setup(page)] (runs before the page is opened) and [expectErrors] (a regular
+// expression: page errors it provokes on purpose).
+
+// Serve [body] (or [status]) as the bundle, in place of the real one.
+const fakeBundle = ({ status = 200, body = '' }) => page =>
+  page.route(url => url.pathname === '/main.bc.js', route => route.fulfill({ status, contentType: 'application/javascript', body }));
+const BOOT_FAILED = 'Avalon failed to start';
+
 const SCENARIOS = [
   { name: 'anonymous sign-in reaches lobby selection with a single /api/login',
     run: async app => {
@@ -325,6 +335,61 @@ const SCENARIOS = [
       const url = new URL(app.page.url());
       if (url.search) throw new Error(`the sign-in link is still in the address bar: ${url.search}`);
     } },
+
+  // -- starting up: what index.html shows before the app runs, or instead of it --
+  { name: 'startup: a spinner shows while the bundle loads, then the app replaces it',
+    setup: async page => {
+      page.bundleRequests = 0;
+      page.on('request', r => { if (new URL(r.url()).pathname === '/main.bc.js') page.bundleRequests++; });
+      await page.route(url => url.pathname === '/main.bc.js', async route => {
+        await new Promise(resolve => setTimeout(resolve, 1500));   // a slow connection
+        await route.continue();
+      });
+    },
+    waitUntil: 'commit',
+    run: async app => {
+      await app.shown(app.page.locator('.boot-spinner'), 'the startup spinner');
+      await app.shown(app.exact('Anonymous'), 'the login screen', SIGN_IN_TIMEOUT);
+      if (await app.page.locator('#app, .boot-spinner').count()) throw new Error('the startup placeholder is still there');
+      if (app.page.bundleRequests !== 1) throw new Error(`main.bc.js was requested ${app.page.bundleRequests} times`);
+      await app.page.waitForTimeout(6000);   // past the startup watchdog
+      if (await app.text(BOOT_FAILED).count()) throw new Error('the startup watchdog fired on a running app');
+    } },
+
+  { name: 'startup: a bundle that fails to load says so and offers to reload',
+    setup: fakeBundle({ status: 404, body: 'not found' }),
+    expectErrors: /Loading failed for the <script>|main\.bc\.js/,
+    run: async app => {
+      await app.sees(BOOT_FAILED);
+      const reloaded = app.page.waitForEvent('load');
+      await app.button('Reload').click();
+      await reloaded;
+      await app.sees(BOOT_FAILED);
+    } },
+
+  { name: 'startup: a bundle that throws says so',
+    setup: fakeBundle({ body: 'throw new Error("startup failed")' }),
+    expectErrors: /startup failed/,
+    run: async app => { await app.sees(BOOT_FAILED); } },
+
+  { name: 'startup: a bundle that never mounts says so 5 s after the page loaded',
+    setup: fakeBundle({ body: '/* runs, and mounts nothing */' }),
+    run: async app => {
+      await app.shown(app.page.locator('.boot-spinner'), 'the startup spinner');
+      await app.page.waitForTimeout(4000);
+      if (await app.text(BOOT_FAILED).count()) throw new Error('gave up within 4 s');
+      await app.sees(BOOT_FAILED);
+    } },
+
+  { name: 'startup: with JavaScript off, the page asks for it',
+    context: { javaScriptEnabled: false },
+    run: async app => {
+      // (Playwright's text search skips <noscript>, so look the message up by its card)
+      const card = app.page.locator('#app .boot-card');
+      await app.shown(card, 'the no-JavaScript message');
+      if (!/Please enable JavaScript to continue/.test(await card.innerText())) throw new Error(`the card says ${await card.innerText()}`);
+      if (await app.page.locator('.boot-spinner').count()) throw new Error('a spinner shows with JavaScript off');
+    } },
 ];
 
 // ---- running ----
@@ -343,7 +408,7 @@ const expectedConsoleError = text =>
       const backend = world(scenario.world);
       const leaksBefore = h.leaks.length;
       // a fresh context per scenario: no sign-in state carries over
-      const context = await h.newContext({ viewport: { width: 1280, height: 800 } }, backend.intercept);
+      const context = await h.newContext({ viewport: { width: 1280, height: 800 }, ...scenario.context }, backend.intercept);
       // The production API is served over HTTP/2, where a response has no status text.
       // Mocked responses arrive as HTTP/1.1 with one, so blank it to match what the client
       // really sees (it must not rely on it for its error messages).
@@ -360,11 +425,13 @@ const expectedConsoleError = text =>
       page.setDefaultTimeout(TIMEOUT);
       const errors = watchErrors(page, expectedConsoleError);
       try {
-        await page.goto(h.origin + (scenario.path || '/'));
+        if (scenario.setup) await scenario.setup(page);
+        await page.goto(h.origin + (scenario.path || '/'), { waitUntil: scenario.waitUntil || 'load' });
         await scenario.run(new App(page, backend));
         const leaks = h.leaks.slice(leaksBefore);
         if (leaks.length) throw new Error(`the page tried to reach a host that is not mocked:\n${leaks.join('\n')}`);
-        if (errors.length) throw new Error(errors.join('\n'));
+        const unexpected = errors.filter(e => !(scenario.expectErrors && scenario.expectErrors.test(e)));
+        if (unexpected.length) throw new Error(unexpected.join('\n'));
       } catch (e) {
         if (errors.length && !errors.some(x => String(e.message).includes(x))) e.message += `\n${errors.join('\n')}`;
         throw e;
