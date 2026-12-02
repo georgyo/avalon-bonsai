@@ -717,6 +717,21 @@ const VIEWS = [
       await v.press(v.button('Kick CARL', v.dialog));
       await v.called('kickPlayer', { lobby: LOBBY, name: 'CARL' });
       await v.gone(v.dialog, 'the kick dialog');
+      // the offline failure is told, and CARL can be kicked again
+      await v.shown(v.page.locator('.toast.toast-error'), 'the error toast');
+      await v.enabled(v.button('Kick CARL'), 'Kick CARL');
+    } },
+  { name: 'lobby-kick-in-flight', scene: 'lobby-admin-5',
+    check: async v => {
+      // a kick under way cannot be sent again (the second would fail: "No such user")
+      await v.respond(call => (call.name === 'kickPlayer' ? new Promise(() => {}) : undefined));
+      await v.press(v.button('Kick CARL'));
+      await v.press(v.button('Kick CARL', v.dialog));
+      await v.gone(v.dialog, 'the kick dialog');
+      await v.disabled(v.button('Kick CARL'), 'Kick CARL');
+      await v.shown(v.page.locator('button[aria-busy="true"][aria-label="Kick CARL"]'), 'Kick CARL, busy');
+      await v.enabled(v.button('Kick BOB'), 'Kick BOB');
+      await v.called('kickPlayer', { lobby: LOBBY, name: 'CARL' });
     } },
   { name: 'lobby-role-info-dialog', scene: 'lobby-admin-5',
     check: async v => {

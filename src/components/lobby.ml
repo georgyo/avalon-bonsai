@@ -320,23 +320,41 @@ let lobby_player_list (local_ graph) =
       let%arr name in
       {%html|<div *{[ Style.drag_ghost ]}>#{name}</div>|})
   in
+  (* The players whose kick is in flight: their kick button is busy until the server has
+     answered, as a second kick of somebody already gone fails with "No such user". *)
+  let kicking, update_kicking =
+    Bonsai.state' String.Set.empty ~equal:String.Set.equal graph
+  in
+  let kick_dialog =
+    let%arr kick_target and update_kicking in
+    Option.map kick_target ~f:(fun player -> player, update_kicking)
+  in
   Ui.modal
-    kick_target
-    ~label:(fun player -> sprintf "Kick %s?" player)
+    kick_dialog
+    ~label:(fun (player, _) -> sprintf "Kick %s?" player)
     ~on_close:
       (let%arr set_kick_target in
        set_kick_target None)
-    ~content:(fun player ~close ->
+    ~content:(fun (player, update_kicking) ~close ->
+      let kick =
+        Effect.Many
+          [ update_kicking (fun kicking -> Set.add kicking player)
+          ; eff (fun () ->
+              let settled () =
+                run (update_kicking (fun kicking -> Set.remove kicking player))
+              in
+              State.kick_player player ~on_ok:settled ~on_err:(fun e ->
+                Toast.show ~kind:`Error e;
+                settled ()))
+          ]
+      in
       div
         ~attrs:[ Ui.overlay_card ]
         [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ textf "Kick %s?" player ] ]
         ; card_text [ textf "Do you wish to kick %s from the lobby?" player ]
         ; div
             ~attrs:[ Ui.row; Ui.actions ]
-            [ btn
-                ~on_click:
-                  (Effect.Many [ eff (fun () -> State.kick_player player); close ])
-                [ textf "Kick %s" player ]
+            [ btn ~on_click:(Effect.Many [ kick; close ]) [ textf "Kick %s" player ]
             ; btn ~on_click:close [ N.text "Cancel" ]
             ]
         ])
@@ -351,6 +369,7 @@ let lobby_player_list (local_ graph) =
     graph;
   let%arr m = State.value ()
   and set_kick_target
+  and kicking
   and set_moved
   and dnd
   and ghost in
@@ -408,12 +427,15 @@ let lobby_player_list (local_ graph) =
     in
     let kick_btn =
       if D.is_admin m && (not (String.equal player me)) && not (D.is_game_in_progress m)
-      then
-        [ btn
-            ~attrs:[ Ui.icon_btn; A.create "aria-label" (sprintf "Kick %s" player) ]
+      then (
+        let busy = Set.mem kicking player in
+        [ icon_button
+            ~attrs:(if busy then [ A.create "aria-busy" "true" ] else [])
+            ~disabled:busy
+            ~label:(sprintf "Kick %s" player)
             ~on_click:(set_kick_target (Some player))
-            [ fa "fas" "fa-xmark" ]
-        ]
+            (if busy then spanc ~attrs:[ Ui.spinner ] [] else fa "fas" "fa-xmark")
+        ])
       else []
     in
     let prepend = div ~attrs:[ Ui.li_prepend ] (reorder @ [ prepend_icon ]) in
