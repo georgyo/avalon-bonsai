@@ -1,13 +1,17 @@
 # End-to-end tests
 
-Playwright-driven multiplayer tests that exercise the full game against the **live**
-backend (Firebase + the `https://api.avalon.onl/api` REST server).
+Playwright-driven browser tests, in two kinds:
 
-> For fast, offline, CI-friendly coverage of the pure game logic (role sizing, game-state
-> derivation, the achievement/badge engine) see the native unit tests in `test/` — run
-> `dune runtest`. Those need no network. The Playwright tests below are integration tests
-> and DO hit the live backend (the REST server holds the actual game rules, so they can't
-> run fully offline without reimplementing it).
+- `play.cjs` plays the full multiplayer game against the **live** backend (Firebase + the
+  `https://api.avalon.onl/api` REST server). The REST server holds the actual game rules,
+  so this one cannot run offline; it creates real lobbies and games.
+- `fixture.cjs` and `offline.cjs` run fully offline: every screen of the client on a
+  scene harness, and the real bundle's sign-in and pre-lobby flows on a mocked network.
+  See [Hermetic tests](#hermetic-tests-no-backend) below.
+
+> The pure game logic (role sizing, game-state derivation, the achievement/badge engine)
+> is covered by the native unit tests in `test/` — run `dune runtest`. Those need no
+> browser and no network.
 
 ## Files
 

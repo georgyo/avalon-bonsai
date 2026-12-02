@@ -20,6 +20,10 @@ dune build                                              # everything
 dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~1.7 MB vs ~70 MB dev)
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
+
+# hermetic browser tests (offline; see tests/e2e/README.md)
+dune build --profile release bin/main.bc.js bin/index.html harness/main.bc.js harness/index.html
+node tests/e2e/fixture.cjs && node tests/e2e/offline.cjs
 ```
 
 Output lands in `_build/default/bin/` (`index.html` + `main.bc.js`). The client is fully
@@ -32,8 +36,10 @@ re-materialize the opam resolution with `nix run .#update-package-defs` (CI fail
 drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
 maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
 
-E2E tests (Playwright, hit the live production backend — they create real
-lobbies/games): see `tests/e2e/README.md`. They need the release bundle.
+E2E tests (Playwright, see `tests/e2e/README.md`; they need the release bundle):
+`play.cjs` hits the live production backend and creates real lobbies/games;
+`fixture.cjs` (every screen, on the scene harness) and `offline.cjs` (the real bundle on a
+mocked network) run fully offline.
 
 Deployment: every push to `master` publishes the Nix-built bundle to GitHub Pages at
 `https://ocaml.avalon.onl` (the `deploy-pages` job in `.github/workflows/nix.yml`).
@@ -61,7 +67,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 ## Architecture
 
-Six dune units, layered bottom-up:
+Seven dune units, layered bottom-up (plus the `test/` unit tests):
 
 - `extjs/firebase/` — typed bindings to the Firebase v13 **modular** SDK, one file per upstream
   module (`app`, `auth`, `firestore`, `error`), mirroring the upstream API shapes; mli docs
@@ -87,6 +93,9 @@ Six dune units, layered bottom-up:
   `globalThis.TemporalPolyfill` fallback this provides, the app crashes at startup on
   iOS with `"unknown zone" <local zone>` (blank page).
 - `bin/` — entry point; jsoo compiled with `--effects cps`.
+- `harness/` — the offline scene harness, a test-only second jsoo executable: the real UI
+  on fabricated models, with Firebase and `fetch` faked (`State.For_testing`). Never
+  deployed, but a plain `dune build` builds it too (another ~70 MB dev bundle).
 
 **Browser floor**: Safari/iOS 17, Chrome/Edge 114, Firefox 125, because toplayer's
 dialogs and tooltips need the Popover API. The ES5 startup script at the end of
