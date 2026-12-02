@@ -115,7 +115,7 @@ Six dune units, layered bottom-up (plus the `test/` inline-test library):
 
 **Browser floor**: Chrome/Edge 114, Safari/iOS 17.0, Firefox 125. The Temporal polyfill
 above is a Safari workaround; this is a hard requirement. Every dialog, the bottom sheet
-and the tooltips (`Ui.modal`, `Ui.tooltip`, the toolbar's `Modal.create`) go through
+and the tooltips (`Ui.modal`, `Ui.tooltip_text`, the toolbar's `Modal.create`) go through
 Bonsai's toplayer (`bonsai_web_components.toplayer`), which renders into the browser's top
 layer with the Popover API (`showPopover`, `:popover-open`) and has no fallback, so on an
 older engine the first dialog cannot open. Keep the floor in mind when testing (use a
