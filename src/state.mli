@@ -28,6 +28,9 @@ module Model : sig
     ; problems : Session.Problem.set
     (** What stands between the player and a live screen; see {!Derived.problem}. *)
     ; confirming_email_error : string option
+    ; ignored_email_link : string option
+    (** The email of a sign-in link that was opened while somebody else was signed in, and
+        so not used. *)
     ; user : user_data option
     ; lobby : lobby option
     ; global_stats : stats option
@@ -131,6 +134,9 @@ val sign_in_anonymously
 (** Take down the error of a refused sign-in link (see [Model.confirming_email_error]), as
     a new sign-in attempt starts. *)
 val clear_confirming_email_error : unit -> unit
+
+(** Take down the notice of a sign-in link left unused (see [Model.ignored_email_link]). *)
+val dismiss_ignored_email_link : unit -> unit
 
 val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit

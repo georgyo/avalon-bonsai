@@ -42,6 +42,7 @@ module Model = struct
     { auth_initialized : bool
     ; problems : Session.Problem.set
     ; confirming_email_error : string option
+    ; ignored_email_link : string option
     ; user : user_data option
     ; lobby : lobby option
     ; global_stats : stats option
@@ -61,6 +62,7 @@ module Model = struct
     { auth_initialized = false
     ; problems = Session.Problem.none
     ; confirming_email_error = None
+    ; ignored_email_link = None
     ; user = None
     ; lobby = None
     ; global_stats = None
@@ -686,24 +688,44 @@ let listen_to_user_doc user =
     unsub ()
 ;;
 
+(* A sign-in with the email link in the URL is under way: the sign-in it makes is the
+   link's, not a session that ignores it. *)
+let email_link_in_flight = ref false
+
+(* The email of a sign-in link in the URL that a session already signed in as somebody
+   else leaves unused. It is not used behind their back: the client cannot tell yet
+   whether that session holds a seat in a game. *)
+let ignored_email_link (user : Auth.User.t) =
+  match Ffi.url_get_param "confirmEmail", Ffi.url_get_param "oobCode" with
+  | Some email, Some _
+    when (not !email_link_in_flight)
+         && not (Option.exists (Auth.User.email user) ~f:(String.Caseless.equal email)) ->
+    Some email
+  | _ -> None
+;;
+
 let on_auth_state_changed (user : Auth.User.t option) =
   match user with
   | None ->
     (match Ffi.url_get_param "confirmEmail" with
      | Some email ->
+       email_link_in_flight := true;
        Auth.sign_in_with_email_link
          (auth ())
          ~email
          ~link:(Ffi.window_href ())
          ~on_ok:(fun () ->
+           email_link_in_flight := false;
            update ~f:(fun m -> { m with confirming_email_error = None });
            Ffi.replace_state_to_pathname ())
          ~on_err:(fun e ->
+           email_link_in_flight := false;
            let message = Email_auth.error_message e in
            update ~f:(fun m ->
              { m with confirming_email_error = Some message; auth_initialized = true });
            Ffi.replace_state_to_pathname ())
      | None -> update ~f:(fun m -> { m with auth_initialized = true }));
+    update ~f:(fun m -> { m with ignored_email_link = None });
     unsubscribe_user_doc ();
     (* Tear down lobby listeners too: they must not keep running unauthenticated, and
        [subscribe_to_lobby] refuses to resubscribe on a later re-login while [m.lobby] is
@@ -724,11 +746,19 @@ let on_auth_state_changed (user : Auth.User.t option) =
     (* Until the new user's doc has settled who they are, it is the loading screen: not
        the login screen they signed in from, which would sit there unchanged for as long
        as the doc takes, nor their predecessor's lobby picker — nor, on it, their
-       predecessor's lobby to leave. *)
-    (* Whatever went wrong with a sign-in link is over now that somebody is signed in: it
-       must not greet them on the login screen once they log out. *)
+       predecessor's lobby to leave.
+
+       Whatever went wrong with a sign-in link is over now that somebody is signed in: it
+       must not greet them on the login screen once they log out. A link this session
+       leaves unused, though, they are told about. *)
+    let ignored_email_link = ignored_email_link user in
     update ~f:(fun m ->
-      { m with user = None; auth_initialized = false; confirming_email_error = None });
+      { m with
+        user = None
+      ; auth_initialized = false
+      ; confirming_email_error = None
+      ; ignored_email_link
+      });
     (* Call login unconditionally (even for anonymous users with no email) so the server
        creates the user doc; otherwise createLobby fails with "No such user". Should it
        fail, [ensure_login] has another go when it matters. *)
@@ -967,6 +997,10 @@ let toggle_role ~name ~selected =
 
 let clear_confirming_email_error () =
   update ~f:(fun m -> { m with confirming_email_error = None })
+;;
+
+let dismiss_ignored_email_link () =
+  update ~f:(fun m -> { m with ignored_email_link = None })
 ;;
 
 let set_modal modal = update ~f:(fun m -> { m with modal })

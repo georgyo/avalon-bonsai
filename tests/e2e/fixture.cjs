@@ -550,6 +550,18 @@ const VIEWS = [
       await v.value('input[placeholder="Your Name"]', '');
       await v.disabled(v.button('Create Lobby'), 'Create Lobby');
     } },
+  { name: 'lobby-select-link-ignored', scene: 'lobby-select-link-ignored',
+    check: async v => {
+      // a sign-in link the session left unused is not left unsaid
+      const notice = 'This browser was already signed in as a guest, so the sign-in link for zoe@example.com was not used.';
+      await v.shown(v.page.getByRole('alert').filter({ hasText: notice }), 'the notice');
+      await v.sees('log out and open the link again');
+      await v.shown(v.button('Create Lobby'), 'the lobby picker');
+    },
+    then: async v => {
+      await v.press(v.button('Dismiss'));
+      await v.lacks('was not used');
+    } },
   { name: 'lobby-select-code-rules', scene: 'lobby-select',
     check: async v => {
       await v.press(v.button('Join Lobby'));

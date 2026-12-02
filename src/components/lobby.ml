@@ -22,6 +22,7 @@ module Style =
   .lobby_inner { width: 100%; max-width: 440px; background: #e0f7fa; border-radius: 8px; padding: 24px 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
   .lobby_buttons { width: 100%; }
   .lobby_form { width: 100%; }
+  .link_notice { margin-bottom: 16px; text-align: left; }
   .lobby_buttons .btn { width: 100%; }
   .checkbox_row { display: flex; align-items: center; justify-content: center; gap: 6px; color: #e0f7fa; padding-top: 16px; }
   .hint_on_dark { color: rgba(255,255,255,0.65); }
@@ -230,8 +231,35 @@ let lobby_select (local_ graph) =
       ~attrs:[ Ui.col; Ui.center; Style.lobby_form ]
       form
   in
+  (* A sign-in link opened in this browser while somebody was signed in is left unused
+     (see [State]), which nobody would otherwise know: they would play on as whoever was
+     signed in, believing they were the link's account. *)
+  let link_notice =
+    match m.ignored_email_link with
+    | None -> N.none
+    | Some link_email ->
+      let who =
+        match Option.bind m.user ~f:(fun u -> u.email) with
+        | Some email -> "as " ^ email
+        | None -> "as a guest"
+      in
+      card
+        ~attrs:(Ui.info_card :: Style.link_notice :: Ui.alert_attrs)
+        [ card_text
+            [ textf
+                "This browser was already signed in %s, so the sign-in link for %s was \
+                 not used. To use it, log out and open the link again."
+                who
+                link_email
+            ]
+        ; div
+            ~attrs:[ Ui.row; Ui.actions ]
+            [ btn ~on_click:(eff State.dismiss_ignored_email_link) [ N.text "Dismiss" ] ]
+        ]
+  in
   let children =
-    [ form
+    [ link_notice
+    ; form
     ; div ~attrs:[ Ui.pt_8 ] []
     ; Stats.stats_display (Option.bind m.user ~f:(fun u -> u.stats)) m.global_stats
     ]
