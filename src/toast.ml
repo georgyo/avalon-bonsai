@@ -122,10 +122,10 @@ let show ?(kind = `Info) (message : string) : unit =
   node##.textContent := Js.some (Js.string message);
   promote container;
   Dom.appendChild container node;
-  ignore
-    (Dom_html.window##setTimeout
-       (Js.wrap_callback (fun () -> remove node))
-       (Js.number_of_float lifetime_ms))
+  let (_cancel : unit -> unit) =
+    Ffi.set_timeout ~ms:lifetime_ms (fun () -> remove node)
+  in
+  ()
 ;;
 
 (* Two page-wide listeners, installed when the program starts.

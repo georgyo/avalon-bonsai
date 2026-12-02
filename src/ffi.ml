@@ -113,10 +113,7 @@ let field_str_list obj key = to_list (get obj key) |> List.map ~f:to_string
 
 (* ---- builders (OCaml -> JS) ---- *)
 
-let obj (fields : (string * any) list) : any =
-  Js.Unsafe.obj (List.map fields ~f:(fun (k, v) -> k, v) |> Array.of_list)
-;;
-
+let obj (fields : (string * any) list) : any = Js.Unsafe.obj (Array.of_list fields)
 let null_value : any = Js.Unsafe.inject Js.null
 let of_string s : any = inject (str s)
 let of_bool b : any = inject (Js.bool b)
