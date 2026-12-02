@@ -14,6 +14,7 @@
     "regenerator-runtime": "^0.14.1"
   },
   "scripts": {
-    "build": "bash build.sh"
+    "build": "bash build.sh",
+    "check": "node check-exports.cjs"
   }
 }

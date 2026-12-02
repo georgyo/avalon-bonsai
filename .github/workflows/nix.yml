@@ -34,6 +34,14 @@ jobs:
           npm run build
           git diff --exit-code ../vendor/firebase-shim.js
 
+      - name: Verify the Firebase shim exports exactly what the OCaml bindings call
+        # The bindings dispatch by name (Internal.call "signOut"), so a binding without a
+        # matching export in entry.mjs compiles and only fails when that path first runs.
+        # Uses the bundle the previous step just rebuilt and proved identical.
+        run: |
+          cd extjs/firebase/shim
+          npm run check
+
       - name: Verify the vendored Temporal polyfill matches its sources
         # Same deal as the Firebase shim: extjs/temporal/vendor/temporal-shim.js is committed
         # (core's timezone loader needs it on browsers without native Temporal, i.e.

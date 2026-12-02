@@ -35,3 +35,9 @@ Whenever you change the import list in `entry.mjs` (i.e. you start calling a new
 function from `firebase.ml`) or bump the pinned `firebase` version in `package.json`. Methods on
 handles (`user.getIdToken`, `snapshot.exists()`/`.data()`, the `onSnapshot` unsubscribe) need no
 import.
+
+The bindings look each function up by name at run time (`Internal.call "signOut"`), so the
+compiler cannot tell when a binding has no matching export. `npm run check`
+(`check-exports.cjs`) can: it loads the built bundle and fails if a name passed to
+`Internal.call` in `../*.ml` is not a function on `globalThis.__fb`, or if `entry.mjs` exports
+something no binding calls. CI runs it after the re-vendoring check.
