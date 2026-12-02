@@ -17,7 +17,7 @@ Every dune command needs the OxCaml switch in the environment first:
 eval $(opam env --switch=5.4.0+ox)
 
 dune build                                              # everything
-dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~1.7 MB vs ~70 MB dev)
+dune build --profile release bin/main.bc.js bin/index.html  # optimized bundle (~2.5 MB vs ~73 MB dev)
 dune runtest test                                       # unit tests (inline_test over avalon_core)
 dune fmt                                                # format (applies via promotion)
 ```
@@ -57,7 +57,7 @@ Deployment: every push to `master` publishes the Nix-built bundle to GitHub Page
 
 ## Architecture
 
-Six dune units, layered bottom-up:
+Six dune units, layered bottom-up (plus the `test/` inline-test library):
 
 - `extjs/firebase/` — typed bindings to the Firebase v13 **modular** SDK, one file per upstream
   module (`app`, `auth`, `firestore`, `error`), mirroring the upstream API shapes; mli docs
@@ -84,9 +84,9 @@ Six dune units, layered bottom-up:
   iOS with `"unknown zone" <local zone>` (blank page).
 - `bin/` — entry point; jsoo compiled with `--effects cps`.
 
-Data flow: `State.init` initializes Firebase once (app/auth/firestore handles live in a
-`services` ref inside `state.ml`; access via `State.auth ()` etc., which raise before
-init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding
+Data flow: `State.init` initializes Firebase once (the auth/firestore handles live in a
+`services` ref inside `state.ml`; `State.auth ()` is the only exported accessor and raises
+before init). Firestore `on_snapshot` listeners push into a single `Bonsai.Expert.Var` holding
 the whole `Model`; the entire UI derives from that var. User actions call `Api.*`, which
 POST to `https://api.avalon.onl/api/<endpoint>` with a Firebase ID token in
 `X-Avalon-Auth` — `Api` and `Email_auth` take `~auth:Firebase.Auth.t` explicitly (they
