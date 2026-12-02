@@ -365,7 +365,7 @@ let all =
   ; scene
       "game-proposal-proposer"
       "team proposal as the proposer: selectable players and the Propose Team button"
-      (playing "ALICE" Five.started)
+      (playing "ALICE" Five.started ~time_created:"2026-12-02T19:00:00Z")
   ; scene
       "game-proposal-other"
       "team proposal as somebody else, waiting for the proposer"
@@ -415,7 +415,11 @@ let all =
       "game-log"
       "mission 3 with the in-game log on: one success, one fail and a rejected team so \
        far"
-      (playing "ALICE" Five.mission_2_done ~in_game_log:true)
+      (playing
+         "ALICE"
+         Five.mission_2_done
+         ~in_game_log:true
+         ~time_created:"2026-12-02T18:00:00Z")
   ; scene
       "game-assassination-assassin"
       "the assassination as the assassin: selectable targets and the Assassinate button"

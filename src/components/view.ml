@@ -137,7 +137,9 @@ let screen_of (m : State.Model.t) =
 (* The board of one game. A game that ends takes the board down with it (see [screen]), so
    the next one starts on the Players tab and its first mission. A cancel and restart that
    reaches this client as one snapshot keeps the board up, though: the game's identity
-   (the server stamps each game when it starts) resets it then. *)
+   (the server stamps each game when it starts) resets it then. As in
+   [Transition.different_game], only a change from one stamp to another counts: a game
+   whose stamp is unknown is taken for the same game. *)
 let board_of_the_game (local_ graph) =
   let game =
     let%arr m = State.value () in
@@ -149,10 +151,10 @@ let board_of_the_game (local_ graph) =
     ~equal:[%equal: string option]
     ~callback:
       (let%arr reset in
-       fun previous (_ : string option) ->
-         match previous with
-         | Some _ -> reset
-         | None -> Effect.Ignore)
+       fun previous current ->
+         match previous, current with
+         | Some (Some _), Some _ -> reset
+         | (None | Some None), _ | _, None -> Effect.Ignore)
     graph;
   board
 ;;
