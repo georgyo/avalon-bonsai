@@ -115,9 +115,16 @@ val error_text : string -> Vdom.Node.t
     the page announced (as [error_text] does). *)
 val alert_attrs : Vdom.Attr.t list
 
-(** A styled, touch-capable hover tooltip attribute (toplayer), for use in place of a bare
-    [title=] attribute. *)
+(** A styled hover tooltip attribute (toplayer), for use in place of a bare [title=]
+    attribute. It opens on pointer hover only, not on a tap, and is not exposed to
+    assistive tech: to explain an icon, use {!explained}. *)
 val tooltip_text : string -> Vdom.Attr.t
+
+(** The attributes of an icon (or {!fa_layers} stack) that carries meaning, explained by
+    [text]: an image named [label] (default: [text]) for assistive tech, with [text] in a
+    tooltip on hover and in a toast when it is tapped on a device without hover. Keep it
+    out of a [<label>]: a tap there would also toggle the labelled control. *)
+val explained : ?label:string -> string -> Vdom.Attr.t list
 
 (** A Vuetify-style tab strip: one button per label, the [active]-index tab gets the
     underline indicator, and clicking tab [i] runs [on_select i]. [tab_attrs] are extra

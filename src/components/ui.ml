@@ -519,11 +519,30 @@ let error_text error =
   else {%html|<div *{Style.field_error :: alert_attrs}>#{error}</div>|}
 ;;
 
-(* A styled, touch-capable hover tooltip (toplayer), replacing bare [title=] attributes:
-   it renders a real positioned box that also works on tap, unlike the native browser
-   title. *)
+(* A styled hover tooltip (toplayer), replacing bare [title=] attributes. It opens on
+   pointer hover only: a tap does not open it (the light-dismiss popover is closed by the
+   same tap), and it exposes nothing to assistive tech. Where the text explains an icon,
+   use [explained] instead. *)
 let tooltip_text (s : string) : Vdom.Attr.t =
   Bonsai_web_toplayer.tooltip ~show_delay:(Time_ns.Span.of_ms 200.) (N.text s)
+;;
+
+(* the primary pointer can hover (a mouse), as opposed to a touch screen *)
+let can_hover () =
+  let open Js_of_ocaml in
+  Js.to_bool (Dom_html.window##matchMedia (Js.string "(hover: hover)"))##.matches
+;;
+
+(* An icon (or icon stack) that means something: an image named [label] (default: [text])
+   for assistive tech, [text] in a tooltip on hover, and in a toast on a tap where there
+   is no hover, since the tooltip cannot open there. *)
+let explained ?label text =
+  [ tooltip_text text
+  ; A.create "role" "img"
+  ; A.create "aria-label" (Option.value label ~default:text)
+  ; A.on_click (fun _ ->
+      if can_hover () then Effect.Ignore else eff (fun () -> Toast.show text))
+  ]
 ;;
 
 (* A Vuetify-style tab strip: one button per label, the [active]-index tab gets the

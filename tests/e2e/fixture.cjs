@@ -744,6 +744,24 @@ const VIEWS = [
       await v.disabled(v.button('Propose Team'), 'Propose Team');
     },
     then: async v => {
+      // each box is named by the player's name alone (not "1 ALICE": the crown's numeral
+      // stays out of it), and the crown and the hammer say what they mean
+      for (const name of ['ALICE', 'BOB', 'EVE']) await v.count(v.page.getByRole('checkbox', { name, exact: true }), 1, `the checkbox named ${name}`);
+      await v.count(v.page.getByRole('img', { name: 'ALICE is proposing the next team (proposal 1 of 5)', exact: true }), 1, 'the named crown');
+      await v.count(v.page.getByRole('img', { name: /^EVE has the hammer: / }), 1, 'the named hammer');
+      // a tap on the crown explains it on a touch screen (where its tooltip cannot
+      // open), and leaves the box alone
+      await v.press(v.page.getByRole('img', { name: /^ALICE is proposing/ }));
+      if (v.touch) await v.shown(v.toast.filter({ hasText: 'ALICE is proposing the next team' }), 'the crown explained in a toast');
+      else await v.sees('ALICE is proposing the next team');   // the tooltip of the hovered crown
+      await sleep(300);
+      if (!v.touch) await v.count(v.toast, 0, 'toasts after a click with a mouse');
+      if (await v.playerBox('ALICE').isChecked()) throw new Error('a tap on the crown ticked ALICE');
+      // a tap on a name ticks that player
+      await v.press(v.exact('CARL'));
+      await until('CARL ticked', () => v.playerBox('CARL').isChecked(), TIMEOUT);
+      await v.press(v.exact('CARL'));
+      await until('CARL unticked', async () => !(await v.playerBox('CARL').isChecked()), TIMEOUT);
       await v.press(v.playerBox('ALICE'));
       await v.press(v.playerBox('BOB'));
       await v.enabled(v.button('Propose Team'), 'Propose Team');
@@ -800,7 +818,11 @@ const VIEWS = [
       await v.called('proposeTeam', { lobby: LOBBY, name: 'CARL', mission: 1, proposal: 1, team: ['CARL', 'DAVE', 'EVE'] });
     } },
   { name: 'game-proposal-hammer', scene: 'game-proposal-hammer',
-    check: async v => { await v.sees(['Mission 3', 'Team Proposal (5/5)', 'Propose a team of 2']); } },
+    check: async v => {
+      await v.sees(['Mission 3', 'Team Proposal (5/5)', 'Propose a team of 2']);
+      await v.count(v.page.getByRole('checkbox', { name: 'CARL', exact: true }), 1, 'the checkbox named CARL');
+      await v.count(v.page.getByRole('img', { name: 'CARL is proposing the next team (proposal 5 of 5)', exact: true }), 1, 'the named crown');
+    } },
 
   // -- a game: proposal vote --
   { name: 'game-vote', scene: 'game-vote',
@@ -836,6 +858,28 @@ const VIEWS = [
       // stay disabled, as in the Vue client
       await v.disabled(v.button('Approve'), 'Approve');
       await v.disabled(v.button('Reject'), 'Reject');
+    } },
+  { name: 'game-player-status', scene: 'game-vote-cast',
+    check: async v => {
+      // who has voted is told in words, not only by icons
+      const status = {
+        ALICE: 'ALICE was on the last proposed team and has submitted a vote for the proposed team',
+        BOB: 'BOB was on the last proposed team and is currently voting on the proposal',
+        EVE: 'EVE is currently voting on the proposal',
+      };
+      for (const [name, text] of Object.entries(status)) await v.count(v.playerRow(name).getByRole('img', { name: text, exact: true }), 1, `the status of ${name}`);
+    },
+    then: async v => {
+      // a tap explains the icons on a touch screen; a mouse gets the tooltip instead
+      const bob = 'BOB was on the last proposed team and is currently voting on the proposal';
+      await v.press(v.playerRow('BOB').getByRole('img', { name: bob }));
+      if (v.touch) {
+        await v.shown(v.toast.filter({ hasText: bob }), 'the status explained in a toast');
+      } else {
+        await v.shown(v.exact(bob), 'the tooltip');
+        await sleep(300);
+        await v.count(v.toast, 0, 'toasts after a click with a mouse');
+      }
     } },
   { name: 'game-vote-change', scene: 'game-vote',
     check: async v => {

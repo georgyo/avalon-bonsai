@@ -110,6 +110,9 @@ let game_player_list ~selected ~update_selected (local_ graph) =
     in
     (* amber-gold reads on the light list where pure yellow #fcfc00 vanished *)
     let crown_color = if g.current_proposal_idx < 4 then "#f9a825" else "#cc0808" in
+    (* player names are unique, but only letters by the server's rules: seat numbers make
+       ids that are valid whatever the name *)
+    let box_id idx = sprintf "game-player-%d" idx in
     let status_icons name =
       let icons =
         List.filter_opt
@@ -129,8 +132,8 @@ let game_player_list ~selected ~update_selected (local_ graph) =
              else None)
           ]
       in
-      (* Mirror Vue's tooltipText so the otherwise-cryptic status icons are explained on
-         hover. *)
+      (* Vue's tooltipText: what the otherwise cryptic status icons say, on hover, on a
+         tap and to assistive tech *)
       let states =
         List.filter_opt
           [ (if was_on_last name then Some "was on the last proposed team" else None)
@@ -149,16 +152,17 @@ let game_player_list ~selected ~update_selected (local_ graph) =
       then N.none
       else
         fa_layers
-          ~attrs:[ Ui.tooltip_text (sprintf "%s %s" name (Util.join_with_and states)) ]
+          ~attrs:(Ui.explained (sprintf "%s %s" name (Util.join_with_and states)))
           icons
     in
-    let item name =
+    let item idx name =
       let checkbox =
         if enable_checkbox name
         then
           N.input
             ~attrs:
               [ A.type_ "checkbox"
+              ; A.id (box_id idx)
               ; A.checked_prop (List.mem selected name ~equal:String.equal)
               ; A.on_click (fun _ -> toggle name)
               ]
@@ -175,32 +179,52 @@ let game_player_list ~selected ~update_selected (local_ graph) =
       let marker =
         if Option.value_map g.current_proposer ~default:false ~f:(String.equal name)
         then
+          (* the numeral is which proposal of the mission this is: the name says it *)
           fa_layers
-            ~attrs:[ Ui.tooltip_text (sprintf "%s is proposing the next team" name) ]
+            ~attrs:
+              (Ui.explained
+                 ~label:
+                   (sprintf
+                      "%s is proposing the next team (proposal %d of 5)"
+                      name
+                      (g.current_proposal_idx + 1))
+                 (sprintf "%s is proposing the next team" name))
             [ fa ~color:crown_color "fas" "fa-crown"
             ; spanc
                 ~attrs:[ Ui.layers_text ]
                 [ N.text (Int.to_string (g.current_proposal_idx + 1)) ]
             ]
         else if Option.value_map g.hammer ~default:false ~f:(String.equal name)
-        then fa "fas" "fa-hammer"
+        then
+          spanc
+            ~attrs:
+              (Ui.explained
+                 (sprintf
+                    "%s has the hammer: the fifth proposal of this mission is theirs, \
+                     and if it is rejected, evil wins"
+                    name))
+            [ fa "fas" "fa-hammer" ]
         else N.none
       in
-      (* the checkbox and the name live in one <label> (display: contents, so the flex row
-         layout is untouched): clicking the name toggles the box, and screen readers
-         announce the player's name for it *)
+      (* Only the name labels the checkbox ([for]): clicking it toggles the box, and the
+         box is announced as the player's name alone, not with the crown's numeral or the
+         marker's explanation. The marker stays outside the label, so a tap on it explains
+         it rather than toggling the box. *)
+      let title =
+        if enable_checkbox name
+        then N.label ~attrs:[ Ui.li_title; A.for_ (box_id idx) ] [ N.text name ]
+        else N.div ~attrs:[ Ui.li_title ] [ N.text name ]
+      in
       {%html|
         <li class="v-list-item">
-          <label *{[ Ui.li_label ]}>
-            <div *{[ Ui.li_prepend ]}>%{checkbox}</div>
-            <div *{[ Ui.li_mid ]}>%{marker}</div>
-            <div *{[ Ui.li_title ]}>#{name}</div>
-          </label>
+          <div *{[ Ui.li_prepend ]}>%{checkbox}</div>
+          <div *{[ Ui.li_mid ]}>%{marker}</div>
+          %{title}
           <div *{[ Ui.li_append ]}>%{status_icons name}</div>
         </li>
       |}
     in
-    let items = List.map (Game.players g) ~f:item in
+    let items = List.mapi (Game.players g) ~f:item in
     {%html|<ul class="v-list">*{items}</ul>|}
   | None, _ -> N.none
 ;;
