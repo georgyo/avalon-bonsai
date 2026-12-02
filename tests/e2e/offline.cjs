@@ -472,7 +472,7 @@ const SCENARIOS = [
       await app.notLanded('with Firestore out of reach');
       await app.shown(app.button('Reload'), 'the Reload button');
       await app.button('Logout').click();
-      const confirm = app.page.getByRole('dialog').filter({ hasText: 'Logout?' });
+      const confirm = app.page.getByRole('dialog', { name: 'Logout?', exact: true });
       await app.shown(confirm, 'the logout confirmation');
       await confirm.getByRole('button', { name: 'Logout' }).click();
       await app.shown(app.exact('Anonymous'), 'the login screen');

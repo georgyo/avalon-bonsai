@@ -68,28 +68,32 @@ let ways_out (local_ graph) =
       (let%arr set_confirming in
        fun (_ : Session.way_out list) -> set_confirming None)
     graph;
+  (* the dialog's title, which is also its accessible name *)
+  let title : Session.way_out -> string = function
+    | Leave_lobby lobby -> sprintf "Leave %s?" lobby
+    | Log_out -> "Logout?"
+  in
   Ui.modal
     confirming
+    ~label:title
     ~on_close:
       (let%arr set_confirming in
        set_confirming None)
     ~content:(fun (way : Session.way_out) ~close ->
-      let title, warning, action, act =
+      let warning, action, act =
         match way with
         | Leave_lobby lobby ->
-          ( sprintf "Leave %s?" lobby
-          , "A game in progress there will be canceled! "
+          ( "A game in progress there will be canceled! "
           , "Leave Lobby"
           , fun () -> State.leave_lobby ~lobby () )
         | Log_out ->
-          ( "Logout?"
-          , "If you are playing as a guest, you won't be able to log back in to this \
+          ( "If you are playing as a guest, you won't be able to log back in to this \
              account. "
           , "Logout"
           , State.logout )
       in
       dialog
-        ~title:[ N.h3 [ N.text title ] ]
+        ~title:[ N.h3 [ N.text (title way) ] ]
         ~actions:
           [ btn ~on_click:(Effect.Many [ eff act; close ]) [ N.text action ]
           ; btn ~on_click:close [ N.text "Nevermind" ]
