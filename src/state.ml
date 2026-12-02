@@ -717,3 +717,12 @@ let toggle_role ~name ~selected =
 
 let set_modal modal = update ~f:(fun m -> { m with modal })
 let set_show_role_sheet b = update ~f:(fun m -> { m with show_role_sheet = b })
+
+(* ---- test-only seam ---- *)
+
+(* Used only by the offline scene harness ([harness/]), which is a separate executable:
+   the deployed bundle never calls this. See the mli. *)
+module For_testing = struct
+  let initial = Model.initial
+  let set_model = set
+end

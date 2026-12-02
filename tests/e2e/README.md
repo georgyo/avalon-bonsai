@@ -44,3 +44,92 @@ Screenshots of the board / end-game are written to `SHOTS_DIR` (default `/tmp/av
   than the dev build (≈70 MB).
 - Verified flows: happy-path game (Good wins + achievements), proposal rejection +
   re-proposal, and evil sabotage (Mission Failed rendering).
+
+## Hermetic tests (no backend)
+
+`fixture.cjs` walks every screen and dialog of the client in a real browser without ever
+leaving the machine, so it is safe to run anywhere and as often as you like: it creates
+nothing on the production server. It runs on the **scene harness** (`harness/`): the real
+UI, mounted on fabricated models. `hermetic.cjs` holds the plumbing: the static server,
+the browser launch and the guards that keep a run offline.
+
+```sh
+dune build --profile release harness/main.bc.js harness/index.html
+
+export PLAYWRIGHT=$(node -e "console.log(require.resolve('playwright'))")
+node tests/e2e/fixture.cjs      # ~1 min: 58 views x desktop and phone viewports
+```
+
+It exits non-zero on any failure, and takes:
+
+| Variable | Meaning |
+| --- | --- |
+| `PLAYWRIGHT` | module path of the `playwright` package, as for `play.cjs` |
+| `BROWSER` | `chromium` (default), `webkit` or `firefox` |
+| `BROWSER_PATH` | browser executable to use instead of Playwright's (`CHROME` also works for Chromium) |
+| `ONLY` | regular expression: run only the views whose name matches |
+| `VIEWPORTS` | `desktop`, `phone` or both, comma-separated; `phone` is 390 px wide with touch input, so its interactions are taps |
+| `SHOTS_DIR` | write one screenshot per view and viewport there |
+| `HARNESS_DIR` | the built harness, if not `_build/default/harness` |
+| `CDN` | see below |
+
+### Staying offline
+
+A run is confined by two independent guards, and fails if either is hit:
+
+1. Every request a page makes is intercepted. Only requests to the suite's own server on
+   `127.0.0.1` go through; anything else is aborted and reported.
+2. The browser's proxy for every other host is the test process itself, which refuses the
+   connection and reports it. That catches what request interception does not see
+   (WebSockets, preconnects). Firefox's own update check to `mozilla.org` is refused the
+   same way, but is not held against the page.
+
+The stylesheets `index.html` links from public CDNs (Roboto, Font Awesome, Material
+Design Icons) are the one exception: they are answered with an empty stylesheet, so by
+default pages render without icon glyphs. For screenshots worth looking at, run
+`CDN=allow SHOTS_DIR=/tmp/avalon-shots node tests/e2e/fixture.cjs`, which lets exactly
+those stylesheet and font requests through.
+
+### The scene harness
+
+`harness/` is a second js_of_ocaml executable (never deployed: only `bin/main.bc.js` is)
+that starts the application exactly like `bin/main.ml`, after replacing the Firebase SDK
+and `fetch` with offline fakes (`harness/fake_backend.js`). No listener ever fires, so
+the model is whatever a **scene** sets through `State.For_testing.set_model`. Serve
+`_build/default/harness` with any static server to look around by hand:
+
+- `index.html?scene=NAME` opens a scene; `__scene("NAME")` switches on a loaded page;
+  `__scenes()` lists the names and `__harness.scenes` adds a description of each.
+- `__harness.calls` lists the backend calls the UI has attempted in the current scene
+  (`{ kind: "fetch", name: "voteTeam", body: {...} }`, `{ kind: "auth", name:
+  "signInAnonymously" }`, ...). Each fails as it would with no network unless a test
+  installs `__harness.respond` to answer it; `fake_backend.js` documents the protocol.
+- `__harness.toast("text")` shows a toast.
+
+Scenes live in `harness/scenes.ml`. They are built from typed records: a lobby scene
+makes a `Types.lobby_data` and derives the game with `Game.create`, as the snapshot
+listener does, and the game inside it is scripted step by step with `harness/sim.ml`, a
+miniature of the server's rules (`Sim.start`, `propose`, `vote`, `mission`,
+`assassinate`, ...). A change to the model types therefore breaks the scenes at compile
+time, and a mis-scripted game fails when the harness starts.
+
+To cover something new, add a scene (if no existing one has the model you need) and a
+view in `fixture.cjs`: the scene to open, a `check` that brings it into the state under
+test and asserts it, and optionally a `then` that goes on interacting. State that lives
+in a component rather than in the model (the selected tab, an open kick dialog, ticked
+players) is reached by clicking in `check`. `fixture.cjs` fails if a scene has no view.
+
+What this does not tell you:
+
+- Scenes set the model directly, so the path from a Firestore document to the model
+  (`Parse`, and the transition logic in `State` that raises the dialogs and toasts) is
+  not exercised.
+- `Sim` is a hand-written reading of the server. It keeps scenes self-consistent, not
+  necessarily identical to what production writes.
+- No backend action completes. The views check which request a button sends, not what
+  the server does with it.
+
+So this complements the live `play.cjs` run; it does not replace it.
+
+The suite was written against Playwright 1.61 and passes in its Chromium, WebKit and
+Firefox.
