@@ -31,6 +31,14 @@ type event =
     for the phase the game has entered, if the phase changed. *)
 val detect : old:lobby_data -> new_:lobby_data -> event list
 
+(** Whether, on [event], the local lobby state takes over the configuration of the game in
+    the new snapshot — the roles it is played with and its seating — as it does on its
+    first sight of the lobby. [Game_started] and [Game_ended] both do: a game end can be
+    the first sight of a game whose start was never seen (a start and cancel, or a whole
+    game, missed in between), and when the start was seen, taking the configuration over
+    again changes nothing, since it cannot change while the game runs. *)
+val adopts_game : event -> bool
+
 type roster_change =
   | Left of string
   | Joined of string

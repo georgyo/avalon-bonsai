@@ -86,6 +86,16 @@ let detect ~(old : lobby_data) ~(new_ : lobby_data) : event list =
     ]
 ;;
 
+let adopts_game : event -> bool = function
+  | Game_started | Game_ended -> true
+  | New_admin _
+  | Users_changed
+  | Proposal_rejected _
+  | Mission_result
+  | Proposal_approved _
+  | Team_proposed _ -> false
+;;
+
 type roster_change =
   | Left of string
   | Joined of string

@@ -362,6 +362,52 @@ let%test_unit "whichever writes were missed: a new game, its end, a mission resu
       done))
 ;;
 
+(* The roles and seating a client holds for the next game, taken over from the lobby's
+   latest game as [State] does: on its first sight of the lobby, and then on the events
+   that [Transition.adopts_game]. *)
+let adopt (game : game_data) (roles, seating) =
+  ( (if List.is_empty game.roles then roles else game.roles)
+  , Transition.seat_like ~last:game.players seating )
+;;
+
+let%test_unit "whichever writes were missed, the lobby is configured like its last game" =
+  List.iter (List.range 1 21) ~f:(fun seed ->
+    let writes = Array.of_list (Lobby_sim.lobby_writes ~seed) in
+    Array.iteri writes ~f:(fun i (old : Lobby_sim.write) ->
+      let seen = adopt old.data.game ([], List.map old.data.users ~f:fst) in
+      for j = i + 1 to Array.length writes - 1 do
+        let new_ = writes.(j) in
+        let configuration =
+          List.fold
+            (Transition.detect ~old:old.data ~new_:new_.data)
+            ~init:seen
+            ~f:(fun configuration event ->
+              if Transition.adopts_game event
+              then adopt new_.data.game configuration
+              else configuration)
+        in
+        (* every game is played with the whole roster, so its seating is all of it *)
+        if new_.game_no > 0
+        then
+          [%test_result: string list * string list]
+            configuration
+            ~expect:(new_.data.game.roles, new_.data.game.players)
+            ~message:(sprintf "seed %d: %s, then %s" seed old.label new_.label)
+      done))
+;;
+
+let%test_unit "a game end is the first sight of a game whose start was missed" =
+  (* game 1 seen active, ended or canceled, or no game seen yet; then game 2 seen only
+     once it was canceled *)
+  List.iter
+    [ proposed; ended; canceled proposed; init ]
+    ~f:(fun old ->
+      let events =
+        Transition.detect ~old:(lobby old) ~new_:(lobby (game_no 2 (canceled started)))
+      in
+      [%test_result: bool] (List.exists events ~f:Transition.adopts_game) ~expect:true)
+;;
+
 (* A player has to vote on every proposal, so the stretch they can be away for is the
    mission itself — and they come back when the next leader has already proposed. *)
 

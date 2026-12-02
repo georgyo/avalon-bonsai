@@ -273,6 +273,13 @@ let update_seating ~(game : game_data) (m : Model.t) : Model.t =
   { m with player_list = Transition.seat_like ~last:game.players m.player_list }
 ;;
 
+(* Take over the configuration of [game], the lobby's latest game: the roles it was played
+   with, if any, and its seating. *)
+let adopt_game ~(game : game_data) (m : Model.t) : Model.t =
+  let m = if List.is_empty game.roles then m else update_roles ~roles:game.roles m in
+  update_seating ~game m
+;;
+
 (* ---- lobby subscription lifecycle ---- *)
 let stop_lobby () =
   List.iter !lobby_unsubs ~f:(fun u -> u ());
@@ -394,10 +401,7 @@ let lobby_doc_updated snap =
              }
            in
            let m = update_player_list ~users:new_data.users ~notify:false m in
-           let m = update_seating ~game:new_data.game m in
-           if List.is_empty new_data.game.roles
-           then m
-           else update_roles ~roles:new_data.game.roles m
+           adopt_game ~game:new_data.game m
          in
          let final =
            match old_data with
@@ -409,6 +413,11 @@ let lobby_doc_updated snap =
                (Transition.detect ~old ~new_:new_data)
                ~init:base
                ~f:(fun (m : Model.t) (event : Transition.event) ->
+                 let m =
+                   if Transition.adopts_game event
+                   then adopt_game ~game:new_data.game m
+                   else m
+                 in
                  match event with
                  | New_admin admin ->
                    let is_admin =
@@ -428,8 +437,6 @@ let lobby_doc_updated snap =
                       end that would have closed it, and it must not show the new secret
                       role under the dialog that asks whether the player is ready to see
                       it. *)
-                   let m = update_roles ~roles:new_data.game.roles m in
-                   let m = update_seating ~game:new_data.game m in
                    { m with modal = Start_game; show_role_sheet = false }
                  | Game_ended -> { m with modal = End_game; show_role_sheet = false }
                  | Mission_result -> { m with modal = Model.Mission_result }
