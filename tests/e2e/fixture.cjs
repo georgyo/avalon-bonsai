@@ -777,6 +777,22 @@ const VIEWS = [
     check: async v => {
       await v.sees(['Mission 2', 'Team Size: 3', 'Team Proposal (2/5)', 'Propose a team of 3']);
       await v.count(v.tickableBoxes, 5, 'selectable players');
+    },
+    then: async v => {
+      // three ticks before the next frame (a stalled phone, queued taps) all count, and
+      // the boxes stay in step with the selection
+      await v.page.evaluate(() => { const b = [...document.querySelectorAll('.v-list input[type="checkbox"]:not([disabled])')]; b[0].click(); b[2].click(); b[3].click(); });
+      await v.enabled(v.button('Propose Team'), 'Propose Team');
+      const ticks = () => v.tickableBoxes.evaluateAll(b => b.map(x => x.checked));
+      let got;
+      await until('the ticked boxes', async () => JSON.stringify(got = await ticks()) === JSON.stringify([true, false, true, true, false]), TIMEOUT)
+        .catch(() => { throw new Error(`ticked: ${JSON.stringify(got)}`); });
+      // a fourth drops the oldest
+      await v.press(v.tickableBoxes.nth(4));
+      await until('the oldest tick dropped', async () => JSON.stringify(got = await ticks()) === JSON.stringify([false, false, true, true, true]), TIMEOUT)
+        .catch(() => { throw new Error(`ticked after a fourth: ${JSON.stringify(got)}`); });
+      await v.press(v.button('Propose Team'));
+      await v.called('proposeTeam', { lobby: LOBBY, name: 'CARL', mission: 1, proposal: 1, team: ['CARL', 'DAVE', 'EVE'] });
     } },
   { name: 'game-proposal-hammer', scene: 'game-proposal-hammer',
     check: async v => { await v.sees(['Mission 3', 'Team Proposal (5/5)', 'Propose a team of 2']); } },

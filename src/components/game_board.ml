@@ -18,7 +18,9 @@ module Style =
 |}]
 
 let game_board (local_ graph) =
-  let selected, set_selected = Bonsai.state [] graph ~equal:(List.equal String.equal) in
+  let selected, update_selected =
+    Bonsai.state' [] graph ~equal:(List.equal String.equal)
+  in
   (* clear the team selection whenever the phase, the game lifecycle or the game itself
      changes: keying on the phase alone would let a proposer's checked players survive a
      canceled game into the next game's first proposal (a canceled game keeps its last
@@ -35,12 +37,12 @@ let game_board (local_ graph) =
       phase_state_and_game
       ~equal:[%equal: Types.phase * Types.game_state option * string option]
       ~callback:
-        (let%arr set_selected in
-         fun _ -> set_selected [])
+        (let%arr update_selected in
+         fun _ -> update_selected (fun _ -> []))
       graph
   in
   let missions = Missions.game_missions graph in
-  let participants = Player_list.game_participants ~selected ~set_selected graph in
+  let participants = Player_list.game_participants ~selected ~update_selected graph in
   let actions = Actions.action_pane ~selected graph in
   let%arr missions and participants and actions in
   {%html|

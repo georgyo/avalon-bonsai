@@ -13,10 +13,10 @@ module A = Vdom.Attr
     {!Ui} styling. *)
 
 (* ---- GamePlayerList (private) ---- *)
-let game_player_list ~selected ~set_selected (local_ graph) =
+let game_player_list ~selected ~update_selected (local_ graph) =
   let%arr m = State.value ()
   and selected
-  and set_selected in
+  and update_selected in
   match D.game m, D.role m with
   | Some g, role_doc ->
     let me = D.user_name m in
@@ -30,18 +30,18 @@ let game_player_list ~selected ~set_selected (local_ graph) =
       | Team_proposal -> team_size
       | _ -> 1
     in
+    (* computed from the selection as it is when the toggle is applied, not as it was at
+       the last render: two clicks before the next frame both count *)
     let toggle name =
-      let next =
-        if List.mem selected name ~equal:String.equal
-        then List.filter selected ~f:(fun x -> not (String.equal x name))
-        else selected @ [ name ]
-      in
-      let next =
+      update_selected (fun selected ->
+        let next =
+          if List.mem selected name ~equal:String.equal
+          then List.filter selected ~f:(fun x -> not (String.equal x name))
+          else selected @ [ name ]
+        in
         if List.length next > max_selected
         then List.drop next (List.length next - max_selected)
-        else next
-      in
-      set_selected next
+        else next)
     in
     let enable_checkbox name =
       match phase with
@@ -190,9 +190,9 @@ let game_player_list ~selected ~set_selected (local_ graph) =
 ;;
 
 (* ---- GameParticipants ---- *)
-let game_participants ~selected ~set_selected (local_ graph) =
+let game_participants ~selected ~update_selected (local_ graph) =
   let tab, set_tab = Bonsai.state "players" graph in
-  let players = game_player_list ~selected ~set_selected graph in
+  let players = game_player_list ~selected ~update_selected graph in
   let%arr m = State.value ()
   and tab
   and set_tab
