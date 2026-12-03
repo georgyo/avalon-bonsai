@@ -2,21 +2,47 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Content-Security-Policy (GitHub Pages sets no headers, so it lives here). It limits
+         what an injected script or a tampered CDN response could reach to what the app
+         really loads:
+         - script-src: the bundle, and the startup script below by its sha256;
+         - style-src: the style element below by its sha256, the Google Fonts and Font
+           Awesome stylesheets (ppx_css's constructable stylesheets need no source);
+         - style-src-attr: toplayer sets style="display: contents" on its popover roots;
+         - font-src: Roboto and Font Awesome; img-src: the favicon, and the Firestore
+           WebChannel's connectivity probe (cleardot.gif) and beacon fallback;
+         - connect-src: the game server, the mailcheck lookup, and the Firebase Auth,
+           token and Firestore endpoints the embedded SDK calls.
+         Editing the startup script or the style element changes its hash: update it here
+         (`dune runtest test` checks them). A new host, or an asset type not listed, is
+         blocked until it is added. If reCAPTCHA Enterprise is ever enabled for the
+         Firebase project's email sign-in, the SDK loads its script from
+         https://www.google.com/recaptcha/ and https://www.gstatic.com/recaptcha/, which
+         then need adding to script-src and frame-src. A <meta> policy cannot set
+         frame-ancestors, report-uri or sandbox. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1IE/kBD2g3JcShR3myPyfDhgIJdycjPF49zx0R1p6Xs='; style-src 'sha256-jIqX+amScpcW9zdei4NdMTZvkv9KcoGMqz1O47K3uEc=' https://fonts.googleapis.com https://cdnjs.cloudflare.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' https://www.google.com/images/cleardot.gif https://firestore.googleapis.com; connect-src https://api.avalon.onl https://api.mailcheck.ai https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Avalon: The Resistance Online</title>
     <meta name="theme-color" content="#303f9f" />
-    <!-- Inline SVG favicon: no extra request, and beats the empty data: icon in the tab strip. -->
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
+    <!-- The original client's icon (a sword, 16 and 32 px), so both sites look the same in
+         tabs and bookmarks. Relative, so that it also works from a sub-path. -->
+    <link rel="icon" href="favicon.ico" />
+    <!-- The bundle is inserted by the startup script at the end of <body>, which the
+         preload scanner cannot see: start the download now, not after the stylesheets. -->
+    <link rel="preload" href="main.bc.js" as="script" />
 
     <!-- Roboto, the Vuetify default UI font (without it the app falls back to a serif face). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@100;300;400;500;700&display=swap" />
 
-    <!-- Icon fonts (replacing Vuetify's fa-svg + MDI) -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css" />
-    <!-- Component styles are injected at runtime by ppx_css (src/style.ml) as hashed classes.
+    <!-- Icon font (replacing Vuetify's fa-svg + MDI icons; the few MDI ones the client used
+         are drawn with their Font Awesome counterparts). The integrity hash pins the exact
+         file of this version: a CDN serving anything else gets it refused. (The Google
+         Fonts stylesheet above cannot be pinned: it differs from browser to browser.) -->
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- Component styles are injected at runtime by ppx_css (co-located in src/components/*.ml) as hashed classes.
          Genuinely-global rules live here instead: the page reset/font, the imperative toast,
          and the stable hooks the e2e/DOM code selects on (.v-list, .lobby-name, .bottom-sheet,
          .fa-layers). ppx_css's :global() escape emits a literal :global(...) selector that
@@ -30,10 +56,25 @@
       * { box-sizing: border-box; }
       input[type="checkbox"] { accent-color: #3949ab; }
 
-      /* top: 64px clears the ~50px app toolbar instead of burying its buttons */
-      #toast-container { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 2000; align-items: center; }
+      /* The toast strip (src/toast.ml). It is a popover=manual element, which Toast.show
+         opens: that puts it in the browser's top layer, the only place that paints above
+         the toplayer dialogs and their ::backdrop (no z-index does). So the rule first
+         undoes the UA [popover] box: inset, size, margin, border, padding, background,
+         colour, overflow.
+         - display: flex must stay unconditional. It overrides the UA display: none of a
+           closed popover, so toasts still show (by z-index) where the Popover API is
+           missing, and reopening the popover to raise it above a newer dialog does not
+           restart toast-in on the toasts already showing.
+         - A full-width strip with the toasts centred in it: left: 50% plus a translate
+           capped a toast at half the viewport width, four lines deep on a phone.
+         - pointer-events: none: the strip and the notices in it never take a tap meant for
+           what is under them (over a dialog, such a tap would also close it). Only an
+           error toast does, to be dismissed.
+         - top: 64px clears the ~50px app toolbar instead of burying its buttons. */
+      #toast-container { position: fixed; inset: 64px 0 auto 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2000; pointer-events: none; }
       @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
-      .toast { background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size: 0.95rem; max-width: calc(100vw - 24px); animation: toast-in 0.2s ease-out; }
+      .toast { background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.4); font-size: 0.95rem; max-width: calc(100vw - 24px); overflow-wrap: anywhere; animation: toast-in 0.2s ease-out; }
+      .toast-error { border-left: 4px solid #ef5350; pointer-events: auto; cursor: pointer; }
 
       .v-list { list-style: none; margin: 0; padding: 4px; background: #eceff1; border-radius: 6px; }
       .v-list-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,0.06); }
@@ -45,6 +86,25 @@
          without manual offsets (badge-style layers opt out with position: absolute) */
       .fa-layers { position: relative; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; vertical-align: middle; }
       .fa-layers > * { grid-area: 1/1; text-align: center; }
+
+      /* Before the app starts (the startup script at the end of <body>). Bonsai replaces
+         the #app element itself with the application root when it mounts, so these rules,
+         and whatever is inside #app, stop applying then. The spinner and its place match
+         the app's own loading screen (Ui.spinner_lg in a Ui.container), so the hand-over
+         does not jump. */
+      #app { padding: 16px; text-align: center; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      .boot-spinner { display: inline-block; border: 8px solid rgba(0,0,0,0.2); border-top-color: yellow; border-radius: 50%; width: 120px; height: 120px; animation: boot-spin 0.8s linear infinite; }
+      .boot-card { max-width: 760px; margin: 24px auto; padding: 20px 16px; background: #e0f7fa; }
+      .boot-card p { margin: 0 0 16px; }
+      .boot-card > :last-child { margin-bottom: 0; }
+      .boot-card button { font: inherit; font-weight: 500; padding: 8px 20px; border: 0; border-radius: 4px; background: #3949ab; color: #fff; cursor: pointer; }
+      @media (max-width: 599px) { #app { padding: 8px; } }
+      /* the OS "reduce motion" setting: no sliding toasts, a slow loader (as Ui.spinner_lg) */
+      @media (prefers-reduced-motion: reduce) {
+        .toast { animation: none; }
+        .boot-spinner { animation-duration: 2.4s; }
+      }
     </style>
 
     <!-- The Firebase v13 modular SDK is embedded directly into main.bc.js (vendored bundle
@@ -52,7 +112,65 @@
          preload or fetch from gstatic at runtime. -->
   </head>
   <body>
-    <div id="app"></div>
-    <script defer src="main.bc.js"></script>
+    <div id="app">
+      <noscript><div class="boot-card"><strong>Please enable JavaScript to continue.</strong></div></noscript>
+    </div>
+    <!-- Where src/toast.ml puts its toasts. Declared here, not created on demand, because
+         a live region is only announced reliably if it exists before its content changes. -->
+    <div id="toast-container" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
+    <script>
+      // Startup, until the app is mounted. ES5, so that it runs on any browser.
+      //
+      // The app needs the Popover API (every dialog and tooltip is a toplayer popover)
+      // and constructable stylesheets (ppx_css): Safari/iOS 17, Chrome/Edge 114, Firefox
+      // 125 or later. An older browser would show the first screens and then freeze at
+      // the first dialog, so it is told up front instead, and the bundle is not run.
+      //
+      // Otherwise this loads the bundle and, until Bonsai replaces #app with the
+      // application root, shows a spinner there, or why the app did not start: the
+      // bundle failed to load, threw while starting, or had still not mounted 5 s after
+      // the page finished loading. (Should it mount after all, it replaces the message.)
+      (function () {
+        var app = document.getElementById("app");
+        var supported =
+          typeof HTMLElement !== "undefined" &&
+          typeof HTMLElement.prototype.showPopover === "function" &&
+          typeof CSSStyleSheet !== "undefined" &&
+          "replaceSync" in CSSStyleSheet.prototype &&
+          "adoptedStyleSheets" in document;
+        function card(html) {
+          app.innerHTML = '<div class="boot-card" role="alert">' + html + "</div>";
+        }
+        if (!supported) {
+          card(
+            "<p>This browser is too old for Avalon.</p>" +
+            "<p>Please use Safari 17, Chrome 114, Edge 114, Firefox 125 or a later version " +
+            "(on an iPhone or iPad: iOS 17 or later).</p>");
+          return;
+        }
+        var spinner = document.createElement("div");
+        spinner.className = "boot-spinner";
+        spinner.setAttribute("role", "status");
+        spinner.setAttribute("aria-label", "Loading Avalon");
+        app.appendChild(spinner);
+        var failed = false;
+        function fail() {
+          if (failed || document.getElementById("app") !== app) return;
+          failed = true;
+          card(
+            "<p>Avalon failed to start. Check your connection, then reload the page.</p>" +
+            '<button type="button">Reload</button>');
+          app.querySelector("button").onclick = function () { location.reload(); };
+        }
+        window.addEventListener("error", function (event) {   // an uncaught exception
+          if (event.target === window) fail();
+        });
+        window.addEventListener("load", function () { setTimeout(fail, 5000); });
+        var bundle = document.createElement("script");
+        bundle.src = "main.bc.js";
+        bundle.onerror = fail;
+        document.body.appendChild(bundle);
+      })();
+    </script>
   </body>
 </html>

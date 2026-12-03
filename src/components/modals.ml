@@ -28,43 +28,34 @@ module Style =
 |}]
 
 let start_node ~close:_ =
-  div
-    ~attrs:[ Ui.overlay_card ]
-    [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ N.text "Game Started" ] ]
-    ; card_text
-        [ N.p
-            [ N.text "A new game has started. When you are ready, view your secret role."
-            ]
-        ; N.p
-            [ N.text
-                "You may also view your role anytime by clicking on your name in the \
-                 toolbar."
-            ]
-        ]
-    ; div
-        ~attrs:[ Ui.row; Ui.actions ]
-        [ btn
-            ~attrs:[ Ui.primary ]
-            ~on_click:
-              (eff (fun () ->
-                 State.set_modal No_modal;
-                 State.set_show_role_sheet true))
-            [ N.text "View Role" ]
+  dialog
+    ~title:[ N.h3 [ N.text "Game Started" ] ]
+    ~actions:
+      [ btn
+          ~attrs:[ Ui.primary ]
+          ~on_click:
+            (eff (fun () ->
+               State.set_modal No_modal;
+               State.set_show_role_sheet true))
+          [ N.text "View Role" ]
+      ]
+    [ N.p [ N.text "A new game has started. When you are ready, view your secret role." ]
+    ; N.p
+        [ N.text
+            "You may also view your role anytime by clicking on your name in the toolbar."
         ]
     ]
 ;;
 
 (* Defensive fallback for a dialog whose data is missing: without a body, the toplayer
    modal would still dim the page but show an invisible box with no way to close it. *)
+let close_button ~close = btn ~attrs:[ Ui.primary ] ~on_click:close [ N.text "Close" ]
+
 let fallback_node ~title ~message ~close =
-  div
-    ~attrs:[ Ui.overlay_card ]
-    [ card_title ~attrs:[ Ui.title_bar ] [ N.h3 [ N.text title ] ]
-    ; card_text [ N.p [ N.text message ] ]
-    ; div
-        ~attrs:[ Ui.row; Ui.actions ]
-        [ btn ~attrs:[ Ui.primary ] ~on_click:close [ N.text "Close" ] ]
-    ]
+  dialog
+    ~title:[ N.h3 [ N.text title ] ]
+    ~actions:[ close_button ~close ]
+    [ N.p [ N.text message ] ]
 ;;
 
 let mission_node (g : Game.t) ~close =
@@ -90,19 +81,15 @@ let mission_node (g : Game.t) ~close =
         ( N.div [ fa ~color:"#c62828" "fas" "fa-times-circle"; N.text " Mission Failed!" ]
         , Style.title_fail )
     in
-    div
-      ~attrs:[ Ui.overlay_card ]
-      [ card_title ~attrs:[ title_tint ] [ title ]
-      ; card_text
-          [ textf
-              "%s had %s failure %s"
-              (Util.join_with_and mission.team)
-              (if mission.num_fails > 0 then Int.to_string mission.num_fails else "no")
-              (if mission.num_fails = 1 then "vote." else "votes.")
-          ]
-      ; div
-          ~attrs:[ Ui.row; Ui.actions ]
-          [ btn ~attrs:[ Ui.primary ] ~on_click:close [ N.text "Close" ] ]
+    dialog
+      ~title_attrs:[ title_tint ]
+      ~title:[ title ]
+      ~actions:[ close_button ~close ]
+      [ textf
+          "%s had %s failure %s"
+          (Util.join_with_and mission.team)
+          (if mission.num_fails > 0 then Int.to_string mission.num_fails else "no")
+          (if mission.num_fails = 1 then "vote." else "votes.")
       ]
 ;;
 
@@ -179,8 +166,23 @@ let modals (local_ graph) : unit =
     | M.End_game -> Some (`End, m)
     | M.No_modal -> None
   in
+  (* as in the Vue client, the game-started and end-game dialogs are persistent: a stray
+     tap beside them must not skip the role reveal, or throw away the end-game summary,
+     which cannot be reopened (Esc and their own buttons still close them) *)
+  let persistent =
+    let%arr tag_and_model in
+    match tag_and_model with
+    | Some ((`Start | `End), _) -> true
+    | Some (`Mission, _) | None -> false
+  in
   Ui.modal
+    ~persistent
     tag_and_model
+    ~label:(fun (which, _) ->
+      match which with
+      | `Start -> "Game started"
+      | `Mission -> "Mission result"
+      | `End -> "Game over")
     ~on_close:(Bonsai.return (eff (fun () -> State.set_modal No_modal)))
     ~content:(fun (which, m) ~close ->
       match which, D.game m with

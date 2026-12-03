@@ -2,6 +2,6 @@
  (name avalon_core)
  (libraries core)
  (flags
-  (:standard -w +70 -warn-error +70))
+  (:standard -w +26+27+32..39+60+69+70 -warn-error +26+27+32..39+60+69+70))
  (preprocess
   (pps ppx_jane)))

@@ -2,11 +2,10 @@ open! Core
 open Types
 
 (** Derived game state, ported from the [Game] class in client/src/avalon.ts. Pure:
-    computed from {!Types.game_data} plus the role map. *)
+    computed from {!Types.game_data} alone. *)
 
 type t =
   { data : game_data
-  ; role_map : role String.Map.t
   ; num_players : int
   ; current_mission_idx : int
   ; current_mission : mission option
@@ -22,14 +21,23 @@ let state t = t.data.state
 let phase t = t.data.phase
 let players t = t.data.players
 let roles t = t.data.roles
+
+(* Vue's [Game.roleInfos]: the server stores the roles evil first (in the order it dealt
+   them); the Roles tab lists them in catalogue order. [stable_sort] keeps duplicates (two
+   LOYAL FOLLOWERs) together in a deterministic order. *)
+let role_infos t =
+  List.filter_map t.data.roles ~f:(Map.find Avalonlib.role_map)
+  |> List.stable_sort ~compare:(fun (a : role) (b : role) ->
+    Int.compare (Avalonlib.role_index a.name) (Avalonlib.role_index b.name))
+;;
+
 let missions t = t.data.missions
 let outcome t = t.data.outcome
 
-let create (data : game_data) ~role_map : t =
+let create (data : game_data) : t =
   match data.state with
   | Init ->
     { data
-    ; role_map
     ; num_players = 0
     ; current_mission_idx = -1
     ; current_mission = None
@@ -49,7 +57,6 @@ let create (data : game_data) ~role_map : t =
     if current_mission_idx < 0
     then
       { data
-      ; role_map
       ; num_players
       ; current_mission_idx
       ; current_mission = None
@@ -84,7 +91,6 @@ let create (data : game_data) ~role_map : t =
         | _ -> None
       in
       { data
-      ; role_map
       ; num_players
       ; current_mission_idx
       ; current_mission = Some current_mission
@@ -109,13 +115,3 @@ let last_proposal (t : t) : proposal option =
       ~f:(fun m ->
         List.find m.proposals ~f:(fun p -> equal_proposal_state p.state Approved))
 ;;
-
-let get_num_team (t : t) (team : team) : int =
-  List.count t.data.roles ~f:(fun r ->
-    match Map.find t.role_map r with
-    | Some role -> equal_team role.team team
-    | None -> false)
-;;
-
-let num_evil t = get_num_team t Evil
-let num_good t = get_num_team t Good

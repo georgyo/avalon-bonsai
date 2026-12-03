@@ -16,17 +16,28 @@ module Style =
     {|
   /* mission tabs keep a light-blue fill (Vuetify bg-light-blue-lighten-4) under the indicator */
   .tab_mission { background: #b3e5fc; border-radius: 0; }
+  /* keep the fill on hover: Ui's .tab:hover would replace it with a 4% black over the
+     indigo page (the doubled class outranks it whatever the stylesheet order) */
+  @media (hover: hover) {
+    .tab_mission.tab_mission:hover:not(:disabled) { background: #acdcf2; }
+  }
   .mission_panel { margin-top: 4px; }
   .bg_fail { background: #ffcdd2; }
   .bg_success { background: #c8e6c9; }
   .bg_pending { background: #eceff1; }
   .panel_header { font-size: 1rem; font-weight: 600; }
   .panel_detail { font-size: 0.8rem; color: rgba(0,0,0,0.6); margin-top: 2px; }
-  .status_chip { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; color: #fff; vertical-align: middle; margin-left: 4px; }
+  .status_chip { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; color: #fff; vertical-align: middle; }
   .chip_current { background: #3949ab; }
   .chip_success { background: #2e7d32; }
   .chip_fail { background: #c62828; }
-  .chip_pending { background: rgba(0,0,0,0.35); }
+  /* blue grey: muted beside the others, but white on it still reads (5.4:1; the 35%
+     black it replaces was 2.8:1 on the pending panel) */
+  .chip_pending { background: #546e7a; }
+  /* the mission icons, sized as in the Vue client, so that the team size on a pending
+     mission (0.55em of this) reads at a glance: about 14px, 19px on wider screens */
+  .mission_icon { font-size: 1.8em; }
+  @media (min-width: 600px) { .mission_icon { font-size: 2.5em; } }
   /* small red "needs two fails" dot in the upper-right of a mission icon
      (position: absolute opts out of the fa-layers centering grid) */
   .fails_dot { position: absolute; font-size: 0.5em; color: #c62828; left: auto; right: 6%; top: 4%; width: auto; }
@@ -81,7 +92,7 @@ let game_missions (local_ graph) =
         then [ spanc ~attrs:[ Style.fails_dot ] [ fa ~color:"red" "fas" "fa-circle" ] ]
         else []
       in
-      fa_layers (base @ dot)
+      fa_layers ~attrs:[ Style.mission_icon ] (base @ dot)
     in
     let panel idx (mission : mission) =
       let bg =
@@ -102,7 +113,9 @@ let game_missions (local_ graph) =
         in
         div
           ~attrs:[ Style.panel_header ]
-          [ textf "Mission %d" (idx + 1)
+          [ (* the separator is text, not a margin: the header reads "Mission 1: CURRENT"
+               to a screen reader and in a copy, as in the Vue client *)
+            textf "Mission %d: " (idx + 1)
           ; spanc ~attrs:[ Style.status_chip; chip ] [ N.text status ]
           ; (if mission.num_fails > 0
              then
@@ -138,8 +151,31 @@ let game_missions (local_ graph) =
       in
       card ~attrs:[ bg; Style.mission_panel ] [ card_text [ header; detail; log ] ]
     in
+    let tab_name idx (mission : mission) =
+      let current =
+        if idx = g.current_mission_idx && not (equal_phase (Game.phase g) Assassination)
+        then "current, "
+        else ""
+      in
+      sprintf
+        "Mission %d: %s%s"
+        (idx + 1)
+        current
+        (match mission.state with
+         | Success -> "succeeded"
+         | Fail -> "failed"
+         | M_pending ->
+           sprintf
+             "team of %d%s"
+             mission.team_size
+             (if mission.fails_required > 1
+              then sprintf ", %d fails required" mission.fails_required
+              else ""))
+    in
     let strip =
       tab_strip
+        ~label:"Missions"
+        ~aria_labels:(List.mapi missions ~f:tab_name)
         ~tab_attrs:[ Style.tab_mission ]
         ~active
         ~on_select:set_active

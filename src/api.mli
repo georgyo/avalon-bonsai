@@ -7,8 +7,8 @@ open! Core
     the parsed JSON response; [on_err] receives an error message. *)
 
 val login
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> string option
   -> unit
@@ -29,16 +29,16 @@ val create_lobby
   -> unit
 
 val leave_lobby
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> unit
   -> unit
 
 val kick_player
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string
@@ -46,8 +46,8 @@ val kick_player
   -> unit
 
 val cancel_game
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string
@@ -55,8 +55,8 @@ val cancel_game
   -> unit
 
 val vote_team
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string
@@ -67,8 +67,8 @@ val vote_team
   -> unit
 
 val start_game
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> player_list:string list
@@ -78,8 +78,8 @@ val start_game
   -> unit
 
 val propose_team
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string
@@ -90,8 +90,8 @@ val propose_team
   -> unit
 
 val do_mission
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string
@@ -102,8 +102,8 @@ val do_mission
   -> unit
 
 val assassinate
-  :  ?on_ok:(Ffi.any -> unit)
-  -> ?on_err:(string -> unit)
+  :  on_ok:(Ffi.any -> unit)
+  -> on_err:(string -> unit)
   -> auth:Firebase.Auth.t
   -> lobby:string
   -> name:string

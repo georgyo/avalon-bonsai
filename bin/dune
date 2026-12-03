@@ -1,3 +1,12 @@
+(env
+ ; Release builds run js_of_ocaml's optimizer to a fixpoint with more aggressive inlining
+ ; (--opt 3): a smaller bundle for a slower link. Dev builds keep the fast default. An
+ ; executable-level (js_of_ocaml (flags ...)) without :standard would discard this.
+ (release
+  (js_of_ocaml
+   (flags
+    (:standard --opt 3)))))
+
 (executable
  (name main)
  ; temporal_shim carries no modules; linking it embeds the vendored Temporal polyfill
@@ -11,16 +20,17 @@
   avalon_components
   temporal_shim)
  (flags
-  (:standard -w +70 -warn-error +70))
+  (:standard -w +26+27+32..39+60+69+70 -warn-error +26+27+32..39+60+69+70))
  (preprocess
   (pps ppx_jane js_of_ocaml-ppx bonsai.ppx_bonsai))
- (js_of_ocaml
-  (flags
-   (--effects cps)))
  (modes js))
 
+; the static files of web/, next to the bundle, so that _build/default/bin is the site
+
 (rule
- (target index.html)
- (deps ../web/index.html)
+ (targets index.html favicon.ico)
+ (deps ../web/index.html ../web/favicon.ico)
  (action
-  (copy %{deps} %{target})))
+  (progn
+   (copy ../web/index.html index.html)
+   (copy ../web/favicon.ico favicon.ico))))

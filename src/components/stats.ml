@@ -4,6 +4,7 @@ open Avalon_core
 open Types
 open Ui
 module N = Vdom.Node
+module A = Vdom.Attr
 
 (** Win/loss statistics table (shown on the lobby-select screen and the view-role sheet). *)
 
@@ -12,9 +13,9 @@ module Style =
   stylesheet
     {|
   .stats_wrap table { border-collapse: collapse; }
-  .stats_wrap td { text-align: right; padding: 2px 12px; }
+  .stats_wrap td, .stats_wrap th { text-align: right; padding: 2px 12px; }
   .stats_header { border-bottom: 2px solid; }
-  .stats_header td { font-weight: 500; color: rgba(0,0,0,0.6); }
+  .stats_header td, .stats_header th { font-weight: 500; color: rgba(0,0,0,0.6); }
 |}]
 
 let stats_display (stats : stats option) (global : stats option) =
@@ -25,33 +26,19 @@ let stats_display (stats : stats option) (global : stats option) =
   and good_wins = s.good_wins in
   let evil = games - good in
   let evil_wins = wins - good_wins in
-  let pct n d =
-    if d > 0
-    then sprintf "%d%%" (Float.to_int (100. *. Float.of_int n /. Float.of_int d))
-    else "\u{2014}"
-  in
+  let pct n d = Option.value (Stats_format.percent n d) ~default:"\u{2014}" in
+  (* header cells, so each number is read with its column and row *)
+  let row_header label = N.th ~attrs:[ A.create "scope" "row"; Ui.fw ] [ N.text label ] in
+  let col_header label = N.th ~attrs:[ A.create "scope" "col" ] [ N.text label ] in
   let row label a b c =
-    N.tr
-      [ N.td ~attrs:[ Ui.fw ] [ N.text label ]
-      ; N.td [ N.text a ]
-      ; N.td [ N.text b ]
-      ; N.td [ N.text c ]
-      ]
+    N.tr [ row_header label; N.td [ N.text a ]; N.td [ N.text b ]; N.td [ N.text c ] ]
   in
-  let playtime =
-    let secs = s.playtime_seconds in
-    let hours = Float.of_int secs /. 60. /. 60. in
-    if Float.(hours > 1.)
-    then sprintf "%.1f hours" hours
-    else if secs > 60
-    then sprintf "%d minutes" (secs / 60)
-    else "Less than a minute"
-  in
+  let playtime = Stats_format.playtime s.playtime_seconds in
   let global_rows =
     match global with
     | Some g when g.games > 0 ->
       [ N.tr
-          [ N.td ~attrs:[ Ui.fw ] [ N.text "All Users" ]
+          [ row_header "All Users"
           ; N.td [ N.text (pct g.good_wins g.games) ]
           ; N.td [ N.text (pct (g.games - g.good_wins) g.games) ]
           ; N.td []
@@ -64,11 +51,7 @@ let stats_display (stats : stats option) (global : stats option) =
       [ N.thead
           [ N.tr
               ~attrs:[ Style.stats_header ]
-              [ N.td []
-              ; N.td [ N.text "Good" ]
-              ; N.td [ N.text "Evil" ]
-              ; N.td [ N.text "Total" ]
-              ]
+              [ N.td []; col_header "Good"; col_header "Evil"; col_header "Total" ]
           ]
       ; N.tbody
           ([ row "Games" (Int.to_string good) (Int.to_string evil) (Int.to_string games)

@@ -5,7 +5,8 @@
   # nixpkgs — they live only in github.com/oxcaml/opam-repository. So we build hermetically
   # with opam-nix, resolving against those opam repos (opam's real solver handles the
   # `{post}` patch-guard disjunctions that defeat dune's own package manager). The compiler
-  # is built from source; expect a slow first build unless a binary cache is configured.
+  # is built from source; expect a slow first build unless a binary cache is configured
+  # (`nixConfig` below adds the one CI pushes to).
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     opam-nix = {
@@ -54,9 +55,8 @@
       oxcaml-opam,
     }:
     # x86_64-linux is the verified system. aarch64-linux is declared but not yet
-    # CI-verified (CI only builds x86_64-linux; a second cold OxCaml build would not fit
-    # the GitHub Actions cache). darwin would need separate work — add systems here once
-    # verified.
+    # CI-verified (CI only has an x86_64 runner, so nothing builds it or pushes it to the
+    # binary cache). darwin would need separate work — add systems here once verified.
     flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (
       system:
       let
@@ -222,15 +222,17 @@
         # would make `materializedDefsToScope` compare them against the repositories
         # package-defs.json was materialized against (recorded in it as
         # `__opam_nix_repos`). It false-positives across Nix implementations: opam-nix
-        # identifies a repository by its store path, and Determinate Nix (what CI installs,
-        # `determinate: true`) resolves these two inputs to different store paths than
-        # upstream Nix does locally, for byte-identical content — same `narHash` in
-        # flake.lock, different `<hash>-source`. Enabling it turned every CI build into
-        # "the materialized package definitions are stale" (run 30162609745). Re-enable
-        # with `{ inherit repos; }` once opam-nix identifies repositories by something
-        # implementation-independent. The file still records the identities; nothing reads
-        # them. Staleness is guarded by package-defs.lock instead — see the
-        # update-package-defs-lock flake app.
+        # identifies a repository by its store path, and Determinate Nix (which CI
+        # installed at the time, via DeterminateSystems/nix-installer-action) resolved these
+        # two inputs to different store paths than upstream Nix did locally, for
+        # byte-identical content — same `narHash` in flake.lock, different `<hash>-source`.
+        # Enabling it turned every CI build into "the materialized package definitions are
+        # stale" (run 30162609745). CI has since moved to upstream Nix
+        # (NixOS/nix-installer-action), but the check would still false-positive for anyone
+        # evaluating with Determinate Nix. Re-enable with `{ inherit repos; }` once opam-nix
+        # identifies repositories by something implementation-independent. The file still
+        # records the identities; nothing reads them. Staleness is guarded by
+        # package-defs.lock instead — see the update-package-defs-lock flake app.
         scope = (on.materializedDefsToScope { } ./package-defs.json).overrideScope overlay;
 
         # opam 2.1's `x-subpath` field builds a package from a subdirectory of its source
@@ -289,6 +291,10 @@
           ppx_inline_test
         ];
 
+        # Every store path the build depends on, so that the install can collect the
+        # licence files those packages ship (see extjs/third-party-notices.sh).
+        licenseClosure = pkgs.closureInfo { rootPaths = deps; };
+
         avalon-bonsai = pkgs.stdenv.mkDerivation {
           pname = "avalon-bonsai";
           version = "0.1.0";
@@ -300,6 +306,18 @@
             export HOME=$TMPDIR
             export DUNE_CACHE=disabled
             dune build --profile release bin/main.bc.js bin/index.html
+            # bin/dune links in js_of_ocaml's default direct style (no --effects), which
+            # compiles every effect primitive to a stub that raises this Failure at
+            # runtime. Whole-program dead-code elimination drops the stub's message from
+            # the release bundle unless some linked code can reach it, so its presence
+            # means a dependency started using OCaml effect handlers. Only valid on the
+            # release bundle (the dev bundle always carries the string), and it keys on
+            # a jsoo runtime message: if jsoo rewords it, this passes silently.
+            if grep -qF 'Effect handlers are not supported' _build/default/bin/main.bc.js; then
+              echo 'main.bc.js can reach an OCaml effect handler, which the direct-style' >&2
+              echo 'build does not support: add --effects cps to the jsoo flags in bin/dune.' >&2
+              exit 1
+            fi
             runHook postBuild
           '';
 
@@ -307,25 +325,128 @@
           checkPhase = ''
             runHook preCheck
             dune runtest test
+            # Dev-profile type-check of every library and executable. The release build
+            # above leaves ordinary warnings (non-exhaustive matches, …; the dune files
+            # make only 70 and the unused-code set fatal in every profile) non-fatal,
+            # while the plain `dune build` developers run makes them errors, so
+            # without this a warning can land on master and break everyone's dev build.
+            # Must stay `@check`: a bare `dune build` here would overwrite
+            # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
+            dune build @check
             runHook postCheck
           '';
 
           # The product is the static client bundle: the JS plus everything in web/
-          # (index.html today — bin/index.html is copied from web/index.html by a dune
-          # rule — and any assets added later).
+          # (index.html and favicon.ico, which the rule in bin/dune also copies into
+          # _build/default/bin; a new web/ asset must be added to that rule too, or it
+          # ships on Pages but 404s under tests/e2e/serve.cjs).
           installPhase = ''
             runHook preInstall
+            # The dev-profile commands in checkPhase share _build with the release build.
+            # They do not rebuild the bundle today; refuse to ship it if that ever changes
+            # (release is ~2 MB, dev is over 50 MB).
+            size=$(stat -c %s _build/default/bin/main.bc.js)
+            if [ "$size" -ge 10000000 ]; then
+              echo "main.bc.js is $size bytes: that is not the release bundle" >&2
+              exit 1
+            fi
             mkdir -p $out
             cp _build/default/bin/main.bc.js $out/main.bc.js
             cp -r web/. $out/
             runHook postInstall
           '';
+
+          # main.bc.js contains a lot of third-party code and none of its licence notices
+          # (js_of_ocaml strips comments). Ship them beside it: this writes
+          # $out/THIRD_PARTY_NOTICES.txt from the committed notices of the vendored JS
+          # bundles and every licence file the OCaml dependency closure installs, and
+          # prepends a one-line pointer to main.bc.js. It fails the build if a notice it
+          # expects is missing.
+          postInstall = ''
+            bash extjs/third-party-notices.sh ${licenseClosure}/store-paths $out
+          '';
+
+          # Nothing above parses or loads the bundle, and js_of_ocaml can print an
+          # embedded shim into invalid JavaScript while exiting 0 — the page is then
+          # blank. So syntax-check the installed file (the exact one CI deploys) and
+          # load it in Node far enough to see both embedded shims run; see
+          # tests/smoke/bundle.cjs. Needs no network.
+          doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.nodejs ];
+          installCheckPhase = ''
+            runHook preInstallCheck
+            node --check $out/main.bc.js
+            node tests/smoke/bundle.cjs $out/main.bc.js
+            runHook postInstallCheck
+          '';
         };
+
+        # The scene harness (harness/): the real UI mounted on fabricated models, which
+        # tests/e2e/fixture.cjs walks through. A test tool, never part of the deployed site.
+        harness = pkgs.stdenv.mkDerivation {
+          pname = "avalon-bonsai-harness";
+          inherit (avalon-bonsai) version src buildInputs;
+          buildPhase = ''
+            runHook preBuild
+            export HOME=$TMPDIR
+            export DUNE_CACHE=disabled
+            dune build --profile release harness/main.bc.js harness/index.html
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            mkdir -p $out
+            cp _build/default/harness/main.bc.js _build/default/harness/index.html $out/
+            runHook postInstall
+          '';
+        };
+
+        # The hermetic browser suites (tests/e2e/README.md): fixture.cjs on the harness and
+        # offline.cjs on the bundle that gets deployed, in Chromium and in WebKit. WebKit is
+        # the engine that, like Safari, has no native Temporal, so it is what runs the
+        # bundled polyfill. nixpkgs' playwright-driver is the playwright-core package, and
+        # playwright-driver.browsers the browser builds that version drives. The build
+        # sandbox has no network, on top of the suites' own guards.
+        e2e =
+          pkgs.runCommand "avalon-bonsai-e2e"
+            {
+              nativeBuildInputs = [ pkgs.nodejs ];
+              PLAYWRIGHT = pkgs.playwright-driver;
+              PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+              PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+              HARNESS_DIR = harness;
+              BUNDLE_DIR = avalon-bonsai;
+              # The sandbox has no fonts: without any, text has no size, and Playwright
+              # takes it for hidden. Roboto is the face index.html loads from Google Fonts
+              # (stubbed out in these runs); DejaVu covers the glyphs it lacks. With DejaVu
+              # alone, WebKit gives some inline text a zero-height box.
+              FONTCONFIG_FILE = pkgs.makeFontsConf {
+                fontDirectories = [
+                  pkgs.roboto
+                  pkgs.dejavu_fonts
+                ];
+              };
+              # WebKit (WPE) cannot start without an EGL display, and the sandbox has no
+              # GPU: point libglvnd at Mesa, which renders in software.
+              __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+              LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
+              GBM_BACKENDS_PATH = "${pkgs.mesa}/lib/gbm";
+              LIBGL_ALWAYS_SOFTWARE = "1";
+            }
+            ''
+              export HOME=$TMPDIR
+              for engine in chromium webkit; do
+                BROWSER=$engine node ${self}/tests/e2e/fixture.cjs
+                BROWSER=$engine node ${self}/tests/e2e/offline.cjs
+              done
+              touch $out
+            '';
       in
       {
         packages = {
           default = avalon-bonsai;
           avalon-bonsai = avalon-bonsai;
+          inherit harness;
 
           # A git source whose fragment is a branch rather than an explicit sha1 cannot be
           # fetched in pure evaluation mode, which would defeat materialization. This
@@ -364,8 +485,13 @@
           };
         };
 
-        # `nix flake check` builds the bundle and runs the unit tests.
-        checks.default = avalon-bonsai;
+        # `nix flake check` builds the bundle, runs the unit tests, type-checks every
+        # library and executable in the dev profile, and smoke-loads the bundle in Node
+        # (default); then runs the hermetic browser suites against it (e2e).
+        checks = {
+          default = avalon-bonsai;
+          inherit e2e;
+        };
 
         devShells.default = pkgs.mkShell {
           inputsFrom = [ avalon-bonsai ];

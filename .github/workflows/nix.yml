@@ -1,15 +1,25 @@
 name: Nix
 
+# Every action is pinned to a full commit SHA, with the release it corresponds to noted
+# alongside; Dependabot bumps the pins (it cannot track a branch or a moving major tag).
+
 on:
   push:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
 
-# Cancel superseded runs on the same ref — a cold OxCaml build is too expensive to waste.
+# Cancel superseded pull-request runs — a cold OxCaml build is too expensive to waste. A
+# run on master is never cancelled mid-flight, because it deploys to Pages: a newer push
+# waits for it, and only a run that is still pending gets replaced by a newer one.
 concurrency:
   group: nix-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege by default: a job that needs more (nix-build, deploy-pages) declares its
+# own block, which replaces this one entirely.
+permissions:
+  contents: read
 
 jobs:
   # Fast drift checks that gate the expensive build: committed generated files must match
@@ -19,6 +29,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The steps below run esbuild and babel from the shim dependency trees (their
+          # install scripts are off, see each shim's .npmrc, but the build still executes
+          # that code). Nothing in this job pushes, so do not leave the token in
+          # .git/config for it to find.
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -44,16 +60,36 @@ jobs:
           npm run build
           git diff --exit-code ../vendor/temporal-shim.js
 
+      - name: Verify the shim exports and the generated licence notices
+        # Two more checks on what the two steps above just rebuilt:
+        # - The OCaml bindings dispatch by name (Internal.call "signOut"), so a binding
+        #   without a matching export in entry.mjs compiles and only fails when that path
+        #   first runs. check-exports.cjs compares the two lists.
+        # - Each shim build also regenerates vendor/*-shim.LICENSES.txt, the third-party
+        #   notices that ship with the bundle. They are committed too, so anything modified
+        #   or untracked under vendor/ means they were not re-committed with the bundle.
+        run: |
+          (cd extjs/firebase/shim && npm run check)
+          if [ -n "$(git status --porcelain extjs/firebase/vendor extjs/temporal/vendor)" ]; then
+            git status --short extjs/firebase/vendor extjs/temporal/vendor
+            git diff extjs/firebase/vendor extjs/temporal/vendor
+            exit 1
+          fi
+
   nix-build:
     needs: drift-checks
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
+      contents: read
+      # niks3-action exchanges a GitHub OIDC token for push access to the binary cache.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: NixOS/nix-installer-action@main
-      - uses: Mic92/niks3-action@v1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
+      - uses: Mic92/niks3-action@53fc4d8be8e7f3693e1a6be91eede40590b0d1d2 # v1.12.0
         with:
           server-url: https://niks3.fu.io
 
@@ -78,14 +114,25 @@ jobs:
           nix fmt
           git diff --exit-code
 
-      - name: Build the flake (client bundle + avalon_core unit tests)
-        # doCheck = true in the derivation runs `dune runtest test`, so this builds and tests.
+      - name: Build the flake (client bundle, unit tests, dev-profile check, bundle smoke test)
+        # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
+        # `dune build @check`, so this builds, tests, and holds the JS layers to the
+        # warnings-as-errors a plain `dune build` applies (the release build makes only
+        # warning 70 and the unused-code set fatal).
+        # doInstallCheck = true then syntax-checks the installed main.bc.js and loads it in
+        # Node (tests/smoke/bundle.cjs), so a bundle that does not parse, or whose embedded
+        # shims did not survive js_of_ocaml, fails here and never reaches deploy-pages.
         run: nix build --print-build-logs .#default
 
       - name: Stage the client bundle
+        # Recursive, like the flake's installPhase (`cp -r web/. $out/`): a plain
+        # `cp result/*` fails on the first subdirectory added under web/. The store tree
+        # is read-only, so make the copy writable. Dotfiles are copied too, but both
+        # uploads below skip hidden files unless given `include-hidden-files: true`.
         run: |
           mkdir -p dist
-          cp -L result/* dist/
+          cp -rL result/. dist/
+          chmod -R u+w dist
 
       - name: Upload the client bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,12 +146,36 @@ jobs:
         with:
           path: dist/
 
+  # The hermetic browser suites (tests/e2e/README.md) against the bundle nix-build made:
+  # fixture.cjs on the scene harness and offline.cjs on the deployed bundle, in Chromium
+  # and in WebKit — the engine that, like Safari, has no native Temporal and so runs the
+  # bundled polyfill. The `e2e` flake check builds the harness and runs both suites in the
+  # build sandbox, which has no network.
+  e2e:
+    needs: nix-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
+      - uses: Mic92/niks3-action@53fc4d8be8e7f3693e1a6be91eede40590b0d1d2 # v1.12.0
+        with:
+          server-url: https://niks3.fu.io
+          # Only to read the binary cache: the bundle nix-build pushed, and the toolchain
+          # the harness build needs. Nothing is pushed, so the job needs no id-token.
+          skip-push: 'true'
+
+      - name: Run the hermetic browser suites
+        run: nix build --print-build-logs .#checks.x86_64-linux.e2e
+
   # Publishes the bundle to GitHub Pages at https://ocaml.avalon.onl (the custom domain
   # is set in the repo's Pages settings, not here; the API allows that origin via CORS —
   # see georgyo/nix-conf hosts/hydra/containers/avalon/default.nix).
   deploy-pages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: nix-build
+    needs: [nix-build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

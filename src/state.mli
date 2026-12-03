@@ -5,7 +5,8 @@ open Types
 (** The application store: an immutable {!Model.t} snapshot in a single
     [Bonsai.Expert.Var], updated imperatively by the Firebase listeners, plus the derived
     predicates and the UI-invoked actions. Internals (the Var, the Firebase subscription
-    bookkeeping, the transition logic) are private. *)
+    bookkeeping) are private; what a new lobby snapshot means for the players is decided
+    by the pure {!Avalon_core.Transition}, which this module only acts on. *)
 
 module Model : sig
   type modal =
@@ -13,7 +14,6 @@ module Model : sig
     | Start_game
     | Mission_result
     | End_game
-  [@@deriving equal]
 
   type lobby =
     { name : string
@@ -25,8 +25,12 @@ module Model : sig
 
   type t =
     { auth_initialized : bool
-    ; connection_error : string option
+    ; problems : Session.Problem.set
+    (** What stands between the player and a live screen; see {!Derived.problem}. *)
     ; confirming_email_error : string option
+    ; ignored_email_link : string option
+    (** The email of a sign-in link that was opened while somebody else was signed in, and
+        so not used. *)
     ; user : user_data option
     ; lobby : lobby option
     ; global_stats : stats option
@@ -42,6 +46,10 @@ module Derived : sig
   open Model
 
   val user_name : t -> string
+
+  (** The connection problem to show instead of the app, if one stands. *)
+  val problem : t -> Session.Problem.t option
+
   val is_in_lobby : t -> bool
   val initialized : t -> bool
   val is_logged_in : t -> bool
@@ -50,6 +58,14 @@ module Derived : sig
   val game : t -> Game.t option
   val role : t -> role_doc option
   val is_game_in_progress : t -> bool
+
+  (** The browser-tab title for the screen the model puts up, or [None] to leave the title
+      as it is; see {!Avalon_core.Session.document_title}. *)
+  val document_title : t -> string option
+
+  (** The ways off the connection-problem screen, or else the loading screen, besides
+      reloading; see {!Avalon_core.Session.ways_out}. *)
+  val ways_out : t -> Session.way_out list
 end
 
 (** The current model snapshot. *)
@@ -85,7 +101,16 @@ val join_lobby
   -> unit
   -> unit
 
-val leave_lobby : unit -> unit
+(** Leave [lobby], by default the one subscribed to. [on_ok] runs once the server has
+    answered and the player has been taken out of the lobby; [on_err] (by default an error
+    toast) gets the server's message. *)
+val leave_lobby
+  :  ?on_ok:(unit -> unit)
+  -> ?on_err:(string -> unit)
+  -> ?lobby:string
+  -> unit
+  -> unit
+
 val kick_player : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val cancel_game : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> unit -> unit
 val vote_team : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit
@@ -106,8 +131,39 @@ val propose_team
 val do_mission : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> bool -> unit
 val assassinate : ?on_ok:(unit -> unit) -> ?on_err:(string -> unit) -> string -> unit
 val logout : unit -> unit
-val sign_in_anonymously : ?on_err:(string -> unit) -> unit -> unit
+
+val sign_in_anonymously
+  :  ?on_ok:(unit -> unit)
+  -> ?on_err:(string -> unit)
+  -> unit
+  -> unit
+
+(** Take down the error of a refused sign-in link (see [Model.confirming_email_error]), as
+    a new sign-in attempt starts. *)
+val clear_confirming_email_error : unit -> unit
+
+(** Take down the notice of a sign-in link left unused (see [Model.ignored_email_link]). *)
+val dismiss_ignored_email_link : unit -> unit
+
 val toggle_role : name:string -> selected:bool -> unit
 val set_modal : Model.modal -> unit
 val set_show_role_sheet : bool -> unit
 val set_player_list : string list -> unit
+
+(** Swap the player [name] with their neighbour in the seating order (see
+    {!Avalon_core.Util.move_adjacent}); nothing if they are no longer seated. *)
+val move_player : name:string -> dir:[ `Up | `Down ] -> unit
+
+(** Test-only seam for the offline scene harness ([harness/], see tests/e2e/README.md),
+    which mounts the real UI on fabricated models instead of Firebase snapshots. Nothing
+    in the application may use it: outside a test the model is written only by the
+    listeners and actions above. *)
+module For_testing : sig
+  (** The model at startup, before any Firebase callback: the base every fabricated model
+      is derived from, so fixtures pick up the default role selection and any field added
+      to {!Model.t} later. *)
+  val initial : Model.t
+
+  (** Replace the whole model, exactly as a snapshot listener does. *)
+  val set_model : Model.t -> unit
+end

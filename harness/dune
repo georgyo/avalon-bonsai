@@ -1,0 +1,34 @@
+; The offline scene harness: the real UI (avalon_components) mounted on fabricated models,
+; with the Firebase SDK and fetch replaced by fakes. A test tool only: it is a separate
+; executable, so nothing here reaches bin/main.bc.js, and it is not part of the deployed
+; site. See tests/e2e/README.md.
+;
+; The executable is named main and index.html is the production page copied verbatim, so
+; the harness is served exactly like the app: _build/default/harness/{index.html,main.bc.js}.
+; Keep the libraries and js_of_ocaml flags in step with bin/dune.
+
+(executable
+ (name main)
+ (libraries
+  core
+  bonsai
+  bonsai_web
+  virtual_dom
+  js_of_ocaml
+  avalon_core
+  avalon
+  avalon_components
+  temporal_shim)
+ (flags
+  (:standard -w +26+27+32..39+60+69+70 -warn-error +26+27+32..39+60+69+70))
+ (preprocess
+  (pps ppx_jane js_of_ocaml-ppx))
+ (js_of_ocaml
+  (javascript_files fake_backend.js))
+ (modes js))
+
+(rule
+ (target index.html)
+ (deps ../web/index.html)
+ (action
+  (copy %{deps} %{target})))

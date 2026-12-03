@@ -43,10 +43,12 @@ let on_auth_state_changed (auth : t) (cb : User.t option -> unit) : unit -> unit
   fun () -> ignore (Js.Unsafe.fun_call unsub [||] : Internal.any)
 ;;
 
-let sign_in_anonymously (auth : t) ~(on_err : Error.t -> unit) : unit =
+let sign_in_anonymously (auth : t) ~(on_ok : unit -> unit) ~(on_err : Error.t -> unit)
+  : unit
+  =
   Internal.promise_then
     (Internal.call "signInAnonymously" [| inject auth |])
-    ~on_ok:(fun _ -> ())
+    ~on_ok:(fun _ -> on_ok ())
     ~on_err:(fun e -> on_err (Error.of_any e))
 ;;
 
