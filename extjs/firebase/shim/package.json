@@ -4,7 +4,7 @@
   "private": true,
   "description": "Vendored Firebase v13 modular bundle for the avalon-bonsai client (populates globalThis.__fb; embedded into main.bc.js via extjs/firebase/dune).",
   "dependencies": {
-    "firebase": "13.2.0"
+    "firebase": "13.4.0"
   },
   "devDependencies": {
     "@babel/cli": "^8.1.0",
