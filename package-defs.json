@@ -603,65 +603,6 @@
       "   val get_no_check : t -> int",
       ""
     ],
-    "198af5e249-zarith+src+q.ml.patch": [
-      "--- a/q.ml",
-      "+++ b/q.ml",
-      "@@ -17,8 +17,8 @@",
-      "  *)",
-      " ",
-      " type t = {",
-      "-    num: Z.t; (** Numerator. *)",
-      "-    den: Z.t; (** Denominator, >= 0 *)",
-      "+    num: Z.t @@ global; (** Numerator. *)",
-      "+    den: Z.t @@ global; (** Denominator, >= 0 *)",
-      "   }",
-      " (* Type of rationals.",
-      "    Invariants:",
-      "@@ -104,7 +104,7 @@ type kind =",
-      "   | UNDEF  (* 0/0 *)",
-      "   | NZERO  (* non-special, non-0 *)",
-      " ",
-      "-let classify n =",
-      "+let classify (n @ local) =",
-      "   if n.den == Z.zero then",
-      "     match Z.sign n.num with",
-      "     | 1  -> INF",
-      "@@ -127,10 +127,12 @@ let sign x = Z.sign x.num",
-      "    sign -inf = -1",
-      " *)",
-      " ",
-      "-let equal x y =",
-      "+let equal__local (x @ local) (y @ local) =",
-      "   (Z.equal x.num y.num) && (Z.equal x.den y.den) && (classify x <> UNDEF)",
-      " ",
-      "-let compare x y =",
-      "+let equal x y = equal__local x y",
-      "+",
-      "+let compare__local (x @ local) (y @ local) =",
-      "   match classify x, classify y with",
-      "   | UNDEF,UNDEF | INF,INF | MINF,MINF -> 0",
-      "   | UNDEF,_ -> -1",
-      "@@ -147,6 +149,8 @@ let compare x y =",
-      "         (Z.mul x.num y.den)",
-      "         (Z.mul y.num x.den)",
-      " ",
-      "+let compare x y = compare__local x y",
-      "+",
-      " let min a b = if compare a b <= 0 then a else b",
-      " let max a b = if compare a b >= 0 then a else b",
-      " ",
-      "@@ -299,8 +303,7 @@ let neg x =",
-      "    neg -inf = inf",
-      "  *)",
-      " ",
-      "-let abs x =",
-      "-  mk (Z.abs x.num) x.den",
-      "+let abs x = if Z.sign x.num >= 0 then x else mk (Z.abs x.num) x.den",
-      " (* abs undef = undef",
-      "    abs inf = abs -inf = inf",
-      "  *)",
-      ""
-    ],
     "1992443203-ppxlib+src+ast_pattern.mli.patch": [
       "--- a/src/ast_pattern.mli",
       "+++ b/src/ast_pattern.mli",
@@ -11381,6 +11322,110 @@
       "+module View = View",
       ""
     ],
+    "7408b28cf6-zarith+src+q.mli.patch": [
+      "--- a/q.mli",
+      "+++ b/q.mli",
+      "@@ -1,3 +1,4 @@",
+      "+@@portable",
+      " (**",
+      "    Rationals.",
+      " ",
+      "@@ -21,9 +22,9 @@",
+      " ",
+      " (** {1 Types} *)",
+      " ",
+      "-type t = {",
+      "-    num: Z.t; (** Numerator. *)",
+      "-    den: Z.t; (** Denominator, >= 0 *)",
+      "+type t : immutable_data = {",
+      "+    num: Z.t @@ global; (** Numerator. *)",
+      "+    den: Z.t @@ global; (** Denominator, >= 0 *)",
+      "   }",
+      " (** A rational is represented as a pair numerator/denominator, reduced to",
+      "     have a non-negative denominator and no common factor.",
+      "@@ -99,7 +100,7 @@",
+      "     whether the numerator and/or denominator is null.",
+      "  *)",
+      " ",
+      "-val classify: t -> kind",
+      "+val classify: t @ local -> kind",
+      " (** Determines the kind of a rational. *)",
+      " ",
+      " val is_real: t -> bool",
+      "@@ -110,7 +111,7 @@",
+      "     negative (including -inf), and 0 if it is null or undefined.",
+      "  *)",
+      " ",
+      "-val compare: t -> t -> int",
+      "+val compare: t @ local -> t @ local -> int",
+      " (** [compare x y] compares [x] to [y] and returns 1 if [x] is strictly",
+      "     greater that [y], -1 if it is strictly smaller, and 0 if they are",
+      "     equal.",
+      "@@ -124,7 +125,7 @@",
+      "     the ordering of rationals.",
+      "  *)",
+      " ",
+      "-val equal: t -> t -> bool",
+      "+val equal: t @ local -> t @ local -> bool",
+      " (** Equality testing.",
+      "     Unlike [compare], this follows IEEE semantics: [undef] <> [undef].",
+      "  *)",
+      "@@ -135,16 +136,16 @@",
+      " val max: t -> t -> t",
+      " (** Returns the largest of its arguments. *)",
+      " ",
+      "-val leq: t -> t -> bool",
+      "+val leq: t @ local -> t @ local -> bool",
+      " (** Less than or equal. [leq undef undef] returns false. *)",
+      " ",
+      "-val geq: t -> t -> bool",
+      "+val geq: t @ local -> t @ local -> bool",
+      " (** Greater than or equal. [leq undef undef] returns false. *)",
+      " ",
+      "-val lt: t -> t -> bool",
+      "+val lt: t @ local -> t @ local -> bool",
+      " (** Less than (not equal). *)",
+      " ",
+      "-val gt: t -> t -> bool",
+      "+val gt: t @ local -> t @ local -> bool",
+      " (** Greater than (not equal). *)",
+      " ",
+      " ",
+      "@@ -273,26 +274,26 @@",
+      " val (///): Z.t -> Z.t -> t",
+      " (** Creates a rational from two [Z.t]. *)",
+      " ",
+      "-val (=): t -> t -> bool",
+      "+val (=): t @ local -> t @ local -> bool",
+      " (** Same as [equal].",
+      "     @since 1.8 *)",
+      " ",
+      "-val (<): t -> t -> bool",
+      "+val (<): t @ local -> t @ local -> bool",
+      " (** Same as [lt].",
+      "     @since 1.8 *)",
+      " ",
+      "-val (>): t -> t -> bool",
+      "+val (>): t @ local -> t @ local -> bool",
+      " (** Same as [gt].",
+      "     @since 1.8 *)",
+      " ",
+      "-val (<=): t -> t -> bool",
+      "+val (<=): t @ local -> t @ local -> bool",
+      " (** Same as [leq].",
+      "     @since 1.8 *)",
+      " ",
+      "-val (>=): t -> t -> bool",
+      "+val (>=): t @ local -> t @ local -> bool",
+      " (** Same as [geq].",
+      "     @since 1.8 *)",
+      " ",
+      "-val (<>): t -> t -> bool",
+      "+val (<>): t @ local -> t @ local -> bool",
+      " (** [a <> b] is equivalent to [not (equal a b)].",
+      "     @since 1.8 *)",
+      ""
+    ],
     "747a3001ac-faraday-0.patch": [
       "diff --git a/lib/faraday.ml b/lib/faraday.ml",
       "--- a/lib/faraday.ml",
@@ -11834,30 +11879,6 @@
       "     type t = int * (int * int) list",
       " ",
       "     let compare (i, u) (j, v) =",
-      ""
-    ],
-    "7b6129d76d-zarith+src+caml_z.c.patch": [
-      "--- a/caml_z.c",
-      "+++ b/caml_z.c",
-      "@@ -3049,15 +3049,16 @@ CAMLprim value ml_z_kronecker(value a, v",
-      " CAMLprim value ml_z_remove(value a, value b)",
-      " {",
-      "   CAMLparam2(a,b);",
-      "-  CAMLlocal1(r);",
-      "+  CAMLlocal2(r,tmp);",
-      "   mpz_t ma, mb, mr;",
-      "   int i;",
-      "   ml_z_mpz_init_set_z(ma, a);",
-      "   ml_z_mpz_init_set_z(mb, b);",
-      "   mpz_init(mr);",
-      "   i = mpz_remove(mr, ma, mb);",
-      "+  tmp = ml_z_from_mpz(mr);",
-      "   r = caml_alloc_small(2, 0);",
-      "-  Field(r,0) = ml_z_from_mpz(mr);",
-      "+  Field(r,0) = tmp;",
-      "   Field(r,1) = Val_int(i);",
-      "   mpz_clear(ma);",
-      "   mpz_clear(mb);",
       ""
     ],
     "7ca07dabd2-notty-ctrl_backspace.patch": [
@@ -14224,364 +14245,6 @@
       "                  ))",
       "               (Mod.structure (M.stri \"let loc = Loc.loc\" :: items true))));",
       "     ]",
-      ""
-    ],
-    "b069041c8d-zarith+src+z.ml.patch": [
-      "--- a/z.ml",
-      "+++ b/z.ml",
-      "@@ -16,53 +16,53 @@",
-      " ",
-      "  *)",
-      " ",
-      "-type t",
-      "+type t : immutable_data",
-      " ",
-      " exception Overflow",
-      " ",
-      "-external init: unit -> unit = \"ml_z_init\"",
-      "+external init: unit -> unit @@ portable = \"ml_z_init\"",
-      " let _ = init ()",
-      " ",
-      "-let _ = Callback.register_exception \"ml_z_overflow\" Overflow",
-      "+let _ = Callback.Safe.register_exception \"ml_z_overflow\" Overflow",
-      " ",
-      "-external is_small_int: t -> bool = \"%obj_is_int\"",
-      "-external unsafe_to_int: t -> int = \"%identity\"",
-      "-external of_int: int -> t = \"%identity\"",
-      "+external is_small_int: t -> bool @@ portable = \"%obj_is_int\"",
-      "+external unsafe_to_int: t -> int @@ portable = \"%identity\"",
-      "+external of_int: int -> t @@ portable = \"%identity\"",
-      " ",
-      "-external c_neg: t -> t = \"ml_z_neg\"",
-      "+external c_neg: t -> t @@ portable = \"ml_z_neg\"",
-      " ",
-      " let neg x =",
-      "   if is_small_int x && unsafe_to_int x <> min_int",
-      "   then of_int (- unsafe_to_int x)",
-      "   else c_neg x",
-      " ",
-      "-external c_add: t -> t -> t = \"ml_z_add\"",
-      "+external c_add: t -> t -> t @@ portable = \"ml_z_add\"",
-      " ",
-      " let add x y =",
-      "   if is_small_int x && is_small_int y then begin",
-      "     let z = unsafe_to_int x + unsafe_to_int y in",
-      "     (* Overflow check -- Hacker's Delight, section 2.12 *)",
-      "-    if (z lxor unsafe_to_int x) land (z lxor unsafe_to_int y) >= 0 ",
-      "+    if (z lxor unsafe_to_int x) land (z lxor unsafe_to_int y) >= 0",
-      "     then of_int z",
-      "     else c_add x y",
-      "   end else",
-      "     c_add x y",
-      " ",
-      "-external c_sub: t -> t -> t = \"ml_z_sub\"",
-      "+external c_sub: t -> t -> t @@ portable = \"ml_z_sub\"",
-      " ",
-      " let sub x y =",
-      "   if is_small_int x && is_small_int y then begin",
-      "     let z = unsafe_to_int x - unsafe_to_int y in",
-      "     (* Overflow check -- Hacker's Delight, section 2.12 *)",
-      "     if (unsafe_to_int x lxor unsafe_to_int y)",
-      "-       land (z lxor unsafe_to_int x) >= 0 ",
-      "+       land (z lxor unsafe_to_int x) >= 0",
-      "     then of_int z",
-      "     else c_sub x y",
-      "   end else",
-      "     c_sub x y",
-      " ",
-      "-external mul_overflows: int -> int -> bool = \"ml_z_mul_overflows\" [@@noalloc]",
-      "-external c_mul: t -> t -> t = \"ml_z_mul\"",
-      "+external mul_overflows: int -> int -> bool @@ portable = \"ml_z_mul_overflows\" [@@noalloc]",
-      "+external c_mul: t -> t -> t @@ portable = \"ml_z_mul\"",
-      " ",
-      " let mul x y =",
-      "   if is_small_int x && is_small_int y",
-      "@@ -70,7 +70,7 @@ let mul x y =",
-      "   then of_int (unsafe_to_int x * unsafe_to_int y)",
-      "   else c_mul x y",
-      " ",
-      "-external c_div: t -> t -> t = \"ml_z_div\"",
-      "+external c_div: t -> t -> t @@ portable = \"ml_z_div\"",
-      " ",
-      " let div x y =",
-      "   if is_small_int y then",
-      "@@ -83,10 +83,10 @@ let div x y =",
-      "   else",
-      "     c_div x y",
-      " ",
-      "-external cdiv: t -> t -> t = \"ml_z_cdiv\"",
-      "-external fdiv: t -> t -> t = \"ml_z_fdiv\"",
-      "+external cdiv: t -> t -> t @@ portable = \"ml_z_cdiv\"",
-      "+external fdiv: t -> t -> t @@ portable = \"ml_z_fdiv\"",
-      " ",
-      "-external c_rem: t -> t -> t = \"ml_z_rem\"",
-      "+external c_rem: t -> t -> t @@ portable = \"ml_z_rem\"",
-      " ",
-      " let rem x y =",
-      "   if is_small_int y then",
-      "@@ -99,9 +99,9 @@ let rem x y =",
-      "   else",
-      "     c_rem x y",
-      " ",
-      "-external div_rem: t -> t -> (t * t) = \"ml_z_div_rem\"",
-      "+external div_rem: t -> t -> (t * t) @@ portable = \"ml_z_div_rem\"",
-      " ",
-      "-external c_divexact: t -> t -> t = \"ml_z_divexact\"",
-      "+external c_divexact: t -> t -> t @@ portable = \"ml_z_divexact\"",
-      " ",
-      " let divexact x y =",
-      "   if is_small_int y then",
-      "@@ -114,21 +114,21 @@ let divexact x y =",
-      "   else",
-      "     c_divexact x y",
-      " ",
-      "-external c_succ: t -> t = \"ml_z_succ\"",
-      "+external c_succ: t -> t @@ portable = \"ml_z_succ\"",
-      " ",
-      " let succ x =",
-      "   if is_small_int x && unsafe_to_int x <> max_int",
-      "   then of_int (unsafe_to_int x + 1)",
-      "   else c_succ x",
-      " ",
-      "-external c_pred: t -> t = \"ml_z_pred\"",
-      "+external c_pred: t -> t @@ portable = \"ml_z_pred\"",
-      " ",
-      " let pred x =",
-      "   if is_small_int x && unsafe_to_int x <> min_int",
-      "   then of_int (unsafe_to_int x - 1)",
-      "   else c_pred x",
-      " ",
-      "-external c_abs: t -> t = \"ml_z_abs\"",
-      "+external c_abs: t -> t @@ portable = \"ml_z_abs\"",
-      " ",
-      " let abs x =",
-      "   if is_small_int x then",
-      "@@ -140,35 +140,35 @@ let abs x =",
-      "   else",
-      "     c_abs x",
-      " ",
-      "-external c_logand: t -> t -> t = \"ml_z_logand\"",
-      "+external c_logand: t -> t -> t @@ portable = \"ml_z_logand\"",
-      " ",
-      " let logand x y =",
-      "   if is_small_int x && is_small_int y",
-      "   then of_int (unsafe_to_int x land unsafe_to_int y)",
-      "   else c_logand x y",
-      " ",
-      "-external c_logor: t -> t -> t = \"ml_z_logor\"",
-      "+external c_logor: t -> t -> t @@ portable = \"ml_z_logor\"",
-      " ",
-      " let logor x y =",
-      "   if is_small_int x && is_small_int y",
-      "   then of_int (unsafe_to_int x lor unsafe_to_int y)",
-      "   else c_logor x y",
-      " ",
-      "-external c_logxor: t -> t -> t = \"ml_z_logxor\"",
-      "+external c_logxor: t -> t -> t @@ portable = \"ml_z_logxor\"",
-      " ",
-      " let logxor x y =",
-      "   if is_small_int x && is_small_int y",
-      "   then of_int (unsafe_to_int x lxor unsafe_to_int y)",
-      "   else c_logxor x y",
-      " ",
-      "-external c_lognot: t -> t = \"ml_z_lognot\"",
-      "+external c_lognot: t -> t @@ portable = \"ml_z_lognot\"",
-      " ",
-      " let lognot x =",
-      "   if is_small_int x",
-      "   then of_int (unsafe_to_int x lxor (-1))",
-      "   else c_lognot x",
-      " ",
-      "-external c_shift_left: t -> int -> t = \"ml_z_shift_left\"",
-      "+external c_shift_left: t -> int -> t @@ portable = \"ml_z_shift_left\"",
-      " ",
-      " let shift_left x y =",
-      "   if is_small_int x && y >= 0 && y < Sys.word_size then begin",
-      "@@ -179,7 +179,7 @@ let shift_left x y =",
-      "   end else",
-      "     c_shift_left x y",
-      " ",
-      "-external c_shift_right: t -> int -> t = \"ml_z_shift_right\"",
-      "+external c_shift_right: t -> int -> t @@ portable = \"ml_z_shift_right\"",
-      " ",
-      " let shift_right x y =",
-      "   if is_small_int x && y >= 0 then",
-      "@@ -188,7 +188,7 @@ let shift_right x y =",
-      "   else",
-      "     c_shift_right x y",
-      " ",
-      "-external c_shift_right_trunc: t -> int -> t = \"ml_z_shift_right_trunc\"",
-      "+external c_shift_right_trunc: t -> int -> t @@ portable = \"ml_z_shift_right_trunc\"",
-      " ",
-      " let shift_right_trunc x y =",
-      "   if is_small_int x && y >= 0 then",
-      "@@ -201,64 +201,64 @@ let shift_right_trunc x y =",
-      "   else",
-      "     c_shift_right_trunc x y",
-      " ",
-      "-external of_int32: int32 -> t = \"ml_z_of_int32\"",
-      "-external of_int64: int64 -> t = \"ml_z_of_int64\"",
-      "-external of_nativeint: nativeint -> t = \"ml_z_of_nativeint\"",
-      "-external of_float: float -> t = \"ml_z_of_float\"",
-      "+external of_int32: int32 @ local -> t @@ portable = \"ml_z_of_int32\"",
-      "+external of_int64: int64 @ local -> t @@ portable = \"ml_z_of_int64\"",
-      "+external of_nativeint: nativeint @ local -> t @@ portable = \"ml_z_of_nativeint\"",
-      "+external of_float: float @ local -> t @@ portable = \"ml_z_of_float\"",
-      " ",
-      "-external c_to_int: t -> int = \"ml_z_to_int\"",
-      "+external c_to_int: t -> int @@ portable = \"ml_z_to_int\"",
-      " ",
-      " let to_int x =",
-      "   if is_small_int x then unsafe_to_int x else c_to_int x",
-      " ",
-      "-external to_int32: t -> int32 = \"ml_z_to_int32\"",
-      "-external to_int64: t -> int64 = \"ml_z_to_int64\"",
-      "-external to_nativeint: t -> nativeint = \"ml_z_to_nativeint\"",
-      "-external format: string -> t -> string = \"ml_z_format\"",
-      "-external of_substring_base: int -> string -> pos:int -> len:int -> t = \"ml_z_of_substring_base\"",
-      "-external compare: t -> t -> int = \"ml_z_compare\" [@@noalloc]",
-      "-external equal: t -> t -> bool = \"ml_z_equal\" [@@noalloc]",
-      "-external sign: t -> int = \"ml_z_sign\" [@@noalloc]",
-      "-external gcd: t -> t -> t = \"ml_z_gcd\"",
-      "-external gcdext_intern: t -> t -> (t * t * bool) = \"ml_z_gcdext_intern\"",
-      "-external sqrt: t -> t = \"ml_z_sqrt\"",
-      "-external sqrt_rem: t -> (t * t) = \"ml_z_sqrt_rem\"",
-      "-external numbits: t -> int = \"ml_z_numbits\" [@@noalloc]",
-      "-external trailing_zeros: t -> int = \"ml_z_trailing_zeros\" [@@noalloc]",
-      "-external popcount: t -> int = \"ml_z_popcount\"",
-      "-external hamdist: t -> t -> int = \"ml_z_hamdist\"",
-      "-external size: t -> int = \"ml_z_size\" [@@noalloc]",
-      "-external fits_int: t -> bool = \"ml_z_fits_int\" [@@noalloc]",
-      "-external fits_int32: t -> bool = \"ml_z_fits_int32\" [@@noalloc]",
-      "-external fits_int64: t -> bool = \"ml_z_fits_int64\" [@@noalloc]",
-      "-external fits_nativeint: t -> bool = \"ml_z_fits_nativeint\" [@@noalloc]",
-      "-external extract: t -> int -> int -> t = \"ml_z_extract\"",
-      "-external powm: t -> t -> t -> t = \"ml_z_powm\"",
-      "-external pow: t -> int -> t = \"ml_z_pow\"",
-      "-external powm_sec: t -> t -> t -> t = \"ml_z_powm_sec\"",
-      "-external root: t -> int -> t = \"ml_z_root\"",
-      "-external rootrem: t -> int -> t * t = \"ml_z_rootrem\"",
-      "-external invert: t -> t -> t = \"ml_z_invert\"",
-      "-external perfect_power: t -> bool = \"ml_z_perfect_power\"",
-      "-external perfect_square: t -> bool = \"ml_z_perfect_square\"",
-      "-external probab_prime: t -> int -> int = \"ml_z_probab_prime\"",
-      "-external nextprime: t -> t = \"ml_z_nextprime\"",
-      "-external hash: t -> int = \"ml_z_hash\" [@@noalloc]",
-      "-external to_bits: t -> string = \"ml_z_to_bits\"",
-      "-external of_bits: string -> t = \"ml_z_of_bits\"",
-      "-external divisible: t -> t -> bool = \"ml_z_divisible\"",
-      "-external congruent: t -> t -> t -> bool = \"ml_z_congruent\"",
-      "-external jacobi: t -> t -> int = \"ml_z_jacobi\"",
-      "-external legendre: t -> t -> int = \"ml_z_legendre\"",
-      "-external kronecker: t -> t -> int = \"ml_z_kronecker\"",
-      "-external remove: t -> t -> t * int = \"ml_z_remove\"",
-      "-external fac: int -> t = \"ml_z_fac\"",
-      "-external fac2: int -> t = \"ml_z_fac2\"",
-      "-external facM: int -> int -> t = \"ml_z_facM\"",
-      "-external primorial: int -> t = \"ml_z_primorial\"",
-      "-external bin: t -> int -> t = \"ml_z_bin\"",
-      "-external fib: int -> t = \"ml_z_fib\"",
-      "-external lucnum: int -> t = \"ml_z_lucnum\"",
-      "+external to_int32: t -> int32 @@ portable = \"ml_z_to_int32\"",
-      "+external to_int64: t -> int64 @@ portable = \"ml_z_to_int64\"",
-      "+external to_nativeint: t -> nativeint @@ portable = \"ml_z_to_nativeint\"",
-      "+external format: string -> t -> string @@ portable = \"ml_z_format\"",
-      "+external of_substring_base: int -> string @ local -> pos:int -> len:int -> t @@ portable = \"ml_z_of_substring_base\"",
-      "+external compare: t -> t -> int @@ portable = \"ml_z_compare\" [@@noalloc]",
-      "+external equal: t -> t -> bool @@ portable = \"ml_z_equal\" [@@noalloc]",
-      "+external sign: t -> int @@ portable = \"ml_z_sign\" [@@noalloc]",
-      "+external gcd: t -> t -> t @@ portable = \"ml_z_gcd\"",
-      "+external gcdext_intern: t -> t -> (t * t * bool) @@ portable = \"ml_z_gcdext_intern\"",
-      "+external sqrt: t -> t @@ portable = \"ml_z_sqrt\"",
-      "+external sqrt_rem: t -> (t * t) @@ portable = \"ml_z_sqrt_rem\"",
-      "+external numbits: t -> int @@ portable = \"ml_z_numbits\" [@@noalloc]",
-      "+external trailing_zeros: t -> int @@ portable = \"ml_z_trailing_zeros\" [@@noalloc]",
-      "+external popcount: t -> int @@ portable = \"ml_z_popcount\"",
-      "+external hamdist: t -> t -> int @@ portable = \"ml_z_hamdist\"",
-      "+external size: t -> int @@ portable = \"ml_z_size\" [@@noalloc]",
-      "+external fits_int: t -> bool @@ portable = \"ml_z_fits_int\" [@@noalloc]",
-      "+external fits_int32: t -> bool @@ portable = \"ml_z_fits_int32\" [@@noalloc]",
-      "+external fits_int64: t -> bool @@ portable = \"ml_z_fits_int64\" [@@noalloc]",
-      "+external fits_nativeint: t -> bool @@ portable = \"ml_z_fits_nativeint\" [@@noalloc]",
-      "+external extract: t -> int -> int -> t @@ portable = \"ml_z_extract\"",
-      "+external powm: t -> t -> t -> t @@ portable = \"ml_z_powm\"",
-      "+external pow: t -> int -> t @@ portable = \"ml_z_pow\"",
-      "+external powm_sec: t -> t -> t -> t @@ portable = \"ml_z_powm_sec\"",
-      "+external root: t -> int -> t @@ portable = \"ml_z_root\"",
-      "+external rootrem: t -> int -> t * t @@ portable = \"ml_z_rootrem\"",
-      "+external invert: t -> t -> t @@ portable = \"ml_z_invert\"",
-      "+external perfect_power: t -> bool @@ portable = \"ml_z_perfect_power\"",
-      "+external perfect_square: t -> bool @@ portable = \"ml_z_perfect_square\"",
-      "+external probab_prime: t -> int -> int @@ portable = \"ml_z_probab_prime\"",
-      "+external nextprime: t -> t @@ portable = \"ml_z_nextprime\"",
-      "+external hash: t -> int @@ portable = \"ml_z_hash\" [@@noalloc]",
-      "+external to_bits: t -> string @@ portable = \"ml_z_to_bits\"",
-      "+external of_bits: string @ local -> t @@ portable = \"ml_z_of_bits\"",
-      "+external divisible: t -> t -> bool @@ portable = \"ml_z_divisible\"",
-      "+external congruent: t -> t -> t -> bool @@ portable = \"ml_z_congruent\"",
-      "+external jacobi: t -> t -> int @@ portable = \"ml_z_jacobi\"",
-      "+external legendre: t -> t -> int @@ portable = \"ml_z_legendre\"",
-      "+external kronecker: t -> t -> int @@ portable = \"ml_z_kronecker\"",
-      "+external remove: t -> t -> t * int @@ portable = \"ml_z_remove\"",
-      "+external fac: int -> t @@ portable = \"ml_z_fac\"",
-      "+external fac2: int -> t @@ portable = \"ml_z_fac2\"",
-      "+external facM: int -> int -> t @@ portable = \"ml_z_facM\"",
-      "+external primorial: int -> t @@ portable = \"ml_z_primorial\"",
-      "+external bin: t -> int -> t @@ portable = \"ml_z_bin\"",
-      "+external fib: int -> t @@ portable = \"ml_z_fib\"",
-      "+external lucnum: int -> t @@ portable = \"ml_z_lucnum\"",
-      " ",
-      " let zero = of_int 0",
-      " let one = of_int 1",
-      "@@ -272,11 +272,13 @@ let geq a b = compare a b >= 0",
-      " let lt a b = compare a b < 0",
-      " let gt a b = compare a b > 0",
-      " ",
-      "-let to_string = format \"%d\"",
-      "+let to_string n = format \"%d\" n",
-      "+",
-      "+external string_length : string @ local -> int @@ portable = \"%string_length\"",
-      " ",
-      "-let of_string s = of_substring_base 0 s ~pos:0 ~len:(String.length s)",
-      "-let of_substring = of_substring_base 0",
-      "-let of_string_base base s = of_substring_base base s ~pos:0 ~len:(String.length s)",
-      "+let of_string s = of_substring_base 0 s ~pos:0 ~len:(string_length s)",
-      "+let of_substring s ~pos ~len = of_substring_base 0 s ~pos ~len",
-      "+let of_string_base base s = of_substring_base base s ~pos:0 ~len:(string_length s)",
-      " ",
-      " let ediv_rem a b =",
-      "   (* we have a = q * b + r, but [Big_int]'s remainder satisfies 0 <= r < |b|,",
-      "@@ -314,7 +316,7 @@ let lcm u v =",
-      "     let g = gcd u v in",
-      "     abs (mul (divexact u g) v)",
-      " ",
-      "-external testbit_internal: t -> int -> bool = \"ml_z_testbit\" [@@noalloc]",
-      "+external testbit_internal: t -> int -> bool @@ portable = \"ml_z_testbit\" [@@noalloc]",
-      " let testbit x n =",
-      "   if n >= 0 then testbit_internal x n else invalid_arg \"Z.testbit\"",
-      " (* The test [n >= 0] is done in Caml rather than in the C stub code",
-      "@@ -385,8 +387,8 @@ let (+) = add",
-      " let (-) = sub",
-      " let ( * ) = mul",
-      " let (/) = div",
-      "-external (/>): t -> t -> t = \"ml_z_cdiv\"",
-      "-external (/<): t -> t -> t = \"ml_z_fdiv\"",
-      "+external (/>): t -> t -> t @@ portable = \"ml_z_cdiv\"",
-      "+external (/<): t -> t -> t @@ portable = \"ml_z_fdiv\"",
-      " let (/|) = divexact",
-      " let (mod) = rem",
-      " let (land) = logand",
-      "@@ -395,8 +397,8 @@ let (lxor) = logxor",
-      " let (~!) = lognot",
-      " let (lsl) = shift_left",
-      " let (asr) = shift_right",
-      "-external (~$): int -> t = \"%identity\"",
-      "-external ( ** ): t -> int -> t = \"ml_z_pow\"",
-      "+external (~$): int -> t @@ portable = \"%identity\"",
-      "+external ( ** ): t -> int -> t @@ portable = \"ml_z_pow\"",
-      " ",
-      " module Compare = struct",
-      "   let (=) = equal",
       ""
     ],
     "b086029541-ppxlib+ast+versions.ml.patch": [
@@ -32156,6 +31819,410 @@
       " ",
       ""
     ],
+    "c16178ca1c-zarith+src+z.ml.patch": [
+      "--- a/z.ml",
+      "+++ b/z.ml",
+      "@@ -16,53 +16,53 @@",
+      " ",
+      "  *)",
+      " ",
+      "-type t",
+      "+type t : immutable_data",
+      " ",
+      " exception Overflow",
+      " ",
+      "-external init: unit -> unit = \"ml_z_init\"",
+      "+external init: unit -> unit @@ portable = \"ml_z_init\"",
+      " let _ = init ()",
+      " ",
+      "-let _ = Callback.register_exception \"ml_z_overflow\" Overflow",
+      "-",
+      "-external is_small_int: t -> bool = \"%obj_is_int\"",
+      "-external unsafe_to_int: t -> int = \"%identity\"",
+      "-external of_int: int -> t = \"%identity\"",
+      "-",
+      "-external c_neg: t -> t = \"ml_z_neg\"",
+      "+let _ = Callback.Safe.register_exception \"ml_z_overflow\" Overflow",
+      "+",
+      "+external is_small_int: t -> bool @@ portable = \"%obj_is_int\"",
+      "+external unsafe_to_int: t -> int @@ portable = \"%identity\"",
+      "+external of_int: int -> t @@ portable = \"%identity\"",
+      "+",
+      "+external c_neg: t -> t @@ portable = \"ml_z_neg\"",
+      " ",
+      " let neg x =",
+      "   if is_small_int x && unsafe_to_int x <> min_int",
+      "   then of_int (- unsafe_to_int x)",
+      "   else c_neg x",
+      " ",
+      "-external c_add: t -> t -> t = \"ml_z_add\"",
+      "+external c_add: t -> t -> t @@ portable = \"ml_z_add\"",
+      " ",
+      " let add x y =",
+      "   if is_small_int x && is_small_int y then begin",
+      "     let z = unsafe_to_int x + unsafe_to_int y in",
+      "     (* Overflow check -- Hacker's Delight, section 2.12 *)",
+      "     if (z lxor unsafe_to_int x) land (z lxor unsafe_to_int y) >= 0 ",
+      "     then of_int z",
+      "     else c_add x y",
+      "   end else",
+      "     c_add x y",
+      " ",
+      "-external c_sub: t -> t -> t = \"ml_z_sub\"",
+      "+external c_sub: t -> t -> t @@ portable = \"ml_z_sub\"",
+      " ",
+      " let sub x y =",
+      "   if is_small_int x && is_small_int y then begin",
+      "     let z = unsafe_to_int x - unsafe_to_int y in",
+      "     (* Overflow check -- Hacker's Delight, section 2.12 *)",
+      "     if (unsafe_to_int x lxor unsafe_to_int y)",
+      "        land (z lxor unsafe_to_int x) >= 0 ",
+      "     then of_int z",
+      "     else c_sub x y",
+      "   end else",
+      "     c_sub x y",
+      " ",
+      "-external mul_overflows: int -> int -> bool = \"ml_z_mul_overflows\" [@@noalloc]",
+      "-external c_mul: t -> t -> t = \"ml_z_mul\"",
+      "+external mul_overflows: int -> int -> bool @@ portable = \"ml_z_mul_overflows\" [@@noalloc]",
+      "+external c_mul: t -> t -> t @@ portable = \"ml_z_mul\"",
+      " ",
+      " let mul x y =",
+      "   if is_small_int x && is_small_int y",
+      "@@ -70,7 +70,7 @@",
+      "   then of_int (unsafe_to_int x * unsafe_to_int y)",
+      "   else c_mul x y",
+      " ",
+      "-external c_div: t -> t -> t = \"ml_z_div\"",
+      "+external c_div: t -> t -> t @@ portable = \"ml_z_div\"",
+      " ",
+      " let div x y =",
+      "   if is_small_int y then",
+      "@@ -83,10 +83,10 @@",
+      "   else",
+      "     c_div x y",
+      " ",
+      "-external cdiv: t -> t -> t = \"ml_z_cdiv\"",
+      "-external fdiv: t -> t -> t = \"ml_z_fdiv\"",
+      "-",
+      "-external c_rem: t -> t -> t = \"ml_z_rem\"",
+      "+external cdiv: t -> t -> t @@ portable = \"ml_z_cdiv\"",
+      "+external fdiv: t -> t -> t @@ portable = \"ml_z_fdiv\"",
+      "+",
+      "+external c_rem: t -> t -> t @@ portable = \"ml_z_rem\"",
+      " ",
+      " let rem x y =",
+      "   if is_small_int y then",
+      "@@ -99,9 +99,9 @@",
+      "   else",
+      "     c_rem x y",
+      " ",
+      "-external div_rem: t -> t -> (t * t) = \"ml_z_div_rem\"",
+      "-",
+      "-external c_divexact: t -> t -> t = \"ml_z_divexact\"",
+      "+external div_rem: t -> t -> (t * t) @@ portable = \"ml_z_div_rem\"",
+      "+",
+      "+external c_divexact: t -> t -> t @@ portable = \"ml_z_divexact\"",
+      " ",
+      " let divexact x y =",
+      "   if is_small_int y then",
+      "@@ -114,21 +114,21 @@",
+      "   else",
+      "     c_divexact x y",
+      " ",
+      "-external c_succ: t -> t = \"ml_z_succ\"",
+      "+external c_succ: t -> t @@ portable = \"ml_z_succ\"",
+      " ",
+      " let succ x =",
+      "   if is_small_int x && unsafe_to_int x <> max_int",
+      "   then of_int (unsafe_to_int x + 1)",
+      "   else c_succ x",
+      " ",
+      "-external c_pred: t -> t = \"ml_z_pred\"",
+      "+external c_pred: t -> t @@ portable = \"ml_z_pred\"",
+      " ",
+      " let pred x =",
+      "   if is_small_int x && unsafe_to_int x <> min_int",
+      "   then of_int (unsafe_to_int x - 1)",
+      "   else c_pred x",
+      " ",
+      "-external c_abs: t -> t = \"ml_z_abs\"",
+      "+external c_abs: t -> t @@ portable = \"ml_z_abs\"",
+      " ",
+      " let abs x =",
+      "   if is_small_int x then",
+      "@@ -140,35 +140,35 @@",
+      "   else",
+      "     c_abs x",
+      " ",
+      "-external c_logand: t -> t -> t = \"ml_z_logand\"",
+      "+external c_logand: t -> t -> t @@ portable = \"ml_z_logand\"",
+      " ",
+      " let logand x y =",
+      "   if is_small_int x && is_small_int y",
+      "   then of_int (unsafe_to_int x land unsafe_to_int y)",
+      "   else c_logand x y",
+      " ",
+      "-external c_logor: t -> t -> t = \"ml_z_logor\"",
+      "+external c_logor: t -> t -> t @@ portable = \"ml_z_logor\"",
+      " ",
+      " let logor x y =",
+      "   if is_small_int x && is_small_int y",
+      "   then of_int (unsafe_to_int x lor unsafe_to_int y)",
+      "   else c_logor x y",
+      " ",
+      "-external c_logxor: t -> t -> t = \"ml_z_logxor\"",
+      "+external c_logxor: t -> t -> t @@ portable = \"ml_z_logxor\"",
+      " ",
+      " let logxor x y =",
+      "   if is_small_int x && is_small_int y",
+      "   then of_int (unsafe_to_int x lxor unsafe_to_int y)",
+      "   else c_logxor x y",
+      " ",
+      "-external c_lognot: t -> t = \"ml_z_lognot\"",
+      "+external c_lognot: t -> t @@ portable = \"ml_z_lognot\"",
+      " ",
+      " let lognot x =",
+      "   if is_small_int x",
+      "   then of_int (unsafe_to_int x lxor (-1))",
+      "   else c_lognot x",
+      " ",
+      "-external c_shift_left: t -> int -> t = \"ml_z_shift_left\"",
+      "+external c_shift_left: t -> int -> t @@ portable = \"ml_z_shift_left\"",
+      " ",
+      " let shift_left x y =",
+      "   if is_small_int x && y >= 0 && y < Sys.word_size then begin",
+      "@@ -179,7 +179,7 @@",
+      "   end else",
+      "     c_shift_left x y",
+      " ",
+      "-external c_shift_right: t -> int -> t = \"ml_z_shift_right\"",
+      "+external c_shift_right: t -> int -> t @@ portable = \"ml_z_shift_right\"",
+      " ",
+      " let shift_right x y =",
+      "   if is_small_int x && y >= 0 then",
+      "@@ -188,7 +188,7 @@",
+      "   else",
+      "     c_shift_right x y",
+      " ",
+      "-external c_shift_right_trunc: t -> int -> t = \"ml_z_shift_right_trunc\"",
+      "+external c_shift_right_trunc: t -> int -> t @@ portable = \"ml_z_shift_right_trunc\"",
+      " ",
+      " let shift_right_trunc x y =",
+      "   if is_small_int x && y >= 0 then",
+      "@@ -201,10 +201,10 @@",
+      "   else",
+      "     c_shift_right_trunc x y",
+      " ",
+      "-external of_int32: int32 -> t = \"ml_z_of_int32\"",
+      "-external of_int64: int64 -> t = \"ml_z_of_int64\"",
+      "-external of_nativeint: nativeint -> t = \"ml_z_of_nativeint\"",
+      "-external of_float: float -> t = \"ml_z_of_float\"",
+      "+external of_int32: int32 @ local -> t @@ portable = \"ml_z_of_int32\"",
+      "+external of_int64: int64 @ local -> t @@ portable = \"ml_z_of_int64\"",
+      "+external of_nativeint: nativeint @ local -> t @@ portable = \"ml_z_of_nativeint\"",
+      "+external of_float: float @ local -> t @@ portable = \"ml_z_of_float\"",
+      " ",
+      " let uint32_mask = pred (shift_left (of_int 1) 32)",
+      " let of_int32_unsigned x = logand (of_int32 x) uint32_mask",
+      "@@ -215,55 +215,54 @@",
+      " let uintnat_mask = pred (shift_left (of_int 1) Nativeint.size)",
+      " let of_nativeint_unsigned x = logand (of_nativeint x) uintnat_mask",
+      " ",
+      "-external c_to_int: t -> int = \"ml_z_to_int\"",
+      "+external c_to_int: t -> int @@ portable = \"ml_z_to_int\"",
+      " ",
+      " let to_int x =",
+      "   if is_small_int x then unsafe_to_int x else c_to_int x",
+      " ",
+      "-external to_int32: t -> int32 = \"ml_z_to_int32\"",
+      "-external to_int64: t -> int64 = \"ml_z_to_int64\"",
+      "-external to_nativeint: t -> nativeint = \"ml_z_to_nativeint\"",
+      "-external to_int32_unsigned: t -> int32 = \"ml_z_to_int32_unsigned\"",
+      "-external to_int64_unsigned: t -> int64 = \"ml_z_to_int64_unsigned\"",
+      "-external to_nativeint_unsigned: t -> nativeint = \"ml_z_to_nativeint_unsigned\"",
+      "-external format: string -> t -> string = \"ml_z_format\"",
+      "-external of_substring_base: int -> string -> pos:int -> len:int -> t = \"ml_z_of_substring_base\"",
+      "-external compare: t -> t -> int = \"ml_z_compare\" [@@noalloc]",
+      "-external equal: t -> t -> bool = \"ml_z_equal\" [@@noalloc]",
+      "-external sign: t -> int = \"ml_z_sign\" [@@noalloc]",
+      "-external gcd: t -> t -> t = \"ml_z_gcd\"",
+      "-external gcdext_intern: t -> t -> (t * t * bool) = \"ml_z_gcdext_intern\"",
+      "-external sqrt: t -> t = \"ml_z_sqrt\"",
+      "-external sqrt_rem: t -> (t * t) = \"ml_z_sqrt_rem\"",
+      "-external numbits: t -> int = \"ml_z_numbits\" [@@noalloc]",
+      "-external trailing_zeros: t -> int = \"ml_z_trailing_zeros\" [@@noalloc]",
+      "-external popcount: t -> int = \"ml_z_popcount\"",
+      "-external hamdist: t -> t -> int = \"ml_z_hamdist\"",
+      "-external size: t -> int = \"ml_z_size\" [@@noalloc]",
+      "-external fits_int: t -> bool = \"ml_z_fits_int\" [@@noalloc]",
+      "-external fits_int32: t -> bool = \"ml_z_fits_int32\" [@@noalloc]",
+      "-external fits_int64: t -> bool = \"ml_z_fits_int64\" [@@noalloc]",
+      "-external fits_nativeint: t -> bool = \"ml_z_fits_nativeint\" [@@noalloc]",
+      "-external fits_int32_unsigned: t -> bool = \"ml_z_fits_int32_unsigned\" [@@noalloc]",
+      "-external fits_int64_unsigned: t -> bool = \"ml_z_fits_int64_unsigned\" [@@noalloc]",
+      "-external fits_nativeint_unsigned: t -> bool = \"ml_z_fits_nativeint_unsigned\" [@@noalloc]",
+      "-external extract: t -> int -> int -> t = \"ml_z_extract\"",
+      "-external powm: t -> t -> t -> t = \"ml_z_powm\"",
+      "-external pow: t -> int -> t = \"ml_z_pow\"",
+      "-external powm_sec: t -> t -> t -> t = \"ml_z_powm_sec\"",
+      "-external root: t -> int -> t = \"ml_z_root\"",
+      "-external rootrem: t -> int -> t * t = \"ml_z_rootrem\"",
+      "-external invert: t -> t -> t = \"ml_z_invert\"",
+      "-external perfect_power: t -> bool = \"ml_z_perfect_power\"",
+      "-external perfect_square: t -> bool = \"ml_z_perfect_square\"",
+      "-external probab_prime: t -> int -> int = \"ml_z_probab_prime\"",
+      "-external nextprime: t -> t = \"ml_z_nextprime\"",
+      "+external to_int32: t -> int32 @@ portable = \"ml_z_to_int32\"",
+      "+external to_int64: t -> int64 @@ portable = \"ml_z_to_int64\"",
+      "+external to_nativeint: t -> nativeint @@ portable = \"ml_z_to_nativeint\"",
+      "+external to_int32_unsigned: t -> int32 @@ portable = \"ml_z_to_int32_unsigned\"",
+      "+external to_int64_unsigned: t -> int64 @@ portable = \"ml_z_to_int64_unsigned\"",
+      "+external to_nativeint_unsigned: t -> nativeint @@ portable = \"ml_z_to_nativeint_unsigned\"",
+      "+external format: string -> t -> string @@ portable = \"ml_z_format\"",
+      "+external of_substring_base: int -> string @ local -> pos:int -> len:int -> t @@ portable = \"ml_z_of_substring_base\"",
+      "+external compare: t -> t -> int @@ portable = \"ml_z_compare\" [@@noalloc]",
+      "+external equal: t -> t -> bool @@ portable = \"ml_z_equal\" [@@noalloc]",
+      "+external sign: t -> int @@ portable = \"ml_z_sign\" [@@noalloc]",
+      "+external gcd: t -> t -> t @@ portable = \"ml_z_gcd\"",
+      "+external gcdext_intern: t -> t -> (t * t * bool) @@ portable = \"ml_z_gcdext_intern\"",
+      "+external sqrt: t -> t @@ portable = \"ml_z_sqrt\"",
+      "+external sqrt_rem: t -> (t * t) @@ portable = \"ml_z_sqrt_rem\"",
+      "+external numbits: t -> int @@ portable = \"ml_z_numbits\" [@@noalloc]",
+      "+external trailing_zeros: t -> int @@ portable = \"ml_z_trailing_zeros\" [@@noalloc]",
+      "+external popcount: t -> int @@ portable = \"ml_z_popcount\"",
+      "+external hamdist: t -> t -> int @@ portable = \"ml_z_hamdist\"",
+      "+external size: t -> int @@ portable = \"ml_z_size\" [@@noalloc]",
+      "+external fits_int: t -> bool @@ portable = \"ml_z_fits_int\" [@@noalloc]",
+      "+external fits_int32: t -> bool @@ portable = \"ml_z_fits_int32\" [@@noalloc]",
+      "+external fits_int64: t -> bool @@ portable = \"ml_z_fits_int64\" [@@noalloc]",
+      "+external fits_nativeint: t -> bool @@ portable = \"ml_z_fits_nativeint\" [@@noalloc]",
+      "+external fits_int32_unsigned: t -> bool @@ portable = \"ml_z_fits_int32_unsigned\" [@@noalloc]",
+      "+external fits_int64_unsigned: t -> bool @@ portable = \"ml_z_fits_int64_unsigned\" [@@noalloc]",
+      "+external fits_nativeint_unsigned: t -> bool @@ portable = \"ml_z_fits_nativeint_unsigned\" [@@noalloc]",
+      "+external powm: t -> t -> t -> t @@ portable = \"ml_z_powm\"",
+      "+external pow: t -> int -> t @@ portable = \"ml_z_pow\"",
+      "+external powm_sec: t -> t -> t -> t @@ portable = \"ml_z_powm_sec\"",
+      "+external root: t -> int -> t @@ portable = \"ml_z_root\"",
+      "+external rootrem: t -> int -> t * t @@ portable = \"ml_z_rootrem\"",
+      "+external invert: t -> t -> t @@ portable = \"ml_z_invert\"",
+      "+external perfect_power: t -> bool @@ portable = \"ml_z_perfect_power\"",
+      "+external perfect_square: t -> bool @@ portable = \"ml_z_perfect_square\"",
+      "+external probab_prime: t -> int -> int @@ portable = \"ml_z_probab_prime\"",
+      "+external nextprime: t -> t @@ portable = \"ml_z_nextprime\"",
+      " let hash: t -> int = Stdlib.Hashtbl.hash",
+      " let seeded_hash: int -> t -> int = Stdlib.Hashtbl.seeded_hash",
+      "-external to_bits: t -> string = \"ml_z_to_bits\"",
+      "-external of_bits: string -> t = \"ml_z_of_bits\"",
+      "-",
+      "-external c_divisible: t -> t -> bool = \"ml_z_divisible\"",
+      "+external to_bits: t -> string @@ portable = \"ml_z_to_bits\"",
+      "+external of_bits: string @ local -> t @@ portable = \"ml_z_of_bits\"",
+      "+",
+      "+external c_divisible: t -> t -> bool @@ portable = \"ml_z_divisible\"",
+      " ",
+      " let divisible x y =",
+      "   if is_small_int x then",
+      "@@ -283,19 +282,18 @@",
+      "   else",
+      "     c_divisible x y",
+      " ",
+      "-external congruent: t -> t -> t -> bool = \"ml_z_congruent\"",
+      "-external jacobi: t -> t -> int = \"ml_z_jacobi\"",
+      "-external legendre: t -> t -> int = \"ml_z_legendre\"",
+      "-external kronecker: t -> t -> int = \"ml_z_kronecker\"",
+      "-external remove: t -> t -> t * int = \"ml_z_remove\"",
+      "-external fac: int -> t = \"ml_z_fac\"",
+      "-external fac2: int -> t = \"ml_z_fac2\"",
+      "-external facM: int -> int -> t = \"ml_z_facM\"",
+      "-external primorial: int -> t = \"ml_z_primorial\"",
+      "-external bin: t -> int -> t = \"ml_z_bin\"",
+      "-external fib: int -> t = \"ml_z_fib\"",
+      "-external lucnum: int -> t = \"ml_z_lucnum\"",
+      "-",
+      "+external congruent: t -> t -> t -> bool @@ portable = \"ml_z_congruent\"",
+      "+external jacobi: t -> t -> int @@ portable = \"ml_z_jacobi\"",
+      "+external legendre: t -> t -> int @@ portable = \"ml_z_legendre\"",
+      "+external kronecker: t -> t -> int @@ portable = \"ml_z_kronecker\"",
+      "+external remove: t -> t -> t * int @@ portable = \"ml_z_remove\"",
+      "+external fac: int -> t @@ portable = \"ml_z_fac\"",
+      "+external fac2: int -> t @@ portable = \"ml_z_fac2\"",
+      "+external facM: int -> int -> t @@ portable = \"ml_z_facM\"",
+      "+external primorial: int -> t @@ portable = \"ml_z_primorial\"",
+      "+external bin: t -> int -> t @@ portable = \"ml_z_bin\"",
+      "+external fib: int -> t @@ portable = \"ml_z_fib\"",
+      "+external lucnum: int -> t @@ portable = \"ml_z_lucnum\"",
+      " let zero = of_int 0",
+      " let one = of_int 1",
+      " let minus_one = of_int (-1)",
+      "@@ -308,11 +306,11 @@",
+      " let lt a b = compare a b < 0",
+      " let gt a b = compare a b > 0",
+      " ",
+      "-let to_string = format \"%d\"",
+      "+let to_string n = format \"%d\" n",
+      " ",
+      " let of_string s = of_substring_base 0 s ~pos:0 ~len:(String.length s)",
+      "-let of_substring = of_substring_base 0",
+      "+let of_substring s ~pos ~len = of_substring_base 0 s ~pos ~len",
+      " let of_string_base base s = of_substring_base base s ~pos:0 ~len:(String.length s)",
+      " ",
+      " let ediv_rem a b =",
+      "   (* we have a = q * b + r, but [Big_int]'s remainder satisfies 0 <= r < |b|,",
+      "@@ -350,7 +348,7 @@",
+      "     let g = gcd u v in",
+      "     abs (mul (divexact u g) v)",
+      " ",
+      "-external testbit_internal: t -> int -> bool = \"ml_z_testbit\" [@@noalloc]",
+      "+external testbit_internal: t -> int -> bool @@ portable = \"ml_z_testbit\" [@@noalloc]",
+      " let testbit x n =",
+      "   if n >= 0 then testbit_internal x n else invalid_arg \"Z.testbit\"",
+      " (* The test [n >= 0] is done in Caml rather than in the C stub code",
+      "@@ -359,9 +357,9 @@",
+      " let is_odd x = testbit_internal x 0",
+      " let is_even x  = not (testbit_internal x 0)",
+      " ",
+      "-external c_extract_small: t -> int -> int -> t",
+      "+external c_extract_small: t -> int -> int -> t @@ portable",
+      "   = \"ml_z_extract_small\" [@@noalloc]",
+      "-external c_extract: t -> int -> int -> t = \"ml_z_extract\"",
+      "+external c_extract: t -> int -> int -> t @@ portable = \"ml_z_extract\"",
+      " ",
+      " let extract_internal x o l =",
+      "   if is_small_int x then",
+      "@@ -449,7 +447,7 @@",
+      " ",
+      " (* Pseudo-random generation *)",
+      " ",
+      "-let rec raw_bits_random ?(rng: Random.State.t option) nbits =",
+      "+let raw_bits_random ?(rng: Random.State.t option) nbits =",
+      "   let rec raw_bits accu n =",
+      "     if n >= nbits then (accu, n) else begin",
+      "       let i =",
+      "@@ -530,8 +528,8 @@",
+      " let (-) = sub",
+      " let ( * ) = mul",
+      " let (/) = div",
+      "-external (/>): t -> t -> t = \"ml_z_cdiv\"",
+      "-external (/<): t -> t -> t = \"ml_z_fdiv\"",
+      "+external (/>): t -> t -> t @@ portable = \"ml_z_cdiv\"",
+      "+external (/<): t -> t -> t @@ portable = \"ml_z_fdiv\"",
+      " let (/|) = divexact",
+      " let (mod) = rem",
+      " let (land) = logand",
+      "@@ -540,8 +538,8 @@",
+      " let (~!) = lognot",
+      " let (lsl) = shift_left",
+      " let (asr) = shift_right",
+      "-external (~$): int -> t = \"%identity\"",
+      "-external ( ** ): t -> int -> t = \"ml_z_pow\"",
+      "+external (~$): int -> t @@ portable = \"%identity\"",
+      "+external ( ** ): t -> int -> t @@ portable = \"ml_z_pow\"",
+      " ",
+      " module Compare = struct",
+      "   let (=) = equal",
+      ""
+    ],
     "c41b9d84f8-ppxlib+src+context_free.mli.patch": [
       "--- a/src/context_free.mli",
       "+++ b/src/context_free.mli",
@@ -32900,169 +32967,6 @@
       " #endif",
       ""
     ],
-    "ccf247be02-zarith+src+z.mli.patch": [
-      "--- a/z.mli",
-      "+++ b/z.mli",
-      "@@ -1,3 +1,5 @@",
-      "+@@ portable",
-      "+",
-      " (**",
-      "    Integers.",
-      " ",
-      "@@ -46,7 +48,7 @@",
-      " ",
-      " (** {1 Types} *)",
-      " ",
-      "-type t",
-      "+type t : immutable_data",
-      " (** Type of integers of arbitrary length. *)",
-      " ",
-      " exception Overflow",
-      "@@ -68,22 +70,22 @@ val minus_one: t",
-      " external of_int: int -> t = \"%identity\"",
-      " (** Converts from a base integer. *)",
-      " ",
-      "-external of_int32: int32 -> t = \"ml_z_of_int32\"",
-      "+external of_int32: int32 @ local -> t = \"ml_z_of_int32\"",
-      " (** Converts from a 32-bit integer. *)",
-      " ",
-      "-external of_int64: int64 -> t = \"ml_z_of_int64\"",
-      "+external of_int64: int64 @ local -> t = \"ml_z_of_int64\"",
-      " (** Converts from a 64-bit integer. *)",
-      " ",
-      "-external of_nativeint: nativeint -> t = \"ml_z_of_nativeint\"",
-      "+external of_nativeint: nativeint @ local -> t = \"ml_z_of_nativeint\"",
-      " (** Converts from a native integer. *)",
-      " ",
-      "-external of_float: float -> t = \"ml_z_of_float\"",
-      "+external of_float: float @ local -> t = \"ml_z_of_float\"",
-      " (** Converts from a floating-point value.",
-      "     The value is truncated (rounded towards zero).",
-      "     Raises [Overflow] on infinity and NaN arguments.",
-      "  *)",
-      " ",
-      "-val of_string: string -> t",
-      "+val of_string: string @ local -> t",
-      " (** Converts a string to an integer.",
-      "     An optional [-] prefix indicates a negative number, while a [+]",
-      "     prefix is ignored.",
-      "@@ -96,19 +98,19 @@ val of_string: string -> t",
-      "     syntactically correct representation of an integer.",
-      "  *)",
-      " ",
-      "-val of_substring : string -> pos:int -> len:int -> t",
-      "+val of_substring : string @ local -> pos:int -> len:int -> t",
-      " (** [of_substring s ~pos ~len] is the same as [of_string (String.sub s",
-      "     pos len)]",
-      "  *)",
-      " ",
-      "-val of_string_base: int -> string -> t",
-      "+val of_string_base: int -> string @ local -> t",
-      " (** Parses a number represented as a string in the specified base,",
-      "     with optional [-] or [+] prefix.",
-      "     The base must be between 2 and 16.",
-      "  *)",
-      " ",
-      " external of_substring_base",
-      "-  : int -> string -> pos:int -> len:int -> t",
-      "+  : int -> string @ local -> pos:int -> len:int -> t",
-      "   = \"ml_z_of_substring_base\"",
-      " (** [of_substring_base base s ~pos ~len] is the same as [of_string_base",
-      "     base (String.sub s pos len)]",
-      "@@ -194,13 +196,13 @@ val divexact: t -> t -> t",
-      " ",
-      " external divisible: t -> t -> bool = \"ml_z_divisible\"",
-      " (** [divisible a b] returns [true] if [a] is exactly divisible by [b].",
-      "-    Unlike the other division functions, [b = 0] is accepted ",
-      "+    Unlike the other division functions, [b = 0] is accepted",
-      "     (only 0 is considered divisible by 0).",
-      " *)",
-      " ",
-      " external congruent: t -> t -> t -> bool = \"ml_z_congruent\"",
-      " (** [congruent a b c] returns [true] if [a] is congruent to [b] modulo [c].",
-      "-    Unlike the other division functions, [c = 0] is accepted ",
-      "+    Unlike the other division functions, [c = 0] is accepted",
-      "     (only equal numbers are considered equal congruent 0).",
-      " *)",
-      " ",
-      "@@ -216,27 +218,27 @@ external congruent: t -> t -> t -> bool ",
-      " ",
-      " val logand: t -> t -> t",
-      " (** Bitwise logical and. *)",
-      "-    ",
-      "+",
-      " val logor: t -> t -> t",
-      " (** Bitwise logical or. *)",
-      "-    ",
-      "+",
-      " val logxor: t -> t -> t",
-      " (** Bitwise logical exclusive or. *)",
-      " ",
-      " val lognot: t -> t",
-      "-(** Bitwise logical negation. ",
-      "+(** Bitwise logical negation.",
-      "     The identity [lognot a]=[-a-1] always hold.",
-      "  *)",
-      " ",
-      " val shift_left: t -> int -> t",
-      "-(** Shifts to the left. ",
-      "+(** Shifts to the left.",
-      "     Equivalent to a multiplication by a power of 2.",
-      "     The second argument must be nonnegative.",
-      "  *)",
-      " ",
-      " val shift_right: t -> int -> t",
-      "-(** Shifts to the right. ",
-      "-    This is an arithmetic shift, ",
-      "+(** Shifts to the right.",
-      "+    This is an arithmetic shift,",
-      "     equivalent to a division by a power of 2 with rounding towards -oo.",
-      "     The second argument must be nonnegative.",
-      "  *)",
-      "@@ -374,7 +376,7 @@ val pp_print: Format.formatter -> t -> u",
-      " ",
-      " (** {1 Ordering} *)",
-      " ",
-      "-external compare: t -> t -> int = \"ml_z_compare\" [@@noalloc]",
-      "+external compare: t -> t -> int @@ portable = \"ml_z_compare\" [@@noalloc]",
-      " (** Comparison.  [compare x y] returns 0 if [x] equals [y],",
-      "     -1 if [x] is smaller than [y], and 1 if [x] is greater than [y].",
-      " ",
-      "@@ -490,7 +492,7 @@ external kronecker: t -> t -> int = \"ml_",
-      " ",
-      " external remove: t -> t -> t * int = \"ml_z_remove\"",
-      " (** [remove a b] returns [a] after removing all the occurences of the",
-      "-    factor [b]. ",
-      "+    factor [b].",
-      "     Also returns how many occurrences were removed.",
-      "  *)",
-      " ",
-      "@@ -498,12 +500,12 @@ external fac: int -> t = \"ml_z_fac\"",
-      " (** [fac n] returns the factorial of [n] ([n!]).",
-      "     Raises an [Invaid_argument] if [n] is non-positive.",
-      " *)",
-      "-  ",
-      "+",
-      " external fac2: int -> t = \"ml_z_fac2\"",
-      " (** [fac2 n] returns the double factorial of [n] ([n!!]).",
-      "     Raises an [Invaid_argument] if [n] is non-positive.",
-      " *)",
-      "-  ",
-      "+",
-      "  external facM: int -> int -> t = \"ml_z_facM\"",
-      " (** [facM n m] returns the [m]-th factorial of [n].",
-      "     Raises an [Invaid_argument] if [n] or [m] is non-positive.",
-      "@@ -611,7 +613,7 @@ external to_bits: t -> string = \"ml_z_to",
-      "     The sign is not stored in the string.",
-      "  *)",
-      " ",
-      "-external of_bits: string -> t = \"ml_z_of_bits\"",
-      "+external of_bits: string @ local -> t = \"ml_z_of_bits\"",
-      " (** Constructs a number from a binary string representation.",
-      "     The string is interpreted as a sequence of bytes in little endian order,",
-      "     and the result is always positive.",
-      ""
-    ],
     "ce1d3c2e9e-ppxlib+doc+writing-ppxs.mld.patch": [
       "--- a/doc/writing-ppxs.mld",
       "+++ b/doc/writing-ppxs.mld",
@@ -33230,22 +33134,6 @@
       " val names : string list",
       " val of_name : string -> Core.t",
       " val parse : Parse_buffer.t -> Core.t option",
-      ""
-    ],
-    "d142210265-otoml-0.patch": [
-      "diff --git a/src/lib/otoml_base.ml b/src/lib/otoml_base.ml",
-      "index 191de1634bf7..b77f73eb8683 100644",
-      "--- a/src/lib/otoml_base.ml",
-      "+++ b/src/lib/otoml_base.ml",
-      "@@ -569,7 +569,7 @@ module Make (N: TomlNumber) (D: TomlDate) = struct",
-      "       in",
-      "       let buf = Buffer.create 4096 in",
-      "       let v = if force_table_arrays then _force_table_arrays v else v in",
-      "-      let () = format_primitive settings (Buffer.add_string buf) v in",
-      "+      let () = format_primitive settings (fun s -> Buffer.add_string buf s) v in",
-      "       Buffer.contents buf",
-      " ",
-      "     let to_channel ?(indent_width=2) ?(indent_character=' ') ?(indent_subtables=false)",
       ""
     ],
     "d251fdfa57-re+lib+hash_set.mli.patch": [
@@ -36826,104 +36714,6 @@
       "+end",
       ""
     ],
-    "e492b56f0d-zarith+src+q.mli.patch": [
-      "--- a/q.mli",
-      "+++ b/q.mli",
-      "@@ -1,3 +1,4 @@",
-      "+@@portable",
-      " (**",
-      "    Rationals.",
-      " ",
-      "@@ -21,9 +22,9 @@",
-      " ",
-      " (** {1 Types} *)",
-      " ",
-      "-type t = {",
-      "-    num: Z.t; (** Numerator. *)",
-      "-    den: Z.t; (** Denominator, >= 0 *)",
-      "+type t : immutable_data = {",
-      "+    num: Z.t @@ global; (** Numerator. *)",
-      "+    den: Z.t @@ global; (** Denominator, >= 0 *)",
-      "   }",
-      " (** A rational is represented as a pair numerator/denominator, reduced to",
-      "     have a non-negative denominator and no common factor.",
-      "@@ -99,7 +100,7 @@ type kind =",
-      "     whether the numerator and/or denominator is null.",
-      "  *)",
-      " ",
-      "-val classify: t -> kind",
-      "+val classify: t @ local -> kind",
-      " (** Determines the kind of a rational. *)",
-      " ",
-      " val is_real: t -> bool",
-      "@@ -110,7 +111,7 @@ val sign: t -> int",
-      "     negative (including -inf), and 0 if it is null or undefined.",
-      "  *)",
-      " ",
-      "-val compare: t -> t -> int",
-      "+val compare: t @ local -> t @ local -> int",
-      " (** [compare x y] compares [x] to [y] and returns 1 if [x] is strictly",
-      "     greater that [y], -1 if it is strictly smaller, and 0 if they are",
-      "     equal.",
-      "@@ -124,7 +125,7 @@ val compare: t -> t -> int",
-      "     the ordering of rationals.",
-      "  *)",
-      " ",
-      "-val equal: t -> t -> bool",
-      "+val equal: t @ local -> t @ local -> bool",
-      " (** Equality testing.",
-      "     Unlike [compare], this follows IEEE semantics: [undef] <> [undef].",
-      "  *)",
-      "@@ -135,16 +136,16 @@ val min: t -> t -> t",
-      " val max: t -> t -> t",
-      " (** Returns the largest of its arguments. *)",
-      " ",
-      "-val leq: t -> t -> bool",
-      "+val leq: t @ local -> t @ local -> bool",
-      " (** Less than or equal. [leq undef undef] resturns false. *)",
-      " ",
-      "-val geq: t -> t -> bool",
-      "+val geq: t @ local -> t @ local -> bool",
-      " (** Greater than or equal. [leq undef undef] resturns false. *)",
-      " ",
-      "-val lt: t -> t -> bool",
-      "+val lt: t @ local -> t @ local -> bool",
-      " (** Less than (not equal). *)",
-      " ",
-      "-val gt: t -> t -> bool",
-      "+val gt: t @ local -> t @ local -> bool",
-      " (** Greater than (not equal). *)",
-      " ",
-      " ",
-      "@@ -273,20 +274,20 @@ val (~$$): Z.t -> t",
-      " val (///): Z.t -> Z.t -> t",
-      " (** Creates a rational from two [Z.t]. *)",
-      " ",
-      "-val (=): t -> t -> bool",
-      "+val (=): t @ local -> t @ local -> bool",
-      " (** Same as [equal]. *)",
-      " ",
-      "-val (<): t -> t -> bool",
-      "+val (<): t @ local -> t @ local -> bool",
-      " (** Same as [lt]. *)",
-      " ",
-      "-val (>): t -> t -> bool",
-      "+val (>): t @ local -> t @ local -> bool",
-      " (** Same as [gt]. *)",
-      " ",
-      "-val (<=): t -> t -> bool",
-      "+val (<=): t @ local -> t @ local -> bool",
-      " (** Same as [leq]. *)",
-      " ",
-      "-val (>=): t -> t -> bool",
-      "+val (>=): t @ local -> t @ local -> bool",
-      " (** Same as [geq]. *)",
-      " ",
-      "-val (<>): t -> t -> bool",
-      "+val (<>): t @ local -> t @ local -> bool",
-      " (** [a <> b] is equivalent to [not (equal a b)]. *)",
-      ""
-    ],
     "e656f14d9c-faraday-1.patch": [
       "--- a/lib/faraday.ml",
       "+++ b/lib/faraday.ml",
@@ -37099,102 +36889,6 @@
       " ",
       " (** special characters which isn't present in any set (not even in [cany]) *)",
       " val null_char : c",
-      ""
-    ],
-    "eb08ce29aa-oxcaml-dune.patch": [
-      "diff --git a/otherlibs/configurator/src/v1.ml b/otherlibs/configurator/src/v1.ml",
-      "index 1234567..abcdefg 100644",
-      "--- a/otherlibs/configurator/src/v1.ml",
-      "+++ b/otherlibs/configurator/src/v1.ml",
-      "@@ -135,11 +135,11 @@ module Process = struct",
-      "     logf t \"run: %s\" prog_command_line;",
-      "     let n = gen_id t in",
-      "-    let create_process =",
-      "+    let create_process stdin stdout stderr =",
-      "       let args = Array.of_list (prog :: args) in",
-      "       match env with",
-      "-      | None -> Unix.create_process prog args",
-      "+      | None -> Unix.create_process prog args stdin stdout stderr",
-      "       | Some env ->",
-      "         let env = Array.of_list env in",
-      "-        Unix.create_process_env prog args env",
-      "+        Unix.create_process_env prog args env stdin stdout stderr",
-      "     in",
-      "     let stdout_fn = t.dest_dir ^/ sprintf \"stdout-%d\" n in",
-      "@@ -795,7 +795,7 @@ let main ?(args = []) ~name f =",
-      "     let t =",
-      "       create_from_inside_dune",
-      "         ~dest_dir:!dest_dir",
-      "-        ~log:(if !verbose then prerr_endline else log)",
-      "+        ~log:(if !verbose then fun s -> prerr_endline s else fun s -> log s)",
-      "         ~build_dir",
-      "         ~name",
-      "     in",
-      "diff --git a/otherlibs/stdune/src/fpath.ml b/otherlibs/stdune/src/fpath.ml",
-      "index 47bff89c0..e3f8e3d3c 100644",
-      "--- a/otherlibs/stdune/src/fpath.ml",
-      "+++ b/otherlibs/stdune/src/fpath.ml",
-      "@@ -128,7 +128,7 @@ let win32_unlink fn =",
-      "        retry_loop 30)",
-      " ;;",
-      "",
-      "-let unlink_exn = if Stdlib.Sys.win32 then win32_unlink else Unix.unlink",
-      "+let unlink_exn = if Stdlib.Sys.win32 then win32_unlink else fun s -> Unix.unlink s",
-      "",
-      " type unlink_status =",
-      "   | Success",
-      "diff --git a/otherlibs/stdune/src/queue.ml b/otherlibs/stdune/src/queue.ml",
-      "index 6a5fbb493..fb3db35a9 100644",
-      "--- a/otherlibs/stdune/src/queue.ml",
-      "+++ b/otherlibs/stdune/src/queue.ml",
-      "@@ -1,10 +1,16 @@",
-      " include Stdlib.Queue",
-      "",
-      "+let create () = create ()",
-      " let push t x = add x t",
-      " let peek_exn t = peek t",
-      " let pop_exn t = pop t",
-      " let pop t = if is_empty t then None else Some (pop_exn t)",
-      " let peek t = if is_empty t then None else Some (peek t)",
-      "+let clear t = clear t",
-      "+let copy t = copy t",
-      "+let is_empty t = is_empty t",
-      "+let length t = length t",
-      " let iter t ~f = iter f t",
-      " let fold t ~f ~init = fold f init t",
-      "+let transfer t1 t2 = transfer t1 t2",
-      " let to_list t = List.rev (fold t ~f:(fun acc a -> a :: acc) ~init:[])",
-      "diff --git a/src/dune_stats/dune_stats.ml b/src/dune_stats/dune_stats.ml",
-      "index 1234567..abcdefg 100644",
-      "--- a/src/dune_stats/dune_stats.ml",
-      "+++ b/src/dune_stats/dune_stats.ml",
-      "@@ -144,7 +144,7 @@ let global () = !global",
-      " let create ~extended_build_job_info dst =",
-      "   let print =",
-      "     match dst with",
-      "-    | Out out -> Stdlib.output_string out",
-      "+    | Out out -> fun s -> Stdlib.output_string out s",
-      "     | Custom c -> c.write",
-      "   in",
-      "   let close =",
-      "diff --git a/src/csexp_rpc/csexp_rpc.ml b/src/csexp_rpc/csexp_rpc.ml",
-      "index 0a5d308c1..1c1485d9c 100644",
-      "--- a/src/csexp_rpc/csexp_rpc.ml",
-      "+++ b/src/csexp_rpc/csexp_rpc.ml",
-      "@@ -236,10 +236,10 @@ module Session = struct",
-      "",
-      "   external send : Unix.file_descr -> Bytes.t -> int -> int -> int = \"dune_send\"",
-      "",
-      "-  let write =",
-      "+  let write fd bytes pos len =",
-      "     match Platform.OS.value with",
-      "-    | Linux -> send",
-      "-    | _ -> Unix.single_write",
-      "+    | Linux -> send fd bytes pos len",
-      "+    | _ -> Unix.single_write fd bytes pos len",
-      "   ;;",
-      "",
-      "   let rec csexp_write_loop fd out_buf token =",
       ""
     ],
     "eb32c5f1ed-ppxlib+astlib+longident_504.ml.patch": [
@@ -37669,6 +37363,114 @@
       "+val signature_items : Format.formatter -> Parsetree.signature_item list -> unit",
       " val structure_item : Format.formatter -> Parsetree.structure_item -> unit",
       " val type_declaration : Format.formatter -> Parsetree.type_declaration -> unit",
+      ""
+    ],
+    "fbccfc2bfe-zarith+src+z.mli.patch": [
+      "--- a/z.mli",
+      "+++ b/z.mli",
+      "@@ -1,3 +1,5 @@",
+      "+@@ portable",
+      "+",
+      " (**",
+      "    Integers.",
+      " ",
+      "@@ -46,7 +48,7 @@",
+      " ",
+      " (** {1 Types} *)",
+      " ",
+      "-type t",
+      "+type t : immutable_data",
+      " (** Type of integers of arbitrary length. *)",
+      " ",
+      " exception Overflow",
+      "@@ -68,37 +70,37 @@",
+      " external of_int: int -> t = \"%identity\"",
+      " (** Converts from a base integer. *)",
+      " ",
+      "-external of_int32: int32 -> t = \"ml_z_of_int32\"",
+      "+external of_int32: int32 @ local -> t = \"ml_z_of_int32\"",
+      " (** Converts from a 32-bit (signed) integer. *)",
+      " ",
+      "-external of_int64: int64 -> t = \"ml_z_of_int64\"",
+      "+external of_int64: int64 @ local -> t = \"ml_z_of_int64\"",
+      " (** Converts from a 64-bit (signed) integer. *)",
+      " ",
+      "-external of_nativeint: nativeint -> t = \"ml_z_of_nativeint\"",
+      "+external of_nativeint: nativeint @ local -> t = \"ml_z_of_nativeint\"",
+      " (** Converts from a native (signed) integer. *)",
+      " ",
+      "-val of_int32_unsigned: int32 -> t",
+      "+val of_int32_unsigned: int32 @ local -> t",
+      " (** Converts from a 32-bit integer, interpreted as an unsigned integer.",
+      "     @since 1.13",
+      "  *)",
+      " ",
+      "-val of_int64_unsigned: int64 -> t",
+      "+val of_int64_unsigned: int64 @ local -> t",
+      " (** Converts from a 64-bit integer, interpreted as an unsigned integer.",
+      "     @since 1.13",
+      "  *)",
+      " ",
+      "-val of_nativeint_unsigned: nativeint -> t",
+      "+val of_nativeint_unsigned: nativeint @ local -> t",
+      " (** Converts from a native integer, interpreted as an unsigned integer..",
+      "      @since 1.13",
+      "  *)",
+      " ",
+      "-external of_float: float -> t = \"ml_z_of_float\"",
+      "+external of_float: float @ local -> t = \"ml_z_of_float\"",
+      " (** Converts from a floating-point value.",
+      "     The value is truncated (rounded towards zero).",
+      "     Raises [Overflow] on infinity and NaN arguments.",
+      "  *)",
+      " ",
+      "-val of_string: string -> t",
+      "+val of_string: string @ local -> t",
+      " (** Converts a string to an integer.",
+      "     An optional [-] prefix indicates a negative number, while a [+]",
+      "     prefix is ignored.",
+      "@@ -111,20 +113,20 @@",
+      "     syntactically correct representation of an integer.",
+      "  *)",
+      " ",
+      "-val of_substring : string -> pos:int -> len:int -> t",
+      "+val of_substring : string @ local -> pos:int -> len:int -> t",
+      " (** [of_substring s ~pos ~len] is the same as [of_string (String.sub s",
+      "     pos len)]",
+      "     @since 1.4",
+      " *)",
+      " ",
+      "-val of_string_base: int -> string -> t",
+      "+val of_string_base: int -> string @ local -> t",
+      " (** Parses a number represented as a string in the specified base,",
+      "     with optional [-] or [+] prefix.",
+      "     The base must be between 2 and 16.",
+      "  *)",
+      " ",
+      " external of_substring_base",
+      "-  : int -> string -> pos:int -> len:int -> t",
+      "+  : int -> string @ local -> pos:int -> len:int -> t",
+      "   = \"ml_z_of_substring_base\"",
+      " (** [of_substring_base base s ~pos ~len] is the same as [of_string_base",
+      "     base (String.sub s pos len)]",
+      "@@ -442,7 +444,7 @@",
+      " ",
+      " (** {1 Ordering} *)",
+      " ",
+      "-external compare: t -> t -> int = \"ml_z_compare\" [@@noalloc]",
+      "+external compare: t -> t -> int @@ portable = \"ml_z_compare\" [@@noalloc]",
+      " (** Comparison.  [compare x y] returns 0 if [x] equals [y],",
+      "     -1 if [x] is smaller than [y], and 1 if [x] is greater than [y].",
+      " ",
+      "@@ -706,7 +708,7 @@",
+      "     The sign is not stored in the string.",
+      "  *)",
+      " ",
+      "-external of_bits: string -> t = \"ml_z_of_bits\"",
+      "+external of_bits: string @ local -> t = \"ml_z_of_bits\"",
+      " (** Constructs a number from a binary string representation.",
+      "     The string is interpreted as a sequence of bytes in little endian order,",
+      "     and the result is always positive.",
       ""
     ],
     "fbe97f75c2-ppxlib+src+ast_builder.ml.patch": [
@@ -38401,6 +38203,65 @@
       "   (** {1 Events} *)",
       " ",
       ""
+    ],
+    "ffa29b3ead-zarith+src+q.ml.patch": [
+      "--- a/q.ml",
+      "+++ b/q.ml",
+      "@@ -17,8 +17,8 @@",
+      "  *)",
+      " ",
+      " type t = {",
+      "-    num: Z.t; (** Numerator. *)",
+      "-    den: Z.t; (** Denominator, >= 0 *)",
+      "+    num: Z.t @@ global; (** Numerator. *)",
+      "+    den: Z.t @@ global; (** Denominator, >= 0 *)",
+      "   }",
+      " (* Type of rationals.",
+      "    Invariants:",
+      "@@ -104,7 +104,7 @@",
+      "   | UNDEF  (* 0/0 *)",
+      "   | NZERO  (* non-special, non-0 *)",
+      " ",
+      "-let classify n =",
+      "+let classify (n @ local) =",
+      "   if n.den == Z.zero then",
+      "     match Z.sign n.num with",
+      "     | 1  -> INF",
+      "@@ -127,10 +127,12 @@",
+      "    sign -inf = -1",
+      " *)",
+      " ",
+      "-let equal x y =",
+      "+let equal__local (x @ local) (y @ local) =",
+      "   (Z.equal x.num y.num) && (Z.equal x.den y.den) && (classify x <> UNDEF)",
+      " ",
+      "-let compare x y =",
+      "+let equal x y = equal__local x y",
+      "+",
+      "+let compare__local (x @ local) (y @ local) =",
+      "   match classify x, classify y with",
+      "   | UNDEF,UNDEF | INF,INF | MINF,MINF -> 0",
+      "   | UNDEF,_ -> -1",
+      "@@ -146,6 +148,8 @@",
+      "       Z.compare",
+      "         (Z.mul x.num y.den)",
+      "         (Z.mul y.num x.den)",
+      "+",
+      "+let compare x y = compare__local x y",
+      " ",
+      " let min a b = if compare a b <= 0 then a else b",
+      " let max a b = if compare a b >= 0 then a else b",
+      "@@ -299,8 +303,7 @@",
+      "    neg -inf = inf",
+      "  *)",
+      " ",
+      "-let abs x =",
+      "-  mk (Z.abs x.num) x.den",
+      "+let abs x = if Z.sign x.num >= 0 then x else mk (Z.abs x.num) x.den",
+      " (* abs undef = undef",
+      "    abs inf = abs -inf = inf",
+      "  *)",
+      ""
     ]
   },
   "__opam_nix_regen": [
@@ -38410,7 +38271,7 @@
   ],
   "__opam_nix_repos": [
     "i37vcsz419f43ifa08wn50ma8pkp1ipi-source",
-    "9vv2jy2xrilmzi89z1ibj8sq2mbq222l-source"
+    "5248nhkdq931ni06ybkk6m0rsjb3qysv-source"
   ],
   "abstract_algebra": {
     "authors": [
@@ -41200,75 +41061,6 @@
       "(latest)"
     ]
   },
-  "bigarray-compat": {
-    "authors": [
-      "Lucas Pluvinage <lucas.pluvinage@gmail.com>"
-    ],
-    "bug-reports": "https://github.com/mirage/bigarray-compat/issues",
-    "build": [
-      {
-        "conditions": [
-          {
-            "id": "dev"
-          }
-        ],
-        "val": [
-          "dune",
-          "subst"
-        ]
-      },
-      [
-        "dune",
-        "build",
-        "-p",
-        {
-          "id": "name"
-        },
-        "-j",
-        {
-          "id": "jobs"
-        }
-      ]
-    ],
-    "depends": [
-      {
-        "conditions": [
-          {
-            "geq": "4.02.3"
-          }
-        ],
-        "val": "ocaml"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "1.0"
-          }
-        ],
-        "val": "dune"
-      }
-    ],
-    "dev-repo": "git+https://github.com/mirage/bigarray-compat.git",
-    "files-contents": {},
-    "homepage": "https://github.com/mirage/bigarray-compat",
-    "isLocal": false,
-    "license": "ISC",
-    "maintainer": "Lucas Pluvinage <lucas.pluvinage@gmail.com>",
-    "name": "bigarray-compat",
-    "opam-version": "2.0",
-    "synopsis": "Compatibility library to use Stdlib.Bigarray when possible",
-    "url": {
-      "section": {
-        "checksum": [
-          "sha256=434469a48d5c84e80d621b13d95eb067f8138c1650a1fd5ae6009a19b93718d5",
-          "sha512=7be283fd957ee168ce1e62835d22114da405e4b7da9619b4f2030a832d45ca210a0c8f1d1c57c92e224f3512308a8a0f0923b94f44b6f582acbe0e7728d179d4"
-        ],
-        "src": "https://github.com/mirage/bigarray-compat/releases/download/v1.1.0/bigarray-compat-1.1.0.tbz"
-      }
-    },
-    "version": "1.1.0",
-    "x-commit-hash": "2ea842ba4ab2cfee7b711f7ad927917f3179a6f9"
-  },
   "bignum": {
     "authors": [
       "Jane Street Group, LLC"
@@ -43934,11 +43726,11 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=cdc338ae2e56a72b7c75dae9564c57cca4e1fbfac454aabbf8303fcb612346284aede5984dfde7e8a7a496cc870bbd57ddf28cab3a38667279b31657f85c15dd",
-        "src": "https://erratique.ch/software/cmdliner/releases/cmdliner-2.1.1.tbz"
+        "checksum": "sha512=a7bd4eeb0cef7c08bca73b0077a65f748c19a230544133b39fc3360feb2cf0af08416a8b84031c94a2f4a007d5920a4db1368d87b9eeca561671828e2dad2885",
+        "src": "https://erratique.ch/software/cmdliner/releases/cmdliner-2.0.0.tbz"
       }
     },
-    "version": "2.1.1",
+    "version": "2.0.0",
     "x-maintenance-intent": [
       "(latest)"
     ]
@@ -47620,26 +47412,7 @@
         {
           "id": "jobs"
         }
-      ],
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": [
-          "dune",
-          "runtest",
-          "-p",
-          {
-            "id": "name"
-          },
-          "-j",
-          {
-            "id": "jobs"
-          }
-        ]
-      }
+      ]
     ],
     "conflicts": [
       {
@@ -47655,7 +47428,7 @@
       {
         "conditions": [
           {
-            "geq": "4.03.0"
+            "geq": "4.08.0"
           }
         ],
         "val": "ocaml"
@@ -47663,12 +47436,11 @@
       {
         "conditions": [
           {
-            "geq": "2.0.0"
+            "geq": "3.17"
           }
         ],
         "val": "dune"
       },
-      "bigarray-compat",
       {
         "conditions": [
           {
@@ -47678,35 +47450,27 @@
         "val": "alcotest"
       },
       {
-        "group": [
+        "conditions": [
           {
-            "or": [
+            "geq": "0.8.9"
+          }
+        ],
+        "val": "fmt"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
               {
-                "conditions": [
-                  {
-                    "id": "with-test"
-                  }
-                ],
-                "val": "crowbar"
+                "id": "with-test"
               },
               {
-                "conditions": [
-                  {
-                    "and": [
-                      {
-                        "id": "with-test"
-                      },
-                      {
-                        "lt": "4.08"
-                      }
-                    ]
-                  }
-                ],
-                "val": "ocaml"
+                "geq": "0.2"
               }
             ]
           }
-        ]
+        ],
+        "val": "crowbar"
       }
     ],
     "description": "\nCstruct is a library and syntax extension to make it easier to access C-like\nstructures directly from OCaml.  It supports both reading and writing to these\nstructures, and they are accessed via the `Bigarray` module.",
@@ -47727,14 +47491,17 @@
     "url": {
       "section": {
         "checksum": [
-          "sha256=4a67bb8f042753453c59eabf0e47865631253ba694091ce6062aac05d47a9bed",
-          "sha512=3eeeb6ae0fd3b625cf1d308498f0a1e6951d16566561f3362fdf74e7158d92d8f6c6d9fa968ff15f8c19a1886dce99d0ef17b44dbb37b97cc68c9b088fdc2248"
+          "sha256=956b249ddfb55fd23584c1767af28f6487033d364888217a14275d898ebd7754",
+          "sha512=71a503c7017f2d143ec8af2b8f132d1f59a0526ee4602b9a3e307e904bc18867755f87f445e4a49d995c7ca0002adfc2e3dae2f5fa6e22fb71fe85db774dede1"
         ],
-        "src": "https://github.com/mirage/ocaml-cstruct/releases/download/v6.0.1/cstruct-v6.0.1.tbz"
+        "src": "https://github.com/mirage/ocaml-cstruct/releases/download/v6.3.0/cstruct-6.3.0.tbz"
       }
     },
-    "version": "6.0.1",
-    "x-commit-hash": "28dade8963a9edfddeb8dba782a8eae0341e80d4"
+    "version": "6.3.0",
+    "x-commit-hash": "b5615c144de1bd66d0c9aece1e3dc15f3ca64813",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "ctypes": {
     "authors": [
@@ -49385,7 +49152,9 @@
     "x-commit-hash": "b98be5f4c2bbac6f07ad0a9fa28de177f666b509"
   },
   "dune-configurator": {
-    "authors": "Jane Street Group, LLC <opensource@janestreet.com>",
+    "authors": [
+      "Jane Street Group, LLC <opensource@janestreet.com>"
+    ],
     "bug-reports": "https://github.com/ocaml/dune/issues",
     "build": [
       {
@@ -49399,16 +49168,6 @@
           "subst"
         ]
       },
-      [
-        "rm",
-        "-rf",
-        "vendor/csexp"
-      ],
-      [
-        "rm",
-        "-rf",
-        "vendor/pp"
-      ],
       [
         "dune",
         "build",
@@ -49435,7 +49194,7 @@
       {
         "conditions": [
           {
-            "geq": "3.20"
+            "geq": "3.25"
           }
         ],
         "val": "dune"
@@ -49443,7 +49202,7 @@
       {
         "conditions": [
           {
-            "geq": "4.08.0"
+            "geq": "4.14"
           }
         ],
         "val": "ocaml"
@@ -49466,41 +49225,30 @@
         "val": "odoc"
       }
     ],
-    "description": "dune-configurator is a small library that helps writing OCaml scripts that\ntest features available on the system, in order to generate config.h\nfiles for instance.\nAmong other things, dune-configurator allows one to:\n- test if a C program compiles\n- query pkg-config\n- import #define from OCaml header files\n- generate config.h file",
+    "description": "\ndune-configurator is a small library that helps writing OCaml scripts that\ntest features available on the system, in order to generate config.h\nfiles for instance.\nAmong other things, dune-configurator allows one to:\n- test if a C program compiles\n- query pkg-config\n- import #define from OCaml header files\n- generate config.h file\n",
     "dev-repo": "git+https://github.com/ocaml/dune.git",
     "doc": "https://dune.readthedocs.io/",
-    "extra-files": [
-      [
-        "oxcaml-dune.patch",
-        "sha256=eb08ce29aa261f0918c2d4420fecdd9b21c7d0d6821801dc78e23b3048016484"
-      ]
-    ],
-    "files-contents": {
-      "oxcaml-dune.patch": {
-        "ref": "eb08ce29aa-oxcaml-dune.patch"
-      }
-    },
+    "files-contents": {},
     "homepage": "https://github.com/ocaml/dune",
     "isLocal": false,
     "license": "MIT",
-    "maintainer": "Jane Street Group, LLC <opensource@janestreet.com>",
+    "maintainer": [
+      "Jane Street Group, LLC <opensource@janestreet.com>"
+    ],
     "name": "dune-configurator",
     "opam-version": "2.0",
-    "patches": [
-      "oxcaml-dune.patch"
-    ],
     "synopsis": "Helper library for gathering system configuration",
     "url": {
       "section": {
         "checksum": [
-          "sha256=b1a86b2d60bdb4a8b9bb6861bdf2f9f28a6e7cb5d833ce81afecceb9ef9ca549",
-          "sha512=ed14df9163e487d4ae7d0a2427eaab7823ef1f0ef2d93f0b783e6f163bbd5b44ba73f055d60b84e76f476fe11d38e794013628a1da776d9ec13cca9666e7b7ff"
+          "sha256=1d706779fa8405769a1ae667e4baaf4220ed87ec9d8be9d4fea0cf75bd79013b",
+          "sha512=5a03cac721d558b75d68888be0fab149bff7dd3e21a42ea7ac127e44d82b1d6b0454eb4fc9d2395815c5faecd66d4b553e6226508b788bd5a60530b457ecbd19"
         ],
-        "src": "https://github.com/ocaml/dune/releases/download/3.20.2/dune-3.20.2.tbz"
+        "src": "https://github.com/ocaml/dune/releases/download/3.25.0/dune-3.25.0.tbz"
       }
     },
-    "version": "3.20.2+ox",
-    "x-commit-hash": "1e54fd3f450aae7fb41ffb6b7c8b7a5aed754777",
+    "version": "3.25.0",
+    "x-commit-hash": "b845053f93d094f89c2ca933f960d853e3588e52",
     "x-maintenance-intent": [
       "(latest)"
     ]
@@ -51077,6 +50825,89 @@
       }
     ]
   },
+  "either": {
+    "authors": [
+      "Craig Ferguson <me@craigfe.io>"
+    ],
+    "bug-reports": "https://github.com/mirage/either/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "2.0"
+          }
+        ],
+        "val": "dune"
+      },
+      "ocaml"
+    ],
+    "description": "\nProjects that want to use the Either module defined in OCaml 4.12.0 while\nstaying compatible with older versions of OCaml should use this library\ninstead.\n",
+    "dev-repo": "git+https://github.com/mirage/either.git",
+    "doc": "https://mirage.github.io/either",
+    "files-contents": {},
+    "homepage": "https://github.com/mirage/either",
+    "isLocal": false,
+    "license": "MIT",
+    "maintainer": [
+      "Craig Ferguson <me@craigfe.io>"
+    ],
+    "name": "either",
+    "opam-version": "2.0",
+    "synopsis": "Compatibility Either module",
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=bf674de3312dee7b7215f07df1e8a96eb3d679164b8a918cdd95b8d97e505884",
+          "sha512=147854c09f897dd028b18a9f19acea8666107aaa7b1aab3c92f568af531364f57298edcaf3897d74246d3857d52e9bfb7ad0fc39220d988d9f14694ca1d5e9ed"
+        ],
+        "src": "https://github.com/mirage/either/releases/download/1.0.0/either-1.0.0.tbz"
+      }
+    },
+    "version": "1.0.0",
+    "x-commit-hash": "a270ceac58e3e5bed6fe7e8bfb7132b14ee9c322"
+  },
   "eqaf": {
     "authors": [
       "Romain Calascibetta <romain.calascibetta@gmail.com>"
@@ -52311,6 +52142,63 @@
       "(latest)"
     ]
   },
+  "fix": {
+    "authors": [
+      "François Pottier <francois.pottier@inria.fr>"
+    ],
+    "bug-reports": "francois.pottier@inria.fr",
+    "build": [
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.03"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.3"
+          }
+        ],
+        "val": "dune"
+      }
+    ],
+    "dev-repo": "git+https://gitlab.inria.fr/fpottier/fix.git",
+    "files-contents": {},
+    "homepage": "https://gitlab.inria.fr/fpottier/fix",
+    "isLocal": false,
+    "license": "LGPL-2.0-only",
+    "maintainer": "francois.pottier@inria.fr",
+    "name": "fix",
+    "opam-version": "2.0",
+    "synopsis": "Algorithmic building blocks for memoization, recursion, and more",
+    "url": {
+      "section": {
+        "checksum": [
+          "md5=75aeb28e58d5a2c8b8c2590d23d1122d",
+          "sha512=744b08403beb22d8d960976792dd2f80ee9b47c9b3d3977d98e09aa127c3e21531acb305ab42c734ad1067b0ababa43b251afd3e111d296e3b07fbe2c187b082"
+        ],
+        "src": "https://gitlab.inria.fr/fpottier/fix/-/archive/20250428/archive.tar.gz"
+      }
+    },
+    "version": "20250428"
+  },
   "flexible_sexp": {
     "authors": [
       "Jane Street Group, LLC"
@@ -52576,7 +52464,7 @@
                 "id": "build"
               },
               {
-                "geq": "1.0.3"
+                "geq": "1.1.0"
               }
             ]
           }
@@ -52607,11 +52495,104 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=26d7f2002f0f1d605c08129ec09d487a8c37d764b77370e56b869fd94fe6bc903f808159ab7b79e85c2e2b6263ee5fa7df66f9f9625bdf0e726e8a92a9056258",
-        "src": "https://erratique.ch/software/fmt/releases/fmt-0.10.0.tbz"
+        "checksum": "sha512=3f40155fc6a7315202e410585964307d63416c8001fd243667ed9d8d1a02b67deecacb25e9c2feb409c537bbdfb7817d91168de4ddd643532ff51d6c1c696a4a",
+        "src": "https://erratique.ch/software/fmt/releases/fmt-0.11.0.tbz"
       }
     },
-    "version": "0.10.0",
+    "version": "0.11.0",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
+  },
+  "fpath": {
+    "authors": [
+      "The fpath programmers"
+    ],
+    "bug-reports": "https://github.com/dbuenzli/fpath/issues",
+    "build": [
+      [
+        "ocaml",
+        "pkg/pkg.ml",
+        "build",
+        {
+          "conditions": [
+            {
+              "id": "dev"
+            }
+          ],
+          "val": "--dev-pkg=true"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.03.0"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "id": "build"
+          }
+        ],
+        "val": "ocamlfind"
+      },
+      {
+        "conditions": [
+          {
+            "id": "build"
+          }
+        ],
+        "val": "ocamlbuild"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "geq": "0.9.0"
+              }
+            ]
+          }
+        ],
+        "val": "topkg"
+      },
+      "astring"
+    ],
+    "description": "\nFpath is an OCaml module for handling file system paths with POSIX or\nWindows conventions. Fpath processes paths without accessing the file\nsystem and is independent from any system library.\n\nFpath depends on [Astring][astring] and is distributed under the ISC\nlicense.\n\n[astring]: http://erratique.ch/software/astring\n",
+    "dev-repo": "git+https://erratique.ch/repos/fpath.git",
+    "doc": "https://erratique.ch/software/fpath/doc",
+    "files-contents": {},
+    "homepage": "https://erratique.ch/software/fpath",
+    "isLocal": false,
+    "license": "ISC",
+    "maintainer": "Daniel Bünzli <daniel.buenzl i@erratique.ch>",
+    "name": "fpath",
+    "opam-version": "2.0",
+    "synopsis": "File system paths for OCaml",
+    "tags": [
+      "file",
+      "system",
+      "path",
+      "org:erratique"
+    ],
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=12b08ff192d037d9b6d69e9ca19d1d385184f20b3237c27231e437ac81ace70f",
+          "md5=0740b530e8fed5b0adc5eee8463cfc2f"
+        ],
+        "src": "https://erratique.ch/software/fpath/releases/fpath-0.7.3.tbz"
+      }
+    },
+    "version": "0.7.3",
     "x-maintenance-intent": [
       "(latest)"
     ]
@@ -54972,192 +54953,6 @@
     ],
     "x-subpath": "external/js_of_ocaml"
   },
-  "js_of_ocaml-toplevel": {
-    "authors": [
-      "Ocsigen team <dev@ocsigen.org>"
-    ],
-    "available": {
-      "lhs": {
-        "id": "opam-version"
-      },
-      "relop": "geq",
-      "rhs": "2.1"
-    },
-    "bug-reports": "https://github.com/ocsigen/js_of_ocaml/issues",
-    "build": [
-      [
-        "dune",
-        "build",
-        "-p",
-        {
-          "id": "name"
-        },
-        "-j",
-        {
-          "id": "jobs"
-        },
-        "@install",
-        {
-          "conditions": [
-            {
-              "id": "with-doc"
-            }
-          ],
-          "val": "@doc"
-        }
-      ]
-    ],
-    "conflicts": [
-      {
-        "conditions": [
-          {
-            "lt": "5.4.0-ox7"
-          }
-        ],
-        "val": "oxcaml-compiler"
-      }
-    ],
-    "depends": [
-      {
-        "conditions": [
-          {
-            "geq": "3.17.0"
-          }
-        ],
-        "val": "dune"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "4.13"
-          }
-        ],
-        "val": "ocaml"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "eq": {
-                  "id": "version"
-                }
-              },
-              {
-                "geq": "6.0.0"
-              }
-            ]
-          }
-        ],
-        "val": "js_of_ocaml-compiler"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "eq": {
-                  "id": "version"
-                }
-              },
-              {
-                "geq": "6.0.0"
-              }
-            ]
-          }
-        ],
-        "val": "js_of_ocaml"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "1.7.2"
-          }
-        ],
-        "val": "ocamlfind"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": "graphics"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": "num"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "0.39.0"
-          }
-        ],
-        "val": "ppxlib"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "geq": "1.9.0"
-              },
-              {
-                "id": "with-test"
-              },
-              {
-                "geq": "1.8.0"
-              }
-            ]
-          }
-        ],
-        "val": "re"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-doc"
-          }
-        ],
-        "val": "odoc"
-      }
-    ],
-    "depopts": [
-      "lwt"
-    ],
-    "description": "Js_of_ocaml is a compiler from OCaml bytecode to JavaScript. It makes it possible to run pure OCaml programs in JavaScript environment like browsers and Node.js",
-    "dev-repo": "git+https://github.com/ocsigen/js_of_ocaml.git",
-    "doc": "https://ocsigen.org/js_of_ocaml/latest/js_of_ocaml/overview.html",
-    "files-contents": {},
-    "homepage": "https://ocsigen.org/js_of_ocaml/latest/js_of_ocaml/overview.html",
-    "isLocal": false,
-    "license": [
-      "GPL-2.0-or-later",
-      "LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception"
-    ],
-    "maintainer": [
-      "Ocsigen team <dev@ocsigen.org>"
-    ],
-    "name": "js_of_ocaml-toplevel",
-    "opam-version": "2.0",
-    "synopsis": "Compiler from OCaml bytecode to JavaScript",
-    "url": {
-      "section": {
-        "checksum": "sha256=8327e654c2b58f9b8d957d1276d05b58347110c460487143d5bf50934bafa5ba",
-        "src": "https://github.com/oxcaml/oxcaml/archive/a66ab3de9bd2d7a79db19fc8f680857f9458c424.tar.gz"
-      }
-    },
-    "version": "6.4.1+ox",
-    "x-maintenance-intent": [
-      "(latest)"
-    ],
-    "x-subpath": "external/js_of_ocaml"
-  },
   "jsonaf": {
     "authors": [
       "Jane Street Group, LLC"
@@ -56908,7 +56703,7 @@
       "François Pottier <francois.pottier@inria.fr>",
       "Yann Régis-Gianas <yrg@pps.univ-paris-diderot.fr>"
     ],
-    "bug-reports": "menhir@inria.fr",
+    "bug-reports": "https://gitlab.inria.fr/fpottier/menhir/-/issues",
     "build": [
       [
         "dune",
@@ -56927,7 +56722,7 @@
       {
         "conditions": [
           {
-            "geq": "4.02.3"
+            "geq": "4.08"
           }
         ],
         "val": "ocaml"
@@ -56935,7 +56730,7 @@
       {
         "conditions": [
           {
-            "geq": "2.2.0"
+            "geq": "2.8.0"
           }
         ],
         "val": "dune"
@@ -56959,12 +56754,33 @@
           }
         ],
         "val": "menhirSdk"
+      },
+      {
+        "conditions": [
+          {
+            "eq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "menhirCST"
+      },
+      {
+        "conditions": [
+          {
+            "eq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "menhirGLR"
       }
     ],
     "dev-repo": "git+https://gitlab.inria.fr/fpottier/menhir.git",
     "files-contents": {},
     "homepage": "http://gitlab.inria.fr/fpottier/menhir",
     "isLocal": false,
+    "license": "GPL-2.0-only",
     "maintainer": "francois.pottier@inria.fr",
     "name": "menhir",
     "opam-version": "2.0",
@@ -56972,20 +56788,22 @@
     "url": {
       "section": {
         "checksum": [
-          "md5=9ad6a5f88aab6ec677b970e0d9de1763",
-          "sha512=9174e74cfb2336c5008c7461411ba79190e673d310da99117e363f60782bcf9a4bb26a04f6448cf6f3ed7888aa2b5b04d38c32e6d86594accfaadbbb72528068"
+          "md5=e993231085db95ab011ffe0cd606d9dd",
+          "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
         ],
-        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20201122/archive.tar.gz"
+        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
       }
     },
-    "version": "20201122"
+    "version": "20260209",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
-  "menhirLib": {
+  "menhirCST": {
     "authors": [
-      "François Pottier <francois.pottier@inria.fr>",
-      "Yann Régis-Gianas <yrg@pps.univ-paris-diderot.fr>"
+      "François Pottier <francois.pottier@inria.fr>"
     ],
-    "bug-reports": "menhir@inria.fr",
+    "bug-reports": "https://gitlab.inria.fr/fpottier/menhir/-/issues",
     "build": [
       [
         "dune",
@@ -57016,7 +56834,7 @@
       {
         "conditions": [
           {
-            "geq": "4.02.3"
+            "geq": "4.08"
           }
         ],
         "val": "ocaml"
@@ -57024,7 +56842,7 @@
       {
         "conditions": [
           {
-            "geq": "2.0.0"
+            "geq": "2.8.0"
           }
         ],
         "val": "dune"
@@ -57034,6 +56852,152 @@
     "files-contents": {},
     "homepage": "http://gitlab.inria.fr/fpottier/menhir",
     "isLocal": false,
+    "license": "LGPL-2.0-only WITH OCaml-LGPL-linking-exception",
+    "maintainer": "francois.pottier@inria.fr",
+    "name": "menhirCST",
+    "opam-version": "2.0",
+    "synopsis": "Runtime support library for unparsers generated by Menhir",
+    "url": {
+      "section": {
+        "checksum": [
+          "md5=e993231085db95ab011ffe0cd606d9dd",
+          "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
+        ],
+        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+      }
+    },
+    "version": "20260209",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
+  },
+  "menhirGLR": {
+    "authors": [
+      "François Pottier <francois.pottier@inria.fr>"
+    ],
+    "bug-reports": "https://gitlab.inria.fr/fpottier/menhir/-/issues",
+    "build": [
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        }
+      ]
+    ],
+    "conflicts": [
+      {
+        "conditions": [
+          {
+            "neq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "menhir"
+      }
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.08"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "2.8.0"
+          }
+        ],
+        "val": "dune"
+      }
+    ],
+    "dev-repo": "git+https://gitlab.inria.fr/fpottier/menhir.git",
+    "files-contents": {},
+    "homepage": "http://gitlab.inria.fr/fpottier/menhir",
+    "isLocal": false,
+    "license": "LGPL-2.0-only WITH OCaml-LGPL-linking-exception",
+    "maintainer": "francois.pottier@inria.fr",
+    "name": "menhirGLR",
+    "opam-version": "2.0",
+    "synopsis": "Runtime support library for GLR parsers generated by Menhir",
+    "url": {
+      "section": {
+        "checksum": [
+          "md5=e993231085db95ab011ffe0cd606d9dd",
+          "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
+        ],
+        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+      }
+    },
+    "version": "20260209",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
+  },
+  "menhirLib": {
+    "authors": [
+      "François Pottier <francois.pottier@inria.fr>",
+      "Yann Régis-Gianas <yrg@pps.univ-paris-diderot.fr>"
+    ],
+    "bug-reports": "https://gitlab.inria.fr/fpottier/menhir/-/issues",
+    "build": [
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        }
+      ]
+    ],
+    "conflicts": [
+      {
+        "conditions": [
+          {
+            "neq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "menhir"
+      }
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.08"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "2.8.0"
+          }
+        ],
+        "val": "dune"
+      }
+    ],
+    "dev-repo": "git+https://gitlab.inria.fr/fpottier/menhir.git",
+    "files-contents": {},
+    "homepage": "http://gitlab.inria.fr/fpottier/menhir",
+    "isLocal": false,
+    "license": "LGPL-2.0-only WITH OCaml-LGPL-linking-exception",
     "maintainer": "francois.pottier@inria.fr",
     "name": "menhirLib",
     "opam-version": "2.0",
@@ -57041,20 +57005,23 @@
     "url": {
       "section": {
         "checksum": [
-          "md5=9ad6a5f88aab6ec677b970e0d9de1763",
-          "sha512=9174e74cfb2336c5008c7461411ba79190e673d310da99117e363f60782bcf9a4bb26a04f6448cf6f3ed7888aa2b5b04d38c32e6d86594accfaadbbb72528068"
+          "md5=e993231085db95ab011ffe0cd606d9dd",
+          "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
         ],
-        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20201122/archive.tar.gz"
+        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
       }
     },
-    "version": "20201122"
+    "version": "20260209",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "menhirSdk": {
     "authors": [
       "François Pottier <francois.pottier@inria.fr>",
       "Yann Régis-Gianas <yrg@pps.univ-paris-diderot.fr>"
     ],
-    "bug-reports": "menhir@inria.fr",
+    "bug-reports": "https://gitlab.inria.fr/fpottier/menhir/-/issues",
     "build": [
       [
         "dune",
@@ -57085,7 +57052,7 @@
       {
         "conditions": [
           {
-            "geq": "4.02.3"
+            "geq": "4.08"
           }
         ],
         "val": "ocaml"
@@ -57093,7 +57060,7 @@
       {
         "conditions": [
           {
-            "geq": "2.0.0"
+            "geq": "2.8.0"
           }
         ],
         "val": "dune"
@@ -57103,6 +57070,7 @@
     "files-contents": {},
     "homepage": "http://gitlab.inria.fr/fpottier/menhir",
     "isLocal": false,
+    "license": "LGPL-2.0-only WITH OCaml-LGPL-linking-exception",
     "maintainer": "francois.pottier@inria.fr",
     "name": "menhirSdk",
     "opam-version": "2.0",
@@ -57110,13 +57078,16 @@
     "url": {
       "section": {
         "checksum": [
-          "md5=9ad6a5f88aab6ec677b970e0d9de1763",
-          "sha512=9174e74cfb2336c5008c7461411ba79190e673d310da99117e363f60782bcf9a4bb26a04f6448cf6f3ed7888aa2b5b04d38c32e6d86594accfaadbbb72528068"
+          "md5=e993231085db95ab011ffe0cd606d9dd",
+          "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
         ],
-        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20201122/archive.tar.gz"
+        "src": "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
       }
     },
-    "version": "20201122"
+    "version": "20260209",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "merlin-lib": {
     "authors": "The Merlin team",
@@ -59649,6 +59620,475 @@
     },
     "version": "1.9.8+ox"
   },
+  "ocamlformat": {
+    "authors": [
+      "Josh Berdine <jjb@fb.com>",
+      "Hugo Heuzard <hugo.heuzard@gmail.com>",
+      "Etienne Millon <etienne@tarides.com>",
+      "Guillaume Petiot <guillaume@tarides.com>",
+      "Jules Aguillon <jules@j3s.fr>"
+    ],
+    "bug-reports": "https://github.com/ocaml-ppx/ocamlformat/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.08"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "and": [
+                  {
+                    "lhs": {
+                      "id": "with-test"
+                    },
+                    "relop": "eq",
+                    "rhs": "false"
+                  },
+                  {
+                    "geq": "1.1.0"
+                  }
+                ]
+              },
+              {
+                "and": [
+                  {
+                    "id": "with-test"
+                  },
+                  {
+                    "geq": "1.2.0"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "cmdliner"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.4.0"
+          }
+        ],
+        "val": "csexp"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "3.17.0"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lt": "3.22"
+              },
+              {
+                "id": "with-test"
+              },
+              {
+                "geq": "3.17.0"
+              }
+            ]
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "eq": {
+              "id": "version"
+            }
+          }
+        ],
+        "val": "ocamlformat-lib"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "eq": {
+                  "id": "version"
+                }
+              }
+            ]
+          }
+        ],
+        "val": "ocamlformat-rpc-lib"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.8.0"
+          }
+        ],
+        "val": "re"
+      },
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "odoc"
+      }
+    ],
+    "description": "**ocamlformat** is a code formatter for OCaml. It comes with opinionated default settings but is also fully customizable to suit your coding style.\n\n- **Profiles:** ocamlformat offers profiles we predefined formatting configurations. Profiles include `default`, `ocamlformat`, `janestreet`.\n- **Configurable:** Users can change the formatting profile and configure every option in their `.ocamlformat` configuration file.\n- **Format Comments:** ocamlformat can format comments, docstrings, and even code blocks in your comments.\n- **RPC:** ocamlformat provides an RPC server that can be used by other tools to easily format OCaml Code.",
+    "dev-repo": "git+https://github.com/ocaml-ppx/ocamlformat.git",
+    "files-contents": {},
+    "homepage": "https://github.com/ocaml-ppx/ocamlformat",
+    "isLocal": false,
+    "license": [
+      "MIT",
+      "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
+    ],
+    "maintainer": [
+      "Guillaume Petiot <guillaume@tarides.com>",
+      "Jules Aguillon <jules@j3s.fr>",
+      "Emile Trotignon <emile@tarides.com>"
+    ],
+    "name": "ocamlformat",
+    "opam-version": "2.0",
+    "synopsis": "Auto-formatter for OCaml code",
+    "url": {
+      "section": {
+        "checksum": "sha256=784a1705aaa1d6d1d3f838f27e76b88c5ed0365d09241c2a75275642a9c88c09",
+        "src": "https://github.com/oxcaml/ocamlformat/archive/5.4.0-ox9.tar.gz"
+      }
+    },
+    "version": "0.29.0+ox",
+    "x-commit-hash": "195e470387ecdcfb0f9ce309b0d8d17807bde25d"
+  },
+  "ocamlformat-lib": {
+    "authors": [
+      "Josh Berdine <jjb@fb.com>",
+      "Hugo Heuzard <hugo.heuzard@gmail.com>",
+      "Etienne Millon <etienne@tarides.com>",
+      "Guillaume Petiot <guillaume@tarides.com>",
+      "Jules Aguillon <jules@j3s.fr>"
+    ],
+    "bug-reports": "https://github.com/ocaml-ppx/ocamlformat/issues",
+    "build": [
+      {
+        "conditions": [
+          {
+            "id": "dev"
+          }
+        ],
+        "val": [
+          "dune",
+          "subst"
+        ]
+      },
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "@install",
+        {
+          "conditions": [
+            {
+              "id": "with-test"
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.14"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "geq": "1.3.0"
+              }
+            ]
+          }
+        ],
+        "val": "alcotest"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "v0.12.0"
+          }
+        ],
+        "val": "base"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.1.0"
+          }
+        ],
+        "val": "cmdliner"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "3.17.0"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "lt": "3.22"
+              },
+              {
+                "id": "with-test"
+              },
+              {
+                "geq": "3.17.0"
+              }
+            ]
+          }
+        ],
+        "val": "dune"
+      },
+      "dune-build-info",
+      "either",
+      "fix",
+      {
+        "conditions": [
+          {
+            "geq": "0.7.3"
+          }
+        ],
+        "val": "fpath"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "20201216"
+          }
+        ],
+        "val": "menhir"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "20201216"
+          }
+        ],
+        "val": "menhirLib"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "20201216"
+          }
+        ],
+        "val": "menhirSdk"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "3.5.0"
+          }
+        ],
+        "val": "ocaml-version"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "eq": {
+                  "id": "version"
+                }
+              }
+            ]
+          }
+        ],
+        "val": "ocamlformat-rpc-lib"
+      },
+      {
+        "conditions": [
+          {
+            "or": [
+              {
+                "and": [
+                  {
+                    "lhs": {
+                      "id": "with-test"
+                    },
+                    "relop": "eq",
+                    "rhs": "false"
+                  },
+                  {
+                    "geq": "1.8.0"
+                  }
+                ]
+              },
+              {
+                "and": [
+                  {
+                    "id": "with-test"
+                  },
+                  {
+                    "geq": "1.8.1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "ocp-indent"
+      },
+      "stdio",
+      {
+        "conditions": [
+          {
+            "geq": "10.0.0"
+          }
+        ],
+        "val": "uuseg"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.0.2"
+          }
+        ],
+        "val": "uutf"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "1.4.0"
+          }
+        ],
+        "val": "csexp"
+      },
+      "astring",
+      "camlp-streams",
+      {
+        "conditions": [
+          {
+            "id": "with-doc"
+          }
+        ],
+        "val": "odoc"
+      }
+    ],
+    "description": "OCamlFormat is a tool to automatically format OCaml code in a uniform style.",
+    "dev-repo": "git+https://github.com/ocaml-ppx/ocamlformat.git",
+    "files-contents": {},
+    "homepage": "https://github.com/ocaml-ppx/ocamlformat",
+    "isLocal": false,
+    "license": [
+      "MIT",
+      "LGPL-2.1-only WITH OCaml-LGPL-linking-exception"
+    ],
+    "maintainer": [
+      "Guillaume Petiot <guillaume@tarides.com>",
+      "Jules Aguillon <jules@j3s.fr>",
+      "Emile Trotignon <emile@tarides.com>"
+    ],
+    "name": "ocamlformat-lib",
+    "opam-version": "2.0",
+    "synopsis": "OCaml Code Formatter",
+    "url": {
+      "section": {
+        "checksum": "sha256=784a1705aaa1d6d1d3f838f27e76b88c5ed0365d09241c2a75275642a9c88c09",
+        "src": "https://github.com/oxcaml/ocamlformat/archive/5.4.0-ox9.tar.gz"
+      }
+    },
+    "version": "0.29.0+ox",
+    "x-commit-hash": "195e470387ecdcfb0f9ce309b0d8d17807bde25d"
+  },
   "ocamlgraph": {
     "authors": [
       "Sylvain Conchon",
@@ -59774,6 +60214,165 @@
     },
     "version": "2.0.0",
     "x-commit-hash": "f97d342db06ccdbc11354303b5f225ae433f7ef3"
+  },
+  "ocp-indent": {
+    "authors": [
+      "Louis Gesbert <louis.gesbert@ocamlpro.com>",
+      "Thomas Gazagnaire <thomas@gazagnaire.org>",
+      "Jun Furuse"
+    ],
+    "bug-reports": "https://github.com/OCamlPro/ocp-indent/issues",
+    "build": [
+      [
+        "dune",
+        "build",
+        "-p",
+        {
+          "id": "name"
+        },
+        "-j",
+        {
+          "id": "jobs"
+        },
+        "@install",
+        {
+          "conditions": [
+            {
+              "and": [
+                {
+                  "id": "with-test"
+                },
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "neq",
+                  "rhs": "freebsd"
+                },
+                {
+                  "lhs": {
+                    "id": "os"
+                  },
+                  "relop": "neq",
+                  "rhs": "macos"
+                }
+              ]
+            }
+          ],
+          "val": "@runtest"
+        },
+        {
+          "conditions": [
+            {
+              "id": "with-doc"
+            }
+          ],
+          "val": "@doc"
+        }
+      ],
+      [
+        "cmdliner",
+        "install",
+        "tool-completion",
+        "--update-opam-install=ocp-indent.install",
+        {
+          "conditions": [
+            {
+              "lhs": {
+                "id": "os-family"
+              },
+              "relop": "neq",
+              "rhs": "windows"
+            }
+          ],
+          "val": "ocp-indent"
+        },
+        {
+          "conditions": [
+            {
+              "lhs": {
+                "id": "os-family"
+              },
+              "relop": "eq",
+              "rhs": "windows"
+            }
+          ],
+          "val": "ocp-indent.exe"
+        },
+        "_build/"
+      ]
+    ],
+    "depends": [
+      {
+        "conditions": [
+          {
+            "geq": "4.11"
+          }
+        ],
+        "val": "ocaml"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "3.20"
+          }
+        ],
+        "val": "dune"
+      },
+      {
+        "conditions": [
+          {
+            "geq": "2.0.0"
+          }
+        ],
+        "val": "cmdliner"
+      },
+      "ocamlfind"
+    ],
+    "description": "\nOcp-indent is based on an approximate, tolerant OCaml parser and a simple stack\nmachine ; this is much faster and more reliable than using regexps. Presets and\nconfiguration options available, with the possibility to set them project-wide.\nSupports most common syntax extensions, and extensible for others.\n\nIncludes:\n- An indentor program, callable from the command-line or from within editors\n- Bindings for popular editors\n- A library that can be directly used by editor writers, or just for\n  fault-tolerant/approximate parsing.\n",
+    "dev-repo": "git+https://github.com/OCamlPro/ocp-indent.git",
+    "files-contents": {},
+    "homepage": "http://www.typerex.org/ocp-indent.html",
+    "isLocal": false,
+    "license": "LGPL-2.1-only WITH OCaml-LGPL-linking-exception",
+    "maintainer": "contact@ocamlpro.com",
+    "name": "ocp-indent",
+    "opam-version": "2.0",
+    "post-messages": [
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "success"
+              },
+              {
+                "not": {
+                  "id": "user-setup:installed"
+                }
+              }
+            ]
+          }
+        ],
+        "val": "This package requires additional configuration for use in editors. Install package 'user-setup', or manually:\n\n* for Emacs, add these lines to ~/.emacs:\n  (add-to-list 'load-path \"%{share}%/emacs/site-lisp\")\n  (require 'ocp-indent)\n\n* for Vim, add this line to ~/.vimrc:\n  set rtp^=\"%{share}%/ocp-indent/vim\"\n"
+      }
+    ],
+    "synopsis": "A simple tool to indent OCaml programs",
+    "tags": [
+      "org:ocamlpro",
+      "org:typerex"
+    ],
+    "url": {
+      "section": {
+        "checksum": [
+          "sha256=e47c8476554f792ddcb9e73de9e86461266a56674e489d744498be610556c1b7",
+          "sha512=8c3e6a05f0692772a14aa533aa436d15100ea28be6592f51174811689ce8c3b717c78803189e450574ae982ab4a062b01251e1e57b971ce95dbd3f41265515f2"
+        ],
+        "src": "https://github.com/OCamlPro/ocp-indent/releases/download/1.10.0/ocp-indent-1.10.0.tbz"
+      }
+    },
+    "version": "1.10.0",
+    "x-commit-hash": "0cc48eb5eb74f682020121225bc38344ea9052f2"
   },
   "ocplib-endian": {
     "authors": "Pierre Chambart",
@@ -60674,130 +61273,6 @@
     "x-maintenance-intent": [
       "(latest)"
     ]
-  },
-  "otoml": {
-    "authors": "Daniil Baturin <daniil+otoml@baturin.org>",
-    "bug-reports": "https://github.com/dmbaturin/otoml/issues",
-    "build": [
-      "dune",
-      "build",
-      "-p",
-      {
-        "id": "name"
-      },
-      "-j",
-      {
-        "id": "jobs"
-      },
-      "@install",
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": "@runtest"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-doc"
-          }
-        ],
-        "val": "@doc"
-      }
-    ],
-    "depends": [
-      {
-        "conditions": [
-          {
-            "geq": "4.08.0"
-          }
-        ],
-        "val": "ocaml"
-      },
-      {
-        "conditions": [
-          {
-            "lt": "20260112"
-          }
-        ],
-        "val": "menhir"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "20200525"
-          }
-        ],
-        "val": "menhirLib"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "3.17.0"
-          }
-        ],
-        "val": "dune"
-      },
-      {
-        "conditions": [
-          {
-            "geq": "1.0.2"
-          }
-        ],
-        "val": "uutf"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": "ounit2"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-doc"
-          }
-        ],
-        "val": "odoc"
-      }
-    ],
-    "description": "OTOML is a library for parsing, manipulating, and pretty-printing TOML files.\n\n* Fully 1.0.0-compliant.\n* No extra dependencies: default implementation uses native numbers and represents dates as strings.\n* Provides a functor for building alternative implementations: plug your own bignum and calendar libraries if required.\n* Informative parse error reporting.\n* Pretty-printer offers flexible indentation options.",
-    "dev-repo": "git+https://github.com/dmbaturin/otoml.git",
-    "extra-files": [
-      [
-        "otoml-0.patch",
-        "sha256=d142210265b7745dc6d6f3c8c212a367631479a0635c2f4d32a93e3f58f01e20"
-      ]
-    ],
-    "files-contents": {
-      "otoml-0.patch": {
-        "ref": "d142210265-otoml-0.patch"
-      }
-    },
-    "homepage": "https://github.com/dmbaturin/otoml",
-    "isLocal": false,
-    "license": "MIT",
-    "maintainer": "daniil+opam@baturin.org",
-    "name": "otoml",
-    "opam-version": "2.0",
-    "patches": [
-      "otoml-0.patch"
-    ],
-    "synopsis": "TOML parsing, manipulation, and pretty-printing library (1.0.0-compliant)",
-    "url": {
-      "section": {
-        "checksum": [
-          "md5=14440749c58af89eeb8e10b69fea896b",
-          "sha512=a287bf40ec7bc1458fa74bf88cd30c2f93e0092f962858fa70acdb0e01978cd187cb1135aef66a5b5775cce31353901516ecdb6822a4c29a0a99f077f30a2149"
-        ],
-        "src": "https://github.com/dmbaturin/otoml/archive/refs/tags/1.0.5.tar.gz"
-      }
-    },
-    "version": "1.0.5+ox"
   },
   "oxcaml": {
     "authors": "Xavier Leroy and many contributors",
@@ -62375,10 +62850,20 @@
     "synopsis": "OxCaml patched dune-build-info (not installed)",
     "version": "guard"
   },
-  "oxcaml-dune-configurator-patches": {
+  "oxcaml-dune-configurator": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": "oxcaml-dune-configurator",
+    "conflicts": [
+      "oxcaml-dune-configurator-patches",
+      {
+        "conditions": [
+          {
+            "lt": "3.24.2"
+          }
+        ],
+        "val": "dune-configurator"
+      }
+    ],
     "depends": [
       {
         "group": [
@@ -62411,38 +62896,9 @@
           }
         ],
         "val": "oxcaml"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "id": "build"
-              },
-              {
-                "group": [
-                  {
-                    "or": [
-                      {
-                        "eq": "3.20.2+ox"
-                      },
-                      {
-                        "eq": "3.21.0+ox"
-                      },
-                      {
-                        "eq": "3.22.2+ox"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "val": "dune-configurator"
       }
     ],
-    "description": "OxCaml meta-package indicating this library is installed",
+    "description": "OxCaml meta-package indicating this package is not installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -62462,10 +62918,10 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-dune-configurator-patches",
+    "name": "oxcaml-dune-configurator",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched dune-configurator",
-    "version": "enabled"
+    "synopsis": "OxCaml patched dune-configurator (not installed)",
+    "version": "guard"
   },
   "oxcaml-dune-glob-patches": {
     "authors": "David Allsopp",
@@ -64080,10 +64536,13 @@
     "synopsis": "OxCaml patched js_of_ocaml-runtime",
     "version": "enabled"
   },
-  "oxcaml-js_of_ocaml-toplevel-patches": {
+  "oxcaml-js_of_ocaml-toplevel": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": "oxcaml-js_of_ocaml-toplevel",
+    "conflicts": [
+      "oxcaml-js_of_ocaml-toplevel-patches",
+      "js_of_ocaml-toplevel"
+    ],
     "depends": [
       {
         "group": [
@@ -64116,44 +64575,9 @@
           }
         ],
         "val": "oxcaml"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "id": "build"
-              },
-              {
-                "group": [
-                  {
-                    "or": [
-                      {
-                        "eq": "6.0.1+ox"
-                      },
-                      {
-                        "eq": "6.0.1+ox1"
-                      },
-                      {
-                        "eq": "6.0.1+ox2"
-                      },
-                      {
-                        "eq": "6.3.2+ox"
-                      },
-                      {
-                        "eq": "6.4.1+ox"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "val": "js_of_ocaml-toplevel"
       }
     ],
-    "description": "OxCaml meta-package indicating this library is installed",
+    "description": "OxCaml meta-package indicating this package is not installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -64173,10 +64597,10 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-js_of_ocaml-toplevel-patches",
+    "name": "oxcaml-js_of_ocaml-toplevel",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched js_of_ocaml-toplevel",
-    "version": "enabled"
+    "synopsis": "OxCaml patched js_of_ocaml-toplevel (not installed)",
+    "version": "guard"
   },
   "oxcaml-jsonrpc-patches": {
     "authors": "David Allsopp",
@@ -65558,79 +65982,10 @@
     "synopsis": "OxCaml patched ocamlfind",
     "version": "enabled"
   },
-  "oxcaml-ocamlformat": {
+  "oxcaml-ocamlformat-lib-patches": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": [
-      "oxcaml-ocamlformat-patches",
-      "ocamlformat"
-    ],
-    "depends": [
-      {
-        "group": [
-          {
-            "or": [
-              {
-                "conditions": [
-                  {
-                    "id": "post"
-                  }
-                ],
-                "val": "oxcaml-ocamlformat-lib"
-              },
-              {
-                "conditions": [
-                  {
-                    "id": "post"
-                  }
-                ],
-                "val": "oxcaml-ocamlformat-lib-patches"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "id": "post"
-          }
-        ],
-        "val": "oxcaml"
-      }
-    ],
-    "description": "OxCaml meta-package indicating this package is not installed",
-    "files-contents": {},
-    "homepage": "https://oxcaml.org",
-    "isLocal": false,
-    "license": "CC0-1.0+",
-    "maintainer": "David Allsopp <dallsopp@janestreet.com>",
-    "messages": [
-      {
-        "conditions": [
-          {
-            "lhs": {
-              "id": "oxcaml:version"
-            },
-            "relop": "eq",
-            "rhs": "archived"
-          }
-        ],
-        "val": "WARNING! An older version of OxCaml is being installed"
-      }
-    ],
-    "name": "oxcaml-ocamlformat",
-    "opam-version": "2.0",
-    "synopsis": "OxCaml patched ocamlformat (not installed)",
-    "version": "guard"
-  },
-  "oxcaml-ocamlformat-lib": {
-    "authors": "David Allsopp",
-    "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": [
-      "oxcaml-ocamlformat-lib-patches",
-      "ocamlformat-lib"
-    ],
+    "conflicts": "oxcaml-ocamlformat-lib",
     "depends": [
       {
         "group": [
@@ -65663,9 +66018,41 @@
           }
         ],
         "val": "oxcaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "group": [
+                  {
+                    "or": [
+                      {
+                        "eq": "0.26.2+ox"
+                      },
+                      {
+                        "eq": "0.26.2+ox1"
+                      },
+                      {
+                        "eq": "0.26.2+ox2"
+                      },
+                      {
+                        "eq": "0.29.0+ox"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "ocamlformat-lib"
       }
     ],
-    "description": "OxCaml meta-package indicating this package is not installed",
+    "description": "OxCaml meta-package indicating this library is installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -65685,10 +66072,105 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-ocamlformat-lib",
+    "name": "oxcaml-ocamlformat-lib-patches",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched ocamlformat-lib (not installed)",
-    "version": "guard"
+    "synopsis": "OxCaml patched ocamlformat-lib",
+    "version": "enabled"
+  },
+  "oxcaml-ocamlformat-patches": {
+    "authors": "David Allsopp",
+    "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
+    "conflicts": "oxcaml-ocamlformat",
+    "depends": [
+      {
+        "group": [
+          {
+            "or": [
+              {
+                "conditions": [
+                  {
+                    "id": "post"
+                  }
+                ],
+                "val": "oxcaml-ocamlformat-lib"
+              },
+              {
+                "conditions": [
+                  {
+                    "id": "post"
+                  }
+                ],
+                "val": "oxcaml-ocamlformat-lib-patches"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "conditions": [
+          {
+            "id": "post"
+          }
+        ],
+        "val": "oxcaml"
+      },
+      {
+        "conditions": [
+          {
+            "and": [
+              {
+                "id": "build"
+              },
+              {
+                "group": [
+                  {
+                    "or": [
+                      {
+                        "eq": "0.26.2+ox"
+                      },
+                      {
+                        "eq": "0.26.2+ox1"
+                      },
+                      {
+                        "eq": "0.26.2+ox2"
+                      },
+                      {
+                        "eq": "0.29.0+ox"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "val": "ocamlformat"
+      }
+    ],
+    "description": "OxCaml meta-package indicating this library is installed",
+    "files-contents": {},
+    "homepage": "https://oxcaml.org",
+    "isLocal": false,
+    "license": "CC0-1.0+",
+    "maintainer": "David Allsopp <dallsopp@janestreet.com>",
+    "messages": [
+      {
+        "conditions": [
+          {
+            "lhs": {
+              "id": "oxcaml:version"
+            },
+            "relop": "eq",
+            "rhs": "archived"
+          }
+        ],
+        "val": "WARNING! An older version of OxCaml is being installed"
+      }
+    ],
+    "name": "oxcaml-ocamlformat-patches",
+    "opam-version": "2.0",
+    "synopsis": "OxCaml patched ocamlformat",
+    "version": "enabled"
   },
   "oxcaml-odoc": {
     "authors": "David Allsopp",
@@ -66161,10 +66643,13 @@
     "synopsis": "OxCaml patched ordering",
     "version": "enabled"
   },
-  "oxcaml-otoml-patches": {
+  "oxcaml-otoml": {
     "authors": "David Allsopp",
     "bug-reports": "https://github.com/oxcaml/opam-repository/issues",
-    "conflicts": "oxcaml-otoml",
+    "conflicts": [
+      "oxcaml-otoml-patches",
+      "otoml"
+    ],
     "depends": [
       {
         "group": [
@@ -66197,28 +66682,9 @@
           }
         ],
         "val": "oxcaml"
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "id": "build"
-              },
-              {
-                "group": [
-                  {
-                    "eq": "1.0.5+ox"
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "val": "otoml"
       }
     ],
-    "description": "OxCaml meta-package indicating this library is installed",
+    "description": "OxCaml meta-package indicating this package is not installed",
     "files-contents": {},
     "homepage": "https://oxcaml.org",
     "isLocal": false,
@@ -66238,10 +66704,10 @@
         "val": "WARNING! An older version of OxCaml is being installed"
       }
     ],
-    "name": "oxcaml-otoml-patches",
+    "name": "oxcaml-otoml",
     "opam-version": "2.0",
-    "synopsis": "OxCaml patched otoml",
-    "version": "enabled"
+    "synopsis": "OxCaml patched otoml (not installed)",
+    "version": "guard"
   },
   "oxcaml-patch-guards": {
     "authors": "David Allsopp",
@@ -78911,7 +79377,7 @@
         "val": "odoc"
       }
     ],
-    "description": "\nsedlex is a lexer generator for OCaml. It is similar to ocamllex, but supports\nUnicode. Unlike ocamllex, sedlex allows lexer specifications within regular\nOCaml source files. Lexing specific constructs are provided via a ppx syntax\nextension.",
+    "description": "sedlex is a lexer generator for OCaml. It is similar to ocamllex, but supports\nUnicode. Unlike ocamllex, sedlex allows lexer specifications within regular\nOCaml source files. Lexing specific constructs are provided via a ppx syntax\nextension.",
     "dev-repo": "git+https://github.com/ocaml-community/sedlex.git",
     "doc": "https://ocaml-community.github.io/sedlex/index.html",
     "extra-files": [
@@ -78928,9 +79394,7 @@
     "homepage": "https://github.com/ocaml-community/sedlex",
     "isLocal": false,
     "license": "MIT",
-    "maintainer": [
-      "Alain Frisch <alain.frisch@lexifi.com>"
-    ],
+    "maintainer": "Alain Frisch <alain.frisch@lexifi.com>",
     "name": "sedlex",
     "opam-version": "2.0",
     "patches": [
@@ -78940,13 +79404,13 @@
     "url": {
       "section": {
         "checksum": [
-          "md5=893790268f68a1bb60dcc139f390a2d3",
-          "sha512=053bceea4944309705e6b8014381711a2c4f7f0ab235cd239e2d2f5a2dbd3efe1b1c2d533631a8545dacf563cdb5b7469fe53982ef79ace270ee8a4a471f1fe2"
+          "md5=ad2d0ec91d20171d3a7161a0cc0c2e6a",
+          "sha512=f3062175e9914b692426ddad215efe2d8f3d269a648f1faf86771d56452d8dbd7edb040409773a19e77bd21e4143281dff94a6800ddb7d5fb50170ab5616c63b"
         ],
-        "src": "https://github.com/ocaml-community/sedlex/archive/refs/tags/v3.7.tar.gz"
+        "src": "https://github.com/ocaml-community/sedlex/archive/refs/tags/v3.6.tar.gz"
       }
     },
-    "version": "3.7+ox"
+    "version": "3.6+ox"
   },
   "seq": {
     "authors": "Simon Cruanes",
@@ -80068,6 +80532,7 @@
       }
     ],
     "depends": [
+      "dune",
       {
         "conditions": [
           {
@@ -80075,31 +80540,6 @@
           }
         ],
         "val": "ocaml"
-      },
-      "dune",
-      {
-        "group": [
-          {
-            "or": [
-              {
-                "conditions": [
-                  {
-                    "geq": "2.8.0"
-                  }
-                ],
-                "val": "dune"
-              },
-              {
-                "conditions": [
-                  {
-                    "lt": "4.12.0~~"
-                  }
-                ],
-                "val": "ocaml"
-              }
-            ]
-          }
-        ]
       }
     ],
     "description": "\nBackport some of the new stdlib features to older compiler,\nsuch as the Stdlib module.\n\nThis allows projects that require compatibility with older compiler to\nuse these new features in their code.\n",
@@ -80123,13 +80563,14 @@
     "url": {
       "section": {
         "checksum": [
-          "sha256=5373c987e9f82a4434fffa3eb7d795159138f8ffe76b786a1ac21877c8f266cb",
-          "md5=12b5704eed70c6bff5ac39a16db1425d"
+          "sha256=babf72d3917b86f707885f0c5528e36c63fccb698f4b46cf2bab5c7ccdd6d84a",
+          "sha512=1151d7edc8923516e9a36995a3f8938d323aaade759ad349ed15d6d8501db61ffbe63277e97c4d86149cf371306ac23df0f581ec7e02611f58335126e1870980"
         ],
-        "src": "https://github.com/ocaml/stdlib-shims/releases/download/0.1.0/stdlib-shims-0.1.0.tbz"
+        "src": "https://github.com/ocaml/stdlib-shims/releases/download/0.3.0/stdlib-shims-0.3.0.tbz"
       }
     },
-    "version": "0.1.0"
+    "version": "0.3.0",
+    "x-commit-hash": "fb6815e5d745f07fd567c11671149de6ef2e74c8"
   },
   "stdune": {
     "authors": "Jane Street Group, LLC <opensource@janestreet.com>",
@@ -82682,14 +83123,14 @@
     "url": {
       "section": {
         "checksum": [
-          "sha256=d269901cd27cffaadfa077fe761ef334ad4cdbebeb065faeb833824617ab2ce1",
-          "sha512=bf9eb9aa29ced3ae9d39cb3ca8772de118bfe67d8fe2280f213e627f0fef7e80c7703a0dbb7d16c3d23c427866ee6b09c0973e6836e9c3b7225f55597356537c"
+          "sha256=000d9928877581c4f2fe6e02dee41db9cc4cb1f21e383f3b6ee3a7eadfb4298f",
+          "sha512=954b082b9409717bd59164b8a03196af9320f60fcb529bf885ba1771a4097aaf6c4cc3769e1d7b8be5239bfb690119b53b6a3fa6282a5ac5a5544119d82b1b7e"
         ],
-        "src": "https://github.com/mirage/ocaml-uri/releases/download/v4.1.0/uri-v4.1.0.tbz"
+        "src": "https://github.com/mirage/ocaml-uri/releases/download/v4.0.0/uri-v4.0.0.tbz"
       }
     },
-    "version": "4.1.0",
-    "x-commit-hash": "b4a8375d9352d29ff495d35fc309609fad74631a"
+    "version": "4.0.0",
+    "x-commit-hash": "9e565925ea69b7bce5117757ec28848586e9be5d"
   },
   "uri-sexp": {
     "authors": [
@@ -82799,14 +83240,14 @@
     "url": {
       "section": {
         "checksum": [
-          "sha256=d269901cd27cffaadfa077fe761ef334ad4cdbebeb065faeb833824617ab2ce1",
-          "sha512=bf9eb9aa29ced3ae9d39cb3ca8772de118bfe67d8fe2280f213e627f0fef7e80c7703a0dbb7d16c3d23c427866ee6b09c0973e6836e9c3b7225f55597356537c"
+          "sha256=000d9928877581c4f2fe6e02dee41db9cc4cb1f21e383f3b6ee3a7eadfb4298f",
+          "sha512=954b082b9409717bd59164b8a03196af9320f60fcb529bf885ba1771a4097aaf6c4cc3769e1d7b8be5239bfb690119b53b6a3fa6282a5ac5a5544119d82b1b7e"
         ],
-        "src": "https://github.com/mirage/ocaml-uri/releases/download/v4.1.0/uri-v4.1.0.tbz"
+        "src": "https://github.com/mirage/ocaml-uri/releases/download/v4.0.0/uri-v4.0.0.tbz"
       }
     },
-    "version": "4.1.0",
-    "x-commit-hash": "b4a8375d9352d29ff495d35fc309609fad74631a"
+    "version": "4.0.0",
+    "x-commit-hash": "9e565925ea69b7bce5117757ec28848586e9be5d"
   },
   "uri_parsing": {
     "authors": [
@@ -83425,8 +83866,6 @@
       "build",
       "--dev-pkg",
       "%{dev}%",
-      "--with-uutf",
-      "%{uutf:installed}%",
       "--with-uunf",
       "%{uunf:installed}%",
       "--with-cmdliner",
@@ -83436,10 +83875,17 @@
       {
         "conditions": [
           {
-            "lt": "1.0.1"
+            "or": [
+              {
+                "lt": "16.0.0"
+              },
+              {
+                "geq": "17.0.0"
+              }
+            ]
           }
         ],
-        "val": "uutf"
+        "val": "uunf"
       },
       {
         "conditions": [
@@ -83454,7 +83900,7 @@
       {
         "conditions": [
           {
-            "geq": "4.03.0"
+            "geq": "4.14.0"
           }
         ],
         "val": "ocaml"
@@ -83493,7 +83939,20 @@
       {
         "conditions": [
           {
-            "id": "with-test"
+            "and": [
+              {
+                "id": "with-test"
+              },
+              {
+                "id": "dev"
+              },
+              {
+                "geq": "16.0.0"
+              },
+              {
+                "lt": "17.0.0"
+              }
+            ]
           }
         ],
         "val": "uucd"
@@ -83505,22 +83964,13 @@
           }
         ],
         "val": "uunf"
-      },
-      {
-        "conditions": [
-          {
-            "id": "with-test"
-          }
-        ],
-        "val": "uutf"
       }
     ],
     "depopts": [
-      "uutf",
       "uunf",
       "cmdliner"
     ],
-    "description": "Uucp is an OCaml library providing efficient access to a selection of\ncharacter properties of the [Unicode character database][1].\n\nUucp is independent from any Unicode text data structure and has no\ndependencies. It is distributed under the ISC license.\n\n[1]: http://www.unicode.org/reports/tr44/\n\nHome page: http://erratique.ch/software/uucp",
+    "description": "Uucp is an OCaml library providing efficient access to a selection of\ncharacter properties of the [Unicode character database].\n\nUucp is distributed under the ISC license. It has no dependency.\n\nHome page: <http://erratique.ch/software/uucp>\n\n[Unicode character database]: http://www.unicode.org/reports/tr44/",
     "dev-repo": "git+https://erratique.ch/repos/uucp.git",
     "doc": "https://erratique.ch/software/uucp/doc/",
     "files-contents": {},
@@ -83573,29 +84023,28 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=ee4acff5666961766321e85e287fb9d5b8d50533319f22bf6f4eceb943242df2d0e0f4e775c4a140f68ca142837938eaa5926e22362215a3365ffe7f8768923b",
-        "src": "https://erratique.ch/software/uucp/releases/uucp-15.0.0.tbz"
+        "checksum": "sha512=5c06d8cadb2b011b1e4ac52e14732044f6ab8e9c11e1184950ff8629b26bd173f1264247623a635b8aa4033e287bfe42d709994f19a3d79f7cbfd20158aa4992",
+        "src": "https://erratique.ch/software/uucp/releases/uucp-16.0.0.tbz"
       }
     },
-    "version": "15.0.0"
+    "version": "16.0.0",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "uunf": {
-    "authors": [
-      "The uunf programmers"
-    ],
+    "authors": "The uunf programmers",
     "bug-reports": "https://github.com/dbuenzli/uunf/issues",
     "build": [
-      [
-        "ocaml",
-        "pkg/pkg.ml",
-        "build",
-        "--dev-pkg",
-        "%{dev}%",
-        "--with-uutf",
-        "%{uutf:installed}%",
-        "--with-cmdliner",
-        "%{cmdliner:installed}%"
-      ]
+      "ocaml",
+      "pkg/pkg.ml",
+      "build",
+      "--dev-pkg",
+      "%{dev}%",
+      "--with-uutf",
+      "%{uutf:installed}%",
+      "--with-cmdliner",
+      "%{cmdliner:installed}%"
     ],
     "conflicts": [
       {
@@ -83605,13 +84054,21 @@
           }
         ],
         "val": "uutf"
+      },
+      {
+        "conditions": [
+          {
+            "lt": "1.1.0"
+          }
+        ],
+        "val": "cmdliner"
       }
     ],
     "depends": [
       {
         "conditions": [
           {
-            "geq": "4.03.0"
+            "geq": "4.14.0"
           }
         ],
         "val": "ocaml"
@@ -83655,10 +84112,10 @@
                 "id": "dev"
               },
               {
-                "geq": "14.0.0"
+                "geq": "16.0.0"
               },
               {
-                "lt": "15.0.0"
+                "lt": "17.0.0"
               }
             ]
           }
@@ -83670,56 +84127,50 @@
       "uutf",
       "cmdliner"
     ],
-    "description": "\nUunf is an OCaml library for normalizing Unicode text. It supports all\nUnicode [normalization forms][nf]. The library is independent from any\nIO mechanism or Unicode text data structure and it can process text\nwithout a complete in-memory representation.\n\nUunf has no dependency. It may optionally depend on [Uutf][uutf] for\nsupport on OCaml UTF-X encoded strings. It is distributed under the\nISC license.\n\n[nf]: http://www.unicode.org/reports/tr15/\n[uutf]: http://erratique.ch/software/uutf\n\nHome page: http://erratique.ch/software/uunf",
+    "description": "Uunf is an OCaml library for normalizing Unicode text. It supports all\nUnicode [normalization forms]. The library is independent from any IO\nmechanism or Unicode text data structure and it can process text\nwithout a complete in-memory representation.\n\nUunf is distributed under the ISC license. It has no dependency.\n\n[normalization forms]: http://www.unicode.org/reports/tr15/\n\nHomepage: <http://erratique.ch/software/uunf>",
     "dev-repo": "git+https://erratique.ch/repos/uunf.git",
     "doc": "https://erratique.ch/software/uunf/doc/Uunf",
     "files-contents": {},
     "homepage": "https://erratique.ch/software/uunf",
     "isLocal": false,
-    "license": [
-      "ISC"
-    ],
-    "maintainer": [
-      "Daniel Bünzli <daniel.buenzl i@erratique.ch>"
-    ],
+    "license": "ISC",
+    "maintainer": "Daniel Bünzli <daniel.buenzl i@erratique.ch>",
     "name": "uunf",
     "opam-version": "2.0",
-    "post-messages": [
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "id": "failure"
-              },
-              {
-                "group": [
-                  {
-                    "or": [
-                      {
-                        "lhs": {
-                          "id": "arch"
-                        },
-                        "relop": "eq",
-                        "rhs": "ppc64"
+    "post-messages": {
+      "conditions": [
+        {
+          "and": [
+            {
+              "id": "failure"
+            },
+            {
+              "group": [
+                {
+                  "or": [
+                    {
+                      "lhs": {
+                        "id": "arch"
                       },
-                      {
-                        "lhs": {
-                          "id": "arch"
-                        },
-                        "relop": "eq",
-                        "rhs": "arm64"
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "val": "If the build fails with \"ocamlopt.opt got signal and exited\", issue 'ulimit -s unlimited' and retry."
-      }
-    ],
+                      "relop": "eq",
+                      "rhs": "ppc64"
+                    },
+                    {
+                      "lhs": {
+                        "id": "arch"
+                      },
+                      "relop": "eq",
+                      "rhs": "arm64"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "val": "If the build fails with \"ocamlopt.opt got signal and exited\", issue 'ulimit -s unlimited' and retry."
+    },
     "synopsis": "Unicode text normalization for OCaml",
     "tags": [
       "unicode",
@@ -83729,11 +84180,14 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=9aac01483abb8a8a5d68832d7f7692909d61559f2c9b0284c1da293f8115d1100df26e9e4cf7280bda6499ba866f5da2c72c4c21ca99a1d594b29d000e9bb051",
-        "src": "https://erratique.ch/software/uunf/releases/uunf-14.0.0.tbz"
+        "checksum": "sha512=55e6aa2c0190667467744991839ae1024aa539fc94d9b8dcbaf8fdefed4f77a274acd22f79354b48b4a7582f308dbaadf14991ffee0c2aaf6e16f8efd538b756",
+        "src": "https://erratique.ch/software/uunf/releases/uunf-16.0.0.tbz"
       }
     },
-    "version": "14.0.0"
+    "version": "16.0.0",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "uuseg": {
     "authors": "The uuseg programmers",
@@ -83771,7 +84225,7 @@
       {
         "conditions": [
           {
-            "geq": "4.03.0"
+            "geq": "4.14.0"
           }
         ],
         "val": "ocaml"
@@ -83812,10 +84266,10 @@
           {
             "and": [
               {
-                "geq": "15.0.0"
+                "geq": "16.0.0"
               },
               {
-                "lt": "15.1.0"
+                "lt": "17.0.0"
               }
             ]
           }
@@ -83827,7 +84281,7 @@
       "uutf",
       "cmdliner"
     ],
-    "description": "Uuseg is an OCaml library for segmenting Unicode text. It implements\nthe locale independent [Unicode text segmentation algorithms][1] to\ndetect grapheme cluster, word and sentence boundaries and the\n[Unicode line breaking algorithm][2] to detect line break\nopportunities.\n\nThe library is independent from any IO mechanism or Unicode text data\nstructure and it can process text without a complete in-memory\nrepresentation.\n\nUuseg depends on [Uucp](http://erratique.ch/software/uucp) and\noptionally on [Uutf](http://erratique.ch/software/uutf) for support on\nOCaml UTF-X encoded strings. It is distributed under the ISC license.\n\n[1]: http://www.unicode.org/reports/tr29/\n[2]: http://www.unicode.org/reports/tr14/\n\nHomepage: http://erratique.ch/software/uuseg",
+    "description": "Uuseg is an OCaml library for segmenting Unicode text. It implements\nthe locale independent [Unicode text segmentation algorithms][1] to\ndetect grapheme cluster, word and sentence boundaries and the [Unicode\nline breaking algorithm][2] to detect line break opportunities.\n\nThe library is independent from any IO mechanism or Unicode text data\nstructure and it can process text without a complete in-memory\nrepresentation.\n\nUuseg is distributed under the ISC license. It depends on [Uucp].\n\n[1]: http://www.unicode.org/reports/tr29/\n[2]: http://www.unicode.org/reports/tr14/\n[Uucp]: http://erratique.ch/software/uucp\n\nHomepage: <http://erratique.ch/software/uuseg>",
     "dev-repo": "git+https://erratique.ch/repos/uuseg.git",
     "doc": "https://erratique.ch/software/uuseg/doc/",
     "files-contents": {},
@@ -83846,11 +84300,14 @@
     ],
     "url": {
       "section": {
-        "checksum": "sha512=37ea83b582dd779a026cfae11f08f5d67ef79fce65a2cf03f2a9aabc7eb5de60c8e812524fa7531e4ff6e22a3b18228e3438a0143ce43be95f23237cc283576f",
-        "src": "https://erratique.ch/software/uuseg/releases/uuseg-15.0.0.tbz"
+        "checksum": "sha512=355139aee2a72baddf3d811e522948456147546ee946b6eca20f57711865770d4b8d32ea01a7338b8e6cdedb4423ee65cee387704bb9c0c057bcbd65012679b8",
+        "src": "https://erratique.ch/software/uuseg/releases/uuseg-16.0.0.tbz"
       }
     },
-    "version": "15.0.0"
+    "version": "16.0.0",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "uutf": {
     "authors": "The uutf programmers",
@@ -84891,160 +85348,9 @@
     ],
     "bug-reports": "https://github.com/ocaml/Zarith/issues",
     "build": [
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "neq",
-                "rhs": "openbsd"
-              },
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "neq",
-                "rhs": "freebsd"
-              },
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "neq",
-                "rhs": "macos"
-              }
-            ]
-          }
-        ],
-        "val": [
-          "./configure"
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "or": [
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "eq",
-                "rhs": "openbsd"
-              },
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "eq",
-                "rhs": "freebsd"
-              }
-            ]
-          }
-        ],
-        "val": [
-          "sh",
-          "-exc",
-          "LDFLAGS=\"$LDFLAGS -L/usr/local/lib\" CFLAGS=\"$CFLAGS -I/usr/local/include\" ./configure"
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "eq",
-                "rhs": "macos"
-              },
-              {
-                "lhs": {
-                  "id": "os-distribution"
-                },
-                "relop": "neq",
-                "rhs": "homebrew"
-              }
-            ]
-          }
-        ],
-        "val": [
-          "sh",
-          "-exc",
-          "LDFLAGS=\"$LDFLAGS -L/opt/local/lib -L/usr/local/lib\" CFLAGS=\"$CFLAGS -I/opt/local/include -I/usr/local/include\" ./configure"
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "eq",
-                "rhs": "macos"
-              },
-              {
-                "lhs": {
-                  "id": "os-distribution"
-                },
-                "relop": "eq",
-                "rhs": "homebrew"
-              },
-              {
-                "lhs": {
-                  "id": "arch"
-                },
-                "relop": "eq",
-                "rhs": "x86_64"
-              }
-            ]
-          }
-        ],
-        "val": [
-          "sh",
-          "-exc",
-          "LDFLAGS=\"$LDFLAGS -L/opt/local/lib -L/usr/local/lib\" CFLAGS=\"$CFLAGS -I/opt/local/include -I/usr/local/include\" ./configure"
-        ]
-      },
-      {
-        "conditions": [
-          {
-            "and": [
-              {
-                "lhs": {
-                  "id": "os"
-                },
-                "relop": "eq",
-                "rhs": "macos"
-              },
-              {
-                "lhs": {
-                  "id": "os-distribution"
-                },
-                "relop": "eq",
-                "rhs": "homebrew"
-              },
-              {
-                "lhs": {
-                  "id": "arch"
-                },
-                "relop": "eq",
-                "rhs": "arm64"
-              }
-            ]
-          }
-        ],
-        "val": [
-          "sh",
-          "-exc",
-          "LDFLAGS=\"$LDFLAGS -L/opt/homebrew/lib\" CFLAGS=\"$CFLAGS -I/opt/homebrew/include\" ./configure"
-        ]
-      },
+      [
+        "./configure"
+      ],
       [
         {
           "id": "make"
@@ -85055,7 +85361,7 @@
       {
         "conditions": [
           {
-            "lt": "5.2.0minus39"
+            "lt": "5.4.0-ox7"
           }
         ],
         "val": "oxcaml-compiler"
@@ -85065,7 +85371,7 @@
       {
         "conditions": [
           {
-            "geq": "4.04.0"
+            "geq": "4.07.0"
           }
         ],
         "val": "ocaml"
@@ -85078,47 +85384,41 @@
         ],
         "val": "ocamlfind"
       },
+      "conf-pkg-config",
       "conf-gmp"
     ],
     "description": "The Zarith library implements arithmetic and logical operations over\narbitrary-precision integers. It uses GMP to efficiently implement\narithmetic over big integers. Small integers are represented as Caml\nunboxed integers, for speed and space economy.",
     "dev-repo": "git+https://github.com/ocaml/Zarith.git",
     "extra-files": [
       [
-        "zarith+src+caml_z.c.patch",
-        "sha256=7b6129d76df91ef2d6d9ed427b621d7f6c20c79436d6c97bad55e0b452a62851"
-      ],
-      [
         "zarith+src+q.ml.patch",
-        "sha256=198af5e2497be01612934e06e4b5c77a44f645753b2980676f91b64ba58e2e75"
+        "sha256=ffa29b3eadb003507997559e86c1c22776055f17357449ed7359c3852b735f78"
       ],
       [
         "zarith+src+q.mli.patch",
-        "sha256=e492b56f0dac517fc6eef489d8b1b3e40c76297017e90055615b36fc6b39950c"
+        "sha256=7408b28cf6a1cf9c5d4c22f8b806ef0b1447a2fb985bf6d317ec14f6c926d0b1"
       ],
       [
         "zarith+src+z.ml.patch",
-        "sha256=b069041c8d7264652e40c51be0cfb5f28dfe8d5168563cd949df6744683e6729"
+        "sha256=c16178ca1cb1b8a7ace4aa7f817c0b6228d210849df8cc1445d53b44746eed0e"
       ],
       [
         "zarith+src+z.mli.patch",
-        "sha256=ccf247be022f78fa14656508dcd4ec4864e7015571b473a834494a3203344473"
+        "sha256=fbccfc2bfe3c9b6a06f6e125980a0b137d039bda51c3fc2efd2ffe23ef3ae63f"
       ]
     ],
     "files-contents": {
-      "zarith+src+caml_z.c.patch": {
-        "ref": "7b6129d76d-zarith+src+caml_z.c.patch"
-      },
       "zarith+src+q.ml.patch": {
-        "ref": "198af5e249-zarith+src+q.ml.patch"
+        "ref": "ffa29b3ead-zarith+src+q.ml.patch"
       },
       "zarith+src+q.mli.patch": {
-        "ref": "e492b56f0d-zarith+src+q.mli.patch"
+        "ref": "7408b28cf6-zarith+src+q.mli.patch"
       },
       "zarith+src+z.ml.patch": {
-        "ref": "b069041c8d-zarith+src+z.ml.patch"
+        "ref": "c16178ca1c-zarith+src+z.ml.patch"
       },
       "zarith+src+z.mli.patch": {
-        "ref": "ccf247be02-zarith+src+z.mli.patch"
+        "ref": "fbccfc2bfe-zarith+src+z.mli.patch"
       }
     },
     "homepage": "https://github.com/ocaml/Zarith",
@@ -85134,7 +85434,6 @@
     "name": "zarith",
     "opam-version": "2.0",
     "patches": [
-      "zarith+src+caml_z.c.patch",
       "zarith+src+q.ml.patch",
       "zarith+src+q.mli.patch",
       "zarith+src+z.ml.patch",
@@ -85144,13 +85443,16 @@
     "url": {
       "section": {
         "checksum": [
-          "md5=bf368f3d9e20b6b446d54681afc05a04",
-          "sha512=8075573ae65579a2606b37dd1b213032a07d220d28c733f9288ae80d36f8a2cc4d91632806df2503c130ea9658dc207ee3a64347c21aa53969050a208f5b2bb4"
+          "sha256=5db9dcbd939153942a08581fabd846d0f3f2b8c67fe68b855127e0472d4d1859",
+          "sha512=8a7f3e82dfa5699c8dda54dd5398c712f3ac4fe04f5208d43d8ba198fb8152de5f91cbb59c15c0a4ba010d4dfcc79f52e405bdd0abbf2798167e9e4216bcb3dd"
         ],
-        "src": "https://github.com/ocaml/Zarith/archive/release-1.12.tar.gz"
+        "src": "https://github.com/ocaml/Zarith/archive/release-1.14.tar.gz"
       }
     },
-    "version": "1.12+ox3"
+    "version": "1.14+ox",
+    "x-maintenance-intent": [
+      "(latest)"
+    ]
   },
   "zarith_stubs_js": {
     "authors": [
