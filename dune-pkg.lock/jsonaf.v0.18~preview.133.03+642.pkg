@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base basement ppx_jane angstrom bigstringaf dune faraday)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/jsonaf/archive/b666b142ffe04c4affa5ee6a06af41c7b3308efe.tar.gz)
+  (checksum
+   sha256=ed0936b69263ab857943282009acbbbe5fc6ea6610a2d2a2809b5dacca8c3947)))

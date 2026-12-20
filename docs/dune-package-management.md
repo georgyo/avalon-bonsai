@@ -1,100 +1,86 @@
 # Dune package management (OxCaml) — status
 
-This project is built with an **opam switch** (`5.4.0+ox`) or the Nix flake, not dune's
-package management. I attempted to add a dune-workspace per the official tutorial
-([dune-package-management/oxcaml](https://dune.readthedocs.io/en/latest/tutorials/dune-package-management/oxcaml.html))
-but `dune pkg lock` cannot resolve this project's dependencies. The attempted config
-is preserved in [`dune-workspace.oxcaml-pkg.example`](../dune-workspace.oxcaml-pkg.example).
+`dune pkg lock` resolves this project's dependencies against the OxCaml opam repository
+as of dune 3.25.0 (see the history table below: it did not with 3.24.2). The solution is
+committed as **`dune-pkg.lock/`**, and the workspace that produces it is
+**`dune-workspace.pkg`**. Neither is at dune's default path, on purpose — see
+[Layout](#layout). The committed lock is what `nix/dune-lock/` builds from (one Nix
+derivation per locked package; [dune-lock-nix.md](dune-lock-nix.md)).
 
-## How to build today (works)
+The day-to-day build is unchanged: an **opam switch** (`5.4.0+ox`) or the Nix flake's
+opam-nix build, as the README describes. Dune's own package manager is an opt-in third
+way.
+
+## Layout
+
+A `dune.lock/` directory next to a `dune-workspace` is picked up by every `dune build`,
+which then fetches and builds the compiler and all 216 locked packages itself — inside the
+Nix sandbox (no network) that fails, and in an opam switch or `nix develop` it ignores the
+toolchain that is already there. Both of this project's supported builds run plain `dune
+build` on a checkout, so the package-management configuration is kept where only commands
+that ask for it see it:
+
+| File                  | Role                                                                            |
+| --------------------- | ------------------------------------------------------------------------------- |
+| `dune-workspace.pkg`  | the workspace: `(pkg enabled)`, the two repositories pinned to flake.lock's revs, `(lock_dir (path dune-pkg.lock) …)` |
+| `dune-pkg.lock/`      | the lock directory: `lock.dune` plus one `<name>.<version>.pkg` per package and a `<name>.<version>.files/` directory for the ones that carry patches |
+| `dune-project`        | the `(package avalon-bonsai …)` stanza whose `depends` is what gets solved; it mirrors `query` in `flake.nix` |
+
+Without `--workspace dune-workspace.pkg`, dune sees no workspace file and no `dune.lock/`,
+so it uses the ambient toolchain exactly as before (verified: `dune build bin/index.html`
+in `nix develop` completes in under a second and creates no `_build/_private`).
+
+## Commands
 
 ```sh
-opam switch 5.4.0+ox            # repos: oxcaml (github.com/oxcaml/opam-repository, main), default
-eval $(opam env --switch=5.4.0+ox)
-dune build                      # app (bin/main.bc.js)
-dune runtest                    # offline unit tests (test/)
-dune build --profile release bin/main.bc.js bin/index.html
+# Re-solve (after bumping the repo revs in dune-workspace.pkg, or editing `depends`).
+# Needs dune >= 3.25 and git; clones both repositories into ~/.cache/dune (~20 s).
+dune pkg lock --workspace dune-workspace.pkg dune-pkg.lock     # add --root . in a nested worktree
+
+# Build with dune's own package manager (fetches sources, builds the compiler: slow).
+dune build --workspace dune-workspace.pkg
 ```
 
-The README's Prerequisites section has the commands that create that switch. For a hermetic
-build (and what CI uses), the Nix flake wraps the same opam resolution via opam-nix:
-`nix build .#default`, or `nix develop` for a shell with the toolchain (see the README's
-"Building with Nix" section).
+The repository revs in `dune-workspace.pkg` must be the ones `flake.lock` records for the
+`oxcaml-opam` and `opam-repository` inputs (`package-defs.lock` lists them), so that the
+two resolutions are over the same package universe. Keep `depends` in `dune-project` and
+`query` in `flake.nix` in sync too.
 
-## Why `dune pkg lock` fails
+## What the solver produced
 
-The tutorial's `dune-workspace` is correct in form. The blocker is in how the
-OxCaml opam-repository enforces its patched packages versus how dune's dependency
-solver behaves:
+216 packages, all from `(fetch (url …) (checksum …))` sources — no git sources. Versions
+match the opam-nix resolution in `package-defs.json` except for 20 packages where dune's
+solver picked a newer upstream release than opam did (cmdliner 2.1.2 vs 2.0.0, uri 4.4.0
+vs 4.0.0, tyxml 5.0.0 vs 4.4.0, uucp 18.0.0 vs 16.0.0, ocaml-compiler-libs v0.17.0+ox1 vs
+v0.12.4, gen_js_api/ojs 1.1.7+ox vs 1.1.2+ox, …) or the `+ox1` revision of a patched
+package (angstrom, faraday, re, zarith). `package-defs.json` also contains 159 packages
+dune did not need: opam-nix resolves with `with-test`/`with-doc` extras (ocamlformat, utop,
+lsp, mdx, eio, …).
 
-- The oxcaml repo is an **overlay**, not a standalone fork — it still needs the
-  upstream `opam-repository` for leaf packages (`angstrom`, `uri`, `uucp`, …).
-- It ships a package **`oxcaml-patch-guards`** (pulled into any OxCaml switch) that
-  adds, for every patchable package `X`, a `{post}` disjunction:
-  `oxcaml-X {post} | oxcaml-X-patches {post}`.
-  - `oxcaml-X` = "the patched `X` is **not** installed" (it `conflicts: [X]`).
-  - `oxcaml-X-patches` = "installed" (it depends on the real `X.<ver>+ox`).
-- **opam** treats `{post}` dependencies as deferred (they don't drive version
-  selection), so it simply installs the real `+ox` variants (`zarith 1.14+ox`,
-  `topkg 1.1.1+ox`, …) and never materializes a guard.
-- **dune's solver** resolves the `{post}` disjunction eagerly and picks the
-  `oxcaml-X` guard side. That guard then conflicts with the real `X` that our
-  dependencies require (e.g. `bignum → zarith >= 1.11`, `fmt → topkg`), and the
-  solver does not backtrack to the `-patches` side. Result:
+No `oxcaml-*` guard or `-patches` marker package is in the solution. The lock records
+`(post true)` among the solver variable bindings: dune 3.25 evaluates `{post}` dependencies
+as opam does (deferred, not driving selection), which is what the earlier failures were
+about.
 
-  ```
-  - zarith -> (problem)
-      bignum v0.18~preview.133.03+642 requires >= 1.11
-      oxcaml-zarith guard requires conflict with all versions
-  ```
+## History
 
-  The same is reported for `topkg`, `uutf`, `spawn`, `re`, `sedlex`, `ppxlib`,
-  `ppxlib_ast`, `angstrom`, `base64`, `bigstringaf`, `faraday`, `gen_js_api`,
-  `ocamlfind`, `ocamlbuild`, `ocaml-compiler-libs` and `js_of_ocaml` (with its
-  `-compiler` and `-ppx` packages).
-
-Explicitly depending on the `oxcaml-X-patches` markers (see the example file) does
-**not** fix it — the solver still selects the guard side of the `oxcaml-patch-guards`
-disjunction and then rejects the markers themselves:
+The `oxcaml-patch-guards` package in the oxcaml repository adds, for every patchable
+package `X`, a `{post}` disjunction `oxcaml-X {post} | oxcaml-X-patches {post}`, where
+`oxcaml-X` conflicts with `X`. Earlier dune versions resolved the disjunction eagerly, chose
+the `oxcaml-X` side and then failed on every patched package the project needs:
 
 ```
-- oxcaml-zarith-patches -> (problem)
+- zarith -> (problem)
+    bignum v0.18~preview.133.03+642 requires >= 1.11
     oxcaml-zarith guard requires conflict with all versions
-    Rejected candidates:
-      oxcaml-zarith-patches.enabled:
-        Incompatible with restriction: conflict with all versions
 ```
 
-The tutorial's hello-world locks fine because it pulls **no** patched package. This
-project (bonsai_web + js_of_ocaml + ppx_*) inevitably pulls several, so it trips the
-guards.
+| Date       | dune                   | Compiler pin | oxcaml/opam-repository               | ocaml/opam-repository | Result                                   |
+| ---------- | ---------------------- | ------------ | ------------------------------------ | --------------------- | ---------------------------------------- |
+| 2026-06-28 | not recorded (>= 3.21) | 5.2.0+ox     | `dev` then `main`, revs not recorded | rev not recorded      | fails on the guards                      |
+| 2026-12-02 | 3.24.2                 | 5.4.0+ox     | `main` @ `b55228f`                   | `aecd55c`             | fails on the guards                      |
+| 2026-12-20 | 3.25.0                 | 5.4.0+ox     | `5ff118a`                            | `a41c148`             | **locks** (216 packages, 25 s), committed |
 
-### When this was last tried
-
-| Date       | dune                    | Compiler pin | oxcaml/opam-repository              | ocaml/opam-repository | Result                               |
-| ---------- | ----------------------- | ------------ | ----------------------------------- | --------------------- | ------------------------------------ |
-| 2026-06-28 | not recorded (>= 3.21)  | 5.2.0+ox     | `dev` then `main`, revs not recorded | rev not recorded      | fails on the guards                  |
-| 2026-12-02 | 3.24.2                  | 5.4.0+ox     | `main` @ `b55228f`                  | `aecd55c`             | fails on the guards (output above)   |
-
-The second run used the example file as committed, in a throwaway export of the tree, and
-took about two minutes including dune's own clone of both repositories. Add a row when
-you retry.
-
-## When to retry
-
-Re-test after an upgrade to either:
-- **dune** — if its package solver gains backtracking across `{post}` disjunctions
-  (or a way to prefer the `-patches` side), or
-- the **oxcaml opam-repository** — if it changes the patch-guard mechanism to one
-  dune's solver can resolve.
-
-To retry:
-
-1. Make the example's compiler pin and `depends` match `query` in `flake.nix` (they did
-   on 2026-12-02), so that a failure is the solver limitation and not a stale pin.
-2. Copy `dune-workspace.oxcaml-pkg.example` to `dune-workspace` and append the
-   `(package …)` block from that file's trailer, uncommented, to `dune-project`. Do this
-   in a scratch copy: with those two files in place every `dune build`, including the Nix
-   build, switches to dune package management.
-3. Run `dune pkg lock` (`--root .` in a nested worktree) and record the outcome in the
-   table above.
+The 2026-12-20 run used the plain `depends` list (no `oxcaml-*-patches` markers, which the
+earlier attempts had added in vain) and the dune 3.25.0 that the opam-nix dev shell
+provides (`nix develop`).

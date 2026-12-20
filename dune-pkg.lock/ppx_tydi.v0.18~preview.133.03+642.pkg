@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml ppx_helpers dune ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_tydi/archive/8c13d01a9dc50b28281caeb39d9a7cbfaaa63045.tar.gz)
+  (checksum
+   sha256=d72546fb8ceb44cbaee8c10c14e74e77f682e0654f4666d1505a851e204481a9)))

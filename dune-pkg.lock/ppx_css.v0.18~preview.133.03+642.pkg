@@ -1,0 +1,37 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_how_js
+   core
+   core_kernel
+   core_unix
+   css_values
+   file_path
+   filesystem
+   ppx_here
+   ppx_jane
+   ppx_let
+   ppx_module_timer
+   ppx_sexp_conv
+   ppx_string
+   ppxlib_jane
+   virtual_dom
+   dune
+   js_of_ocaml
+   js_of_ocaml-ppx
+   ocaml-compiler-libs
+   ocamlgraph
+   ppxlib
+   sedlex)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_css/archive/14abfe29225236b5ec41e8b272ded5348eb33537.tar.gz)
+  (checksum
+   sha256=27a0494c5172d074aa73afd64ea277455b6b4f0cd19b781b636326b1374d04de)))

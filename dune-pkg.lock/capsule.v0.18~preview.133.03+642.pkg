@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base capsule0 ppx_sexp_conv ppx_template dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/capsule/archive/2a5df6c0d27c7bc527861f1c7e7c266b7fae4b93.tar.gz)
+  (checksum
+   sha256=86e55e5c6f7a05c1d199ef30d95e18e22ff09dc5bc569422d786ddff64c58291)))

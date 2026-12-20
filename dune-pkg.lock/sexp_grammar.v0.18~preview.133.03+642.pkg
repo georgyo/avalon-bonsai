@@ -1,0 +1,33 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async_rpc_kernel
+   base
+   bignum
+   core
+   dedent
+   expect_test_helpers_base
+   parsexp_prefix
+   ppx_bin_prot
+   ppx_compare
+   ppx_hash
+   ppx_jane
+   ppx_let
+   ppx_sexp_conv
+   ppx_sexp_message
+   ppx_template
+   dune
+   ppxlib
+   zarith)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/sexp_grammar/archive/180c76c43ebd89e55e6be1dc7bbc80f5b909dee2.tar.gz)
+  (checksum
+   sha256=ccf5dca248e7f29bff59e4c2c3e602afa1b464a1080e36f3123f7694a05c66a2)))

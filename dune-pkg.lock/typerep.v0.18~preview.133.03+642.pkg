@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base basement portable ppx_template small_numbers_shim dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/typerep/archive/9a366bf011d970de2e61900c3c0a8b5eb3985262.tar.gz)
+  (checksum
+   sha256=88cbc3c004aed5efc784b18daf55387957916e3c188bdfcdae50588f08404742)))

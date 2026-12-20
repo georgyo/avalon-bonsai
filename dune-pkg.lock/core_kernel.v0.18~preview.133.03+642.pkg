@@ -1,0 +1,29 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   bin_prot
+   core
+   int_repr
+   parsexp
+   ppx_jane
+   ppx_optcomp
+   ppx_sexp_conv
+   ppx_stable_witness
+   sexplib
+   univ_map
+   uopt
+   base-threads
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/core_kernel/archive/6fd0050fae9e4fb2d6621dd5bfeeb6a54a4043e6.tar.gz)
+  (checksum
+   sha256=67e4c5fc537e1683d15762710799e8f3e1b9817675e916b521b6e0c0c83a0e4c)))

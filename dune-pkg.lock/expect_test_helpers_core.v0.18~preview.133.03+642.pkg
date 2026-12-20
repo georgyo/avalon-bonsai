@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core expect_test_helpers_base ppx_jane dune re)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/expect_test_helpers_core/archive/4509deec94ed8e0e8fe149dde446c1c1ba460eaf.tar.gz)
+  (checksum
+   sha256=20929febffe9139ed6a3f89bfe0922012b6dc516dee75010de6e48b593fa1845)))

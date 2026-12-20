@@ -1,0 +1,33 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   bonsai
+   bonsai_web
+   core
+   core_kernel
+   expect_test_helpers_core
+   expectable
+   parsexp
+   patdiff
+   ppx_css
+   ppx_helpers
+   ppx_jane
+   virtual_dom
+   angstrom
+   dune
+   js_of_ocaml-ppx
+   ocaml-compiler-libs
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_html/archive/5861584cce6e57ed241f1b4e532d8ab3615bec37.tar.gz)
+  (checksum
+   sha256=ee92eae725976159cb740ba7eaf8d4df48f09748d5dd3f9dd8562d3f52c1652e)))

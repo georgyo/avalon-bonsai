@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml basement capsule0 ppx_js_style ppx_sexp_conv sexplib0 unique dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/parsexp/archive/5222f225732a291e86d98944351be60f53d082e3.tar.gz)
+  (checksum
+   sha256=9897d6048388e36809997e7def1702148dda81a72a4eb534cb7704d4b04d158f)))

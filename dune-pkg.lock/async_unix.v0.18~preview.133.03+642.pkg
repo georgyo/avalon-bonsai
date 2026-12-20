@@ -1,0 +1,24 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async_kernel
+   core
+   core_kernel
+   core_unix
+   ppx_jane
+   ppx_optcomp
+   sexplib
+   cstruct
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/async_unix/archive/851550ba4dd6806ba5dde862b1821a998cd6a712.tar.gz)
+  (checksum
+   sha256=f5aeb090431546d75c6d443d7c3d1ec98fcd287c848aafd203768071447a532c)))

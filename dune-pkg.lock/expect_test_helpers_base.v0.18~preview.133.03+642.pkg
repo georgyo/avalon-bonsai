@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base base_quickcheck portable ppx_jane sexp_pretty stdio dune re)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/expect_test_helpers_base/archive/177d66e9b9eff8c3afa71af8f7f512ae7f7f1928.tar.gz)
+  (checksum
+   sha256=dbe1c9b6747df25ddea6a3e0840f8ee54771d44534e68b26931788477fe6d949)))

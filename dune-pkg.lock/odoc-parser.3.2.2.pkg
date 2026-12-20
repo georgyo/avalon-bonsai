@@ -1,0 +1,18 @@
+(version 3.2.2)
+
+(build
+ (all_platforms
+  ((action
+    (progn
+     (when %{pkg-self:dev} (run dune subst))
+     (run dune build -p %{pkg-self:name} -j %{jobs} @install))))))
+
+(depends
+ (all_platforms
+  (dune ocaml astring camlp-streams)))
+
+(source
+ (fetch
+  (url https://github.com/ocaml/odoc/releases/download/3.2.2/odoc-3.2.2.tbz)
+  (checksum
+   sha512=444aedb4bbf132c45a198f73dbd282048a1e76cd4df739f530334f4c575575784e5db49392c798b997db9ae5d429a40a3618de7ffe71e5a60fbb29c67d5a7da2)))

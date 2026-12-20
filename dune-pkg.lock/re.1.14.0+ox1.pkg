@@ -1,0 +1,61 @@
+(version 1.14.0+ox1)
+
+(build
+ (all_platforms
+  ((action
+    (progn
+     (patch re+lib+ast.ml.patch)
+     (patch re+lib+ast.mli.patch)
+     (patch re+lib+automata.ml.patch)
+     (patch re+lib+automata.mli.patch)
+     (patch re+lib+bit_vector.mli.patch)
+     (patch re+lib+category.mli.patch)
+     (patch re+lib+color_map.mli.patch)
+     (patch re+lib+compile.ml.patch)
+     (patch re+lib+compile.mli.patch)
+     (patch re+lib+core.mli.patch)
+     (patch re+lib+cset.ml.patch)
+     (patch re+lib+cset.mli.patch)
+     (patch re+lib+dense_map.ml.patch)
+     (patch re+lib+dense_map.mli.patch)
+     (patch re+lib+emacs.mli.patch)
+     (patch re+lib+fmt.mli.patch)
+     (patch re+lib+glob.mli.patch)
+     (patch re+lib+group.mli.patch)
+     (patch re+lib+hash_set.ml.patch)
+     (patch re+lib+hash_set.mli.patch)
+     (patch re+lib+iarray.ml.patch)
+     (patch re+lib+import.ml.patch)
+     (patch re+lib+mark_infos.ml.patch)
+     (patch re+lib+mark_infos.mli.patch)
+     (patch re+lib+parse_buffer.mli.patch)
+     (patch re+lib+pcre.ml.patch)
+     (patch re+lib+pcre.mli.patch)
+     (patch re+lib+perl.mli.patch)
+     (patch re+lib+pmark.ml.patch)
+     (patch re+lib+pmark.mli.patch)
+     (patch re+lib+posix.mli.patch)
+     (patch re+lib+posix_class.mli.patch)
+     (patch re+lib+re.ml.patch)
+     (patch re+lib+replace.mli.patch)
+     (patch re+lib+slice.mli.patch)
+     (patch re+lib+view.mli.patch)
+     (patch re+lib_test+expect+re_tests.ml.patch)
+     (patch re+lib_test+expect+test_partial.ml.patch)
+     (patch re+lib_test+expect+test_pcre.ml.patch)
+     (patch re+lib_test+expect+test_pcre_split.ml.patch)
+     (patch re+lib_test+expect+test_re.ml.patch)
+     (patch re+lib_test+re_private.ml.patch)
+     (when %{pkg-self:dev} (run dune subst))
+     (run dune build -p %{pkg-self:name} -j %{jobs} @install))))))
+
+(depends
+ (all_platforms
+  (dune ocaml seq)))
+
+(source
+ (fetch
+  (url
+   https://github.com/ocaml/ocaml-re/archive/cb63cdf6d355d7eff97c88c0cf90dd567a0faf06.tar.gz)
+  (checksum
+   sha256=9c2312f58a941393a40b389d07bb82ea51d2464c1ca76d65b36fceff222bf364)))

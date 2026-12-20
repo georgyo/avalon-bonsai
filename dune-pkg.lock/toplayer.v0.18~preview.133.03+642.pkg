@@ -1,0 +1,27 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_how_js
+   core
+   incr_dom
+   ppx_css
+   ppx_jane
+   sexplib
+   testable_timeout
+   virtual_dom
+   dune
+   gen_js_api
+   js_of_ocaml
+   js_of_ocaml-ppx)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/toplayer/archive/120006216dbb57aee01107748f37863a7c65a52d.tar.gz)
+  (checksum
+   sha256=b9f98d5bcc98546643b3dfc07b7175dc3d319e944fec487952f06b312dc4fc08)))

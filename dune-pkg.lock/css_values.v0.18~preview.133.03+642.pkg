@@ -1,0 +1,23 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   core
+   core_kernel
+   jsonaf
+   of_json
+   ppx_jane
+   ppx_jsonaf_conv
+   angstrom
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/css_values/archive/17bd2ecc643af3a3ebc903a11ae77eaecf565280.tar.gz)
+  (checksum
+   sha256=f709721e806f76f47282c1ba4fdce5d25f1210cf983c7e65d6047e64c0817460)))

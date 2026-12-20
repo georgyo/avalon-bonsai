@@ -1,0 +1,36 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async
+   async_js
+   base
+   bonsai
+   bonsai_concrete
+   core
+   core_unix
+   expect_test_helpers_base
+   expect_test_helpers_core
+   expectable
+   incr_map
+   incremental
+   ocaml-embed-file
+   patdiff
+   ppx_expect
+   ppx_jane
+   ppx_pattern_bind
+   ppx_quick_test
+   virtual_dom
+   dune
+   re)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bonsai_test/archive/6c1c85924d3ec2e0f167eed466f6cf3b638e2971.tar.gz)
+  (checksum
+   sha256=834a3819ac8a80a8e9a3c2ca52ab41974e5de8507201c110e477ad6a754c0734)))

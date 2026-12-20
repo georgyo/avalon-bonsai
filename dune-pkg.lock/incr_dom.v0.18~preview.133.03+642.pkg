@@ -1,0 +1,25 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async_js
+   async_kernel
+   bonsai_concrete
+   core
+   fastdom
+   ppx_jane
+   virtual_dom
+   dune
+   js_of_ocaml
+   js_of_ocaml-ppx)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/incr_dom/archive/706984101be1e0576499b9a7ade0af358c1a1751.tar.gz)
+  (checksum
+   sha256=f18d1f0cf4827994a5e1ab7d601c3c11a2bbf5d915e6d522dabb91c63575ccd3)))

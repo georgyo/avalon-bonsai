@@ -1,0 +1,32 @@
+(lang dune 3.21)
+
+; Dune package management, kept OUT of the default workspace on purpose: a `dune.lock/`
+; next to a `dune-workspace` makes every plain `dune build` (an opam switch, `nix
+; develop`, the opam-nix build in flake.nix) fetch and build the compiler and all 200+
+; packages itself. So the workspace lives in this file and the lock dir at a non-default
+; path, and only commands that name the file see them:
+;
+;   dune pkg lock --workspace dune-workspace.pkg    # re-solve -> dune-pkg.lock/
+;   dune build --workspace dune-workspace.pkg       # build with dune's own package manager
+;
+; nix/dune-lock/ reads dune-pkg.lock/ and builds each locked package as a Nix derivation
+; (see docs/dune-lock-nix.md). The repositories are the same, in the same priority order,
+; as `opamRepos` in flake.nix, pinned to the revs flake.lock records for them (keep them
+; in sync: package-defs.lock lists the same revs). The oxcaml repository is an overlay,
+; not a full fork: leaf packages (angstrom, uri, uucp, ...) come from upstream.
+
+(pkg enabled)
+
+(repository
+ (name oxcaml)
+ (url
+  git+https://github.com/oxcaml/opam-repository#5ff118a6d20fc726ca45ec51f8b2d72428c096dd))
+
+(repository
+ (name opam-upstream)
+ (url
+  git+https://github.com/ocaml/opam-repository#a41c1488e6ede5773e950e9d7d38812b38b17768))
+
+(lock_dir
+ (path dune-pkg.lock)
+ (repositories oxcaml opam-upstream))

@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base jane-street-headers jst-config ppx_optcomp dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/time_now/archive/e53440d4219124bc34613fff0079554f850aba7f.tar.gz)
+  (checksum
+   sha256=387d81bfd95ce38072257399e96c8cb067ce6c63093e865d175a6d8beed9542c)))

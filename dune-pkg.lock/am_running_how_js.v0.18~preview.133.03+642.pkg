@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core ppx_jane dune js_of_ocaml js_of_ocaml-ppx)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/am_running_how_js/archive/59c43a895d1b64b70d7a9adb026e98385810187f.tar.gz)
+  (checksum
+   sha256=a8ddd4afc388225e7cccd713ca7fcb3de1cda5b30d99632458e9c49eec955dac)))

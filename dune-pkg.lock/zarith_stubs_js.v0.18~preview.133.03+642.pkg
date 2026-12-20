@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/zarith_stubs_js/archive/5d9b44e258a5ee6a699afc3c8684246f5bc5c1b2.tar.gz)
+  (checksum
+   sha256=c155f06495ce080558f4ab8a91763463aad2901788e67a74fc092f895e7a6667)))

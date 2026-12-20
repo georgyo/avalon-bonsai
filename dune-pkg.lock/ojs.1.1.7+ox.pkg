@@ -1,0 +1,23 @@
+(version 1.1.7+ox)
+
+(build
+ (all_platforms
+  ((action
+    (progn
+     (patch gen-js-api+ppx-driver+gen_js_api_ppx_driver.ml.patch)
+     (patch gen-js-api+ppx-lib+gen_js_api_ppx.ml.patch)
+     (patch gen-js-api+unsafe_multidomain_alert.patch)
+     (patch gen-js-api-ast.patch)
+     (patch dune.patch)
+     (when %{pkg-self:dev} (run dune subst))
+     (run dune build -p %{pkg-self:name} -j %{jobs} @install))))))
+
+(depends
+ (all_platforms
+  (dune ocaml js_of_ocaml-compiler)))
+
+(source
+ (fetch
+  (url https://github.com/LexiFi/gen_js_api/archive/refs/tags/v1.1.7.tar.gz)
+  (checksum
+   sha512=95ad2c5c3be39f0ef1de57a0bf316b4c692ea2dbe73330594321bf75f691785cacc36ccf249160e60aad20ae96eccc64ea18b380022c9371a11cff325b9f7a8b)))

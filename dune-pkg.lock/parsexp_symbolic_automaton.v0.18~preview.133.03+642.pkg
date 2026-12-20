@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/parsexp_symbolic_automaton/archive/e3048a479cc385d28b865afbe378c19f016c8692.tar.gz)
+  (checksum
+   sha256=834ac062b5e5822eef4c74f1401b173c6429cd812cb360a9a7e7bd97091104f8)))

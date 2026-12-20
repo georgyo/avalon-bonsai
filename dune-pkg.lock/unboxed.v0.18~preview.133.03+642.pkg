@@ -1,0 +1,24 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   bin_prot
+   core
+   float_array
+   ocaml_intrinsics_kernel
+   ppx_box
+   ppx_jane
+   sexplib
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/unboxed/archive/4b1c656acbe2d27a0a407b58a3d8a3bac420d591.tar.gz)
+  (checksum
+   sha256=9b00d12e8865ec2d57a8975bc4b614bfaca584734fa8374c9d2466dc84613d16)))

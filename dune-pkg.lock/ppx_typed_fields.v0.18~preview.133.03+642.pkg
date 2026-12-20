@@ -1,0 +1,33 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   ppx_base
+   ppx_compare
+   ppx_enumerate
+   ppx_globalize
+   ppx_hash
+   ppx_helpers
+   ppx_pipebang
+   ppx_sexp_conv
+   ppx_sexp_message
+   ppx_string
+   ppx_template
+   ppxlib_jane
+   sexplib
+   sexplib0
+   univ_map
+   dune
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_typed_fields/archive/cfe235a77910934c4d48ae22cca2bc593debf498.tar.gz)
+  (checksum
+   sha256=5684f53b50395e13aa022886653ef92e5cd36a23e55f2ec8629768b823d57b82)))

@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml dune ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_disable_unused_warnings/archive/f16ce47efe9f1f2d561b7395877bae6620c23ee2.tar.gz)
+  (checksum
+   sha256=e8dcdfbceed01ab26a4e1b6f0c32b58df20af035f8c70c65497e5bf2c276f42d)))

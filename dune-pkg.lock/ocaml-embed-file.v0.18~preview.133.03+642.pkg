@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml async async_kernel async_unix core core_unix ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ocaml-embed-file/archive/02a9f7589c2bc5794eb7923b56759472dffb4e8c.tar.gz)
+  (checksum
+   sha256=d922e3b2502dfcee1251b7d362b7e050618e3379f8a8cecd1d1e379268090f57)))
