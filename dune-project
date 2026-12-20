@@ -1,8 +1,10 @@
 (lang dune 3.21)
 
-; The dependency set `dune pkg lock` resolves (dune-workspace enables dune package
-; management). The pins and the library list mirror `query` in flake.nix: keep them in
-; sync.
+; The dependency set `dune pkg lock --workspace dune-workspace.pkg dune-pkg.lock` solves
+; (see docs/dune-package-management.md); nix/dune-lock reads it too, for the project's
+; direct dependencies. The pins and the library list mirror `query` in flake.nix: keep
+; them in sync.
+
 (package
  (name avalon-bonsai)
  (depends
