@@ -41,7 +41,8 @@ opam repository flake inputs and a platform; `flake.nix` calls it once per syste
      `%{pkg:X:version|installed|enable|dev}`, and the install directories of a
      dependency (`%{pkg:X:lib}` is `<store path of X>/lib`);
    - known when the package builds: `%{build}` (the unpacked source), `%{jobs}`,
-     `%{prefix}`/`%{lib}`/`%{bin}`/`%{man}`/… (`$out` and subdirectories), and any
+     `%{prefix}`/`%{lib}`/`%{bin}`/`%{man}`/… (the package's own outputs, see "Outputs"
+     below), and any
      other `%{pkg:X:var}` — a `.config` variable in opam's terms (`ocaml:preinstalled`,
      `ocaml:native`, `oxcaml-compiler:release`). Those are read at build time from the
      `<X>.config` file X's build wrote, kept at `nix-support/dune-lock/<X>.config` in X's
@@ -117,6 +118,48 @@ and of the dev shell.
   `base.v0.18~preview.133.03+642` is `base-v0.18-preview.133.03+642`; the real version
   is `passthru.duneLock.version` and is what `%{pkg:base:version}` expands to.
 
+## Outputs
+
+Like nixpkgs' `buildDunePackage`, every package has the outputs `out`, `dev`, `man` and
+`doc`, all created even when empty:
+
+| Output | Holds | Variables |
+| --- | --- | --- |
+| `dev` | libraries (`lib/`, incl. `lib/stublibs`, `lib/toplevel`), `nix-support/` (propagated inputs, setup hook, `dune-lock/<X>.config`, `dune-lock-env.sh`) | `%{lib}`, `%{stublibs}`, `%{toplevel}` |
+| `out` | programs and data (`bin/`, `sbin/`, `etc/`, `share/`) | `%{bin}`, `%{sbin}`, `%{etc}`, `%{share}`, `%{prefix}` |
+| `man` | `share/man` | `%{man}` |
+| `doc` | `share/doc`, plus the `nix-support/dune-lock-package` marker the licence-notice script uses | `%{doc}` |
+
+`.install` files go through `opam-installer` with `--libdir`/`--stubsdir`/`--topdir` on
+`dev`, `--mandir` on `man` and `--docdir` on `doc`. A dependency's `%{pkg:X:lib}` is X's
+`dev`, `%{pkg:X:bin}` X's `out`, and so on. `doc` and `man` are not propagated, so
+`flake.nix` takes every output of the closure (`projectClosure`) when it collects licence
+texts.
+
+Three packages stay single-output (`singleOutput` in `default.nix`):
+
+- **`oxcaml-compiler`**: `./configure --prefix` is compiled into ocamlc/ocamlopt, so the
+  standard library (`lib/ocaml`) has to sit beside `bin/`.
+- **`ocamlfind`**: split, its outputs reference each other and Nix rejects the cycle. The
+  binary has the path of `findlib.conf` (lib) compiled in, and `findlib.conf`, `topfind`
+  and its `Makefile.config` (lib) name `bin/ocamlfind`.
+- **`ocamlbuild`**: the same cycle. The binary embeds its library directory, and
+  `ocamlbuild_config.ml`/`Makefile.config` record the bin directory.
+
+What the split saves is limited by the compiler. A tool's `out` no longer pulls in its
+own libraries, but anything built with the compiler references it: `bin/js_of_ocaml`
+has the compiler's `lib/ocaml` path compiled in (`nix why-depends --precise`). Measured
+on x86_64-linux:
+
+| Path | Self | Closure |
+| --- | --- | --- |
+| `oxcaml-compiler` (single) | 3,974 MiB | 4,434 MiB |
+| `js_of_ocaml-compiler.out` | 88 MiB | 4,529 MiB |
+| `js_of_ocaml-compiler.dev` | 140 MiB | 4,985 MiB |
+| `core.out` / `core.dev` | 0 / 804 MiB | 0 / 7,834 MiB |
+| `dune.out` | 33 MiB | 4,466 MiB |
+| `.#deps` (every output) | | 10.7 GiB (unchanged) |
+
 ## Incrementality
 
 Each package is its own fixed derivation whose inputs are its source, its own `.files`
@@ -152,6 +195,10 @@ build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
   see dune-package-management.md). `THIRD_PARTY_NOTICES.txt` has 87 licence sections vs
   90 (a smaller closure).
 - `nix run .#update-dune-lock` on the committed tree: no diff.
+- With split outputs: `nix flake check` (all four browser suites pass), `nix build
+  .#default .#harness .#checks.x86_64-linux.e2e`, and a bare `dune build` plus `dune
+  runtest test` in `nix develop`. Editing `src/api.ml` leaves the `.#deps` derivation
+  unchanged; only the app, the harness and the e2e check rebuild.
 - Incrementality: adding `(run true)` to `dune-pkg.lock/stringext.1.6.0.pkg` makes `nix
   build --dry-run .#deps .#default` list 19 derivations: `stringext`, its 15
   transitive reverse dependencies in the lock (uri, uri-sexp, uri_parsing, virtual_dom,
