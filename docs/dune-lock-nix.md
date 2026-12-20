@@ -1,23 +1,21 @@
 # Building from the dune lock with Nix (`nix/dune-lock/`)
 
-A second, independent way to build this project's toolchain hermetically. The flake's
-default build resolves the dependencies with opam's solver through opam-nix
-(`package-defs.json`). This one takes the resolution `dune pkg lock` produced
-(`dune-pkg.lock/`, see [dune-package-management.md](dune-package-management.md)) and turns
-each locked package into a Nix derivation of its own, in pure Nix, without
-import-from-derivation. The compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those
-derivations. The app is then built against them with the ambient-toolchain `dune build`
-that the opam switch and the opam-nix build also use.
+How the flake builds this project's toolchain hermetically. It takes the resolution
+`dune pkg lock` produced (`dune-pkg.lock/`, see
+[dune-package-management.md](dune-package-management.md)) and turns each locked package
+into a Nix derivation of its own, in pure Nix, without import-from-derivation. The
+compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those derivations. The app is then built
+against them with the ambient-toolchain `dune build` that an opam switch also uses.
 
 ```sh
-nix build .#dune-lock                     # the client bundle (main.bc.js, index.html, notices)
-nix build .#dune-lock-deps                # every locked package, one tree of symlinks
+nix build .#default                       # the client bundle (main.bc.js, index.html, notices)
+nix build .#deps                          # every locked package, one tree of symlinks
 nix build .#dune-lock-pkgs.zarith         # one package (legacyPackages)
 nix build .#dune-lock-pkgs.oxcaml-compiler
-nix develop .#dune-lock                   # a shell on this toolchain
+nix build .#dune-lock-pkgs.dune           # the dune the packages are built with
+nix develop                               # a shell on this toolchain
+nix run .#update-dune-lock                # re-solve the lock (see below)
 ```
-
-`nix build .#default` is untouched: the two toolchains share no derivation.
 
 ## How it works
 
@@ -30,8 +28,8 @@ opam repository flake inputs and a platform; `flake.nix` calls it once per syste
 2. **Check the lock.** `(lang package 0.1)`; the requested platform is among
    `solved_for_platforms`; the revs in `(repositories (used …))` equal the revs of the
    `oxcaml-opam` and `opam-repository` flake inputs, in order — otherwise evaluation stops
-   with the `dune pkg lock` command to re-run. (The lock and `package-defs.json` must be
-   solved over the same package universe, and the opam files are read, see below.)
+   with the `dune pkg lock` command to re-run (the opam files of those inputs are read,
+   see below; `nix run .#update-dune-lock` keeps the revs in step).
 3. **Select the platform.** Every `(build …)`, `(install …)`, `(depends …)` value is
    either `(all_platforms X)` or `(choice (PLATFORMS X) …)`; the alternative whose
    platform list contains `{arch, os}` of the Nix system wins, and none matching is an
@@ -84,9 +82,8 @@ opam repository flake inputs and a platform; `flake.nix` calls it once per syste
 
 The project's direct dependencies are the names in `dune-project`'s `(package (depends
 …))`; `dune` plus those (and their closures, through propagation) are the build inputs of
-`packages.dune-lock`, which is the `avalon-bonsai` derivation of the opam-nix build with
-its inputs swapped — same build, check, install and install-check phases, so the two
-bundles are directly comparable.
+`packages.default` (the `avalon-bonsai` derivation in `flake.nix`), of the scene harness,
+and of the dev shell.
 
 ## Things the lock does not say
 
@@ -99,11 +96,10 @@ bundles are directly comparable.
 - **Sandbox fixes.** Every build runs `patchShebangs` on its source tree, and again
   after each lock patch: dune rule actions and configure helpers start with
   `#!/usr/bin/env …` or `#!/bin/bash` (core_unix, incremental), which the sandbox lacks.
-  opam-nix does the same. A lock patch whose context includes a script's first line
-  would no longer apply; none in this lock does.
+  A lock patch whose context includes a script's first line would no longer apply; none
+  in this lock does.
 - **Per-package overrides** (`nix/dune-lock/overrides.nix`, two entries):
-  - `oxcaml-compiler`: its Makefiles hardcode `SHELL = /usr/bin/env bash`. Same fix as
-    the opam-nix overlay in `flake.nix`.
+  - `oxcaml-compiler`: its Makefiles hardcode `SHELL = /usr/bin/env bash`.
   - `ocamlfind`: findlib installs `topfind` into the compiler's standard library
     directory unless OCaml is "preinstalled" (the lock's `-no-topfind` condition), and
     the compiler is a read-only store path here. It goes to ocamlfind's own
@@ -130,25 +126,38 @@ rebuilds that package and its reverse dependencies only; the `.pkg` files are re
 `builtins.readFile`, so they are not store inputs at all, and an edit that leaves a
 derivation's build script unchanged leaves its hash unchanged.
 
+## Re-solving the lock
+
+`nix run .#update-dune-lock` rewrites the `#rev` of each repository URL in
+`dune-workspace.pkg` to what `flake.lock` has for the `oxcaml-opam` and `opam-repository`
+inputs (the list and the URLs come from `opamRepos` in `flake.nix`), deletes
+`dune-pkg.lock/` and runs `dune pkg lock --workspace dune-workspace.pkg dune-pkg.lock` with
+the dune the lock builds. It needs the network (dune clones both repositories into
+`~/.cache/dune`) and takes about 30 s. The solve is deterministic: running it on the
+committed tree leaves no diff, which is what CI checks (after the build, which provides
+the dune). So the sequence after `nix flake update` or a change to `depends` is: run it,
+build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
+
 ## Verified (x86_64-linux, 2026-12-20)
 
-- All 216 locked packages and the bundle build: `nix build .#dune-lock-deps .#dune-lock`.
-  The compiler takes about 10 minutes from source on this machine; it is not in the
-  binary cache.
-- `nix build .#dune-lock` runs the same phases as `.#default`: release build, `dune
-  runtest test`, the dev-profile `dune build @check`, then `node --check` and
-  `tests/smoke/bundle.cjs` on the installed bundle. All pass.
-- Against the opam-nix bundle: `index.html` and `favicon.ico` are identical; `main.bc.js`
-  is 2,133,666 bytes vs 2,133,503 (+163). Not byte-identical, as expected: 20 packages
-  resolve to different versions (e.g. gen_js_api/ojs 1.1.7+ox vs 1.1.2+ox, the `+ox1`
-  revisions of zarith/re/angstrom/faraday; see dune-package-management.md).
-  `THIRD_PARTY_NOTICES.txt` has 87 licence sections vs 90 (a smaller closure).
+- All 216 locked packages and the bundle build: `nix build .#deps .#default`. The
+  compiler takes about 10 minutes from source on this machine.
+- `nix build .#default` runs: release build, `dune runtest test`, the dev-profile `dune
+  build @check`, then `node --check` and `tests/smoke/bundle.cjs` on the installed
+  bundle; `nix flake check` adds the hermetic browser suites (`e2e`). All pass.
+- Against the bundle the earlier opam-nix toolchain produced (same source tree):
+  `index.html` and `favicon.ico` identical; `main.bc.js` 2,133,666 bytes vs 2,133,503
+  (+163). Not byte-identical, as expected: 20 packages resolve to different versions (e.g.
+  gen_js_api/ojs 1.1.7+ox vs 1.1.2+ox, the `+ox1` revisions of zarith/re/angstrom/faraday;
+  see dune-package-management.md). `THIRD_PARTY_NOTICES.txt` has 87 licence sections vs
+  90 (a smaller closure).
+- `nix run .#update-dune-lock` on the committed tree: no diff.
 - Incrementality: adding `(run true)` to `dune-pkg.lock/stringext.1.6.0.pkg` makes `nix
-  build --dry-run .#dune-lock-deps .#dune-lock` list 19 derivations: `stringext`, its 15
+  build --dry-run .#deps .#default` list 19 derivations: `stringext`, its 15
   transitive reverse dependencies in the lock (uri, uri-sexp, uri_parsing, virtual_dom,
   incr_dom, async_js, ppx_css, ppx_html, toplayer, bonsai, bonsai_concrete, bonsai_test,
   bonsai_web, bonsai_web_components, bonsai_web_test), the app, and the two aggregates
-  (`dune-lock-deps`, the app's closure-info). The other 200 packages, the compiler
+  (`deps`, the app's closure-info). The other 200 packages, the compiler
   among them, stay cached. The 16 match the reverse-dependency closure computed from
   the lock's `depends` exactly.
 
@@ -168,6 +177,6 @@ derivation's build script unchanged leaves its hash unchanged.
 - The shared build helpers (`lib.sh`, `setup-hook.sh`) and the generated build-script
   preamble are inputs of every package: editing them rebuilds all 216, the compiler
   included.
-- Not wired into `checks` or CI: building the compiler from source takes long and the
-  binary cache only has the opam-nix derivations. Add `dune-lock` to `checks` once the
-  cache has been primed, if the second toolchain should be guarded.
+- A change to a shared helper, or to the compiler's lock file, means a cold compiler
+  build (about 10 minutes) before the binary cache has the new derivations; CI's first
+  run after such a change pays it once.

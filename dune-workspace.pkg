@@ -2,17 +2,18 @@
 
 ; Dune package management, kept OUT of the default workspace on purpose: a `dune.lock/`
 ; next to a `dune-workspace` makes every plain `dune build` (an opam switch, `nix
-; develop`, the opam-nix build in flake.nix) fetch and build the compiler and all 200+
+; develop`, the Nix build in flake.nix) fetch and build the compiler and all 200+
 ; packages itself. So the workspace lives in this file and the lock dir at a non-default
 ; path, and only commands that name the file see them:
 ;
-;   dune pkg lock --workspace dune-workspace.pkg    # re-solve -> dune-pkg.lock/
+;   nix run .#update-dune-lock                                    # re-solve -> dune-pkg.lock/
+;   dune pkg lock --workspace dune-workspace.pkg dune-pkg.lock    # the same, by hand
 ;   dune build --workspace dune-workspace.pkg       # build with dune's own package manager
 ;
 ; nix/dune-lock/ reads dune-pkg.lock/ and builds each locked package as a Nix derivation
 ; (see docs/dune-lock-nix.md). The repositories are the same, in the same priority order,
-; as `opamRepos` in flake.nix, pinned to the revs flake.lock records for them (keep them
-; in sync: package-defs.lock lists the same revs). The oxcaml repository is an overlay,
+; as `opamRepos` in flake.nix, pinned to the revs flake.lock records for them (the build
+; checks that they match; `nix run .#update-dune-lock` rewrites them). The oxcaml repository is an overlay,
 ; not a full fork: leaf packages (angstrom, uri, uucp, ...) come from upstream.
 
 (pkg enabled)

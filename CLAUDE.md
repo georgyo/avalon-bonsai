@@ -49,11 +49,16 @@ this tree). The dev shell has the compiler, dune, js_of_ocaml, every library the
 files reference, and Node, but intentionally no ocamlformat/ocaml-lsp — use an opam switch
 for those.
 
-Hermetic Nix build: `nix build .#default`. opam-nix is the `georgyo/opam-nix` fork (branch
-`dev`). After bumping the opam repo flake inputs,
-re-materialize the opam resolution with `nix run .#update-package-defs` (CI fails on
-drift otherwise — it re-derives `package-defs.lock` from `flake.lock` and diffs). The
-maintenance commands are flake apps, not scripts in the tree: `nix flake show` lists them.
+Hermetic Nix build: `nix build .#default`. The toolchain comes from dune's lock:
+`dune-workspace.pkg` + `dune-pkg.lock/` (solved by `dune pkg lock`), which `nix/dune-lock/`
+turns into one derivation per package (docs/dune-lock-nix.md). After `nix flake update`
+(the `oxcaml-opam`/`opam-repository` inputs) or a change to `depends` in `dune-project`,
+re-solve with `nix run .#update-dune-lock` and commit the result; CI runs the same and
+fails on drift, and the build refuses to evaluate if the lock's repository revs differ
+from flake.lock's. The lock deliberately does not live at dune's default `dune.lock/`:
+there, every plain `dune build` would switch to dune's package manager and try to fetch
+and build the compiler (fatal in the Nix sandbox). The maintenance commands are flake
+apps, not scripts in the tree: `nix flake show` lists them.
 
 E2E tests (Playwright, see `tests/e2e/README.md`; they need the release bundle):
 `play.cjs` hits the live production backend and creates real lobbies/games;

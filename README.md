@@ -73,8 +73,8 @@ preview libraries), from either of:
   not dependencies of `bonsai_web` and must be named. Everything else the dune files
   reference (core, bonsai, virtual_dom, js_of_ocaml, js_of_ocaml-ppx, ppx_jane, ppx_css,
   ppx_inline_test, dune) comes in transitively. `ocamlformat` is only needed for
-  `dune fmt`. The full list, with the versions CI resolves, is the `query` in `flake.nix`
-  and `package-defs.json`; a switch follows the head of the oxcaml repository instead.
+  `dune fmt`. The full list is `depends` in `dune-project`, and the versions CI builds are
+  in `dune-pkg.lock/`; a switch follows the head of the oxcaml repository instead.
 
 ## Build
 
@@ -98,17 +98,24 @@ the Firebase SDK is vendored (`extjs/firebase/vendor/firebase-shim.js`, an ES5 b
 ## Building with Nix
 
 The flake builds the whole toolchain (OxCaml compiler + Jane Street packages) hermetically
-via opam-nix:
+from dune's lock of this project's dependencies, one Nix derivation per locked package:
 
 ```
 nix build .#default   # hermetic client-bundle build; output in result/
 nix develop           # dev shell with the toolchain
+nix build .#deps      # every locked package, one tree of symlinks (primes a cache)
+nix build .#dune-lock-pkgs.zarith   # a single package
 ```
 
-A second, independent toolchain builds the same bundle from dune's own lock file
-(`dune-pkg.lock/`, one Nix derivation per locked package, the compiler included):
-`nix build .#dune-lock`, or `nix develop .#dune-lock`. It is not what CI deploys; see
-[docs/dune-lock-nix.md](docs/dune-lock-nix.md).
+`dune pkg lock` solves `depends` in `dune-project` against the OxCaml and upstream opam
+repositories named in `dune-workspace.pkg`, and writes `dune-pkg.lock/` (one
+`<name>.<version>.pkg` file per package, 216 of them, plus the patches they carry).
+`nix/dune-lock/` reads that directory in pure Nix and turns each package into a
+derivation that installs into its own prefix, the compiler included; the app is then
+built against them with a plain `dune build`. How that works and what it does not cover
+is in [docs/dune-lock-nix.md](docs/dune-lock-nix.md); the status of dune's package
+management for this project in
+[docs/dune-package-management.md](docs/dune-package-management.md).
 
 Besides `index.html` and `main.bc.js`, the Nix output contains `THIRD_PARTY_NOTICES.txt`:
 the licence notices of the third-party code inside `main.bc.js` (the vendored JS bundles,
@@ -119,43 +126,35 @@ The flake's `nixConfig` adds the binary cache CI pushes to (`https://cache.fu.io
 side of the `niks3.fu.io` server named in the workflow). Nix asks before using a flake's
 substituters and only honours them for a trusted user; accepting lets `nix build` and
 `nix develop` download the prebuilt OxCaml toolchain instead of compiling the compiler and
-the Jane Street packages from source, which is a very slow first build.
+the Jane Street packages from source, which is a slow first build (the compiler alone is
+about ten minutes on a fast machine).
 
-The opam solver's resolution is materialized into the committed `package-defs.json`. After
-bumping the opam repo flake inputs, regenerate it (this re-runs the solver and re-pins the
-git sources of the result):
+The two opam repositories are also flake inputs (`oxcaml-opam`, `opam-repository`), pinned
+in `flake.lock` to the same revs `dune-workspace.pkg` names; the build refuses to evaluate
+if they drift apart. After `nix flake update`, or after editing `depends` in
+`dune-project`, re-solve the lock:
 
 ```
-nix run .#update-package-defs
+nix run .#update-dune-lock
 ```
 
-That also refreshes `package-defs.lock`, which records the opam repo revs the resolution
-was generated against; CI fails if `flake.lock` moved them without a re-materialization.
+That rewrites the repository revs in `dune-workspace.pkg` from `flake.lock` and re-runs
+`dune pkg lock` with the locked dune (it clones both repositories into `~/.cache/dune`;
+about 30 s). CI runs the same command and fails on any diff.
 
 CI (`.github/workflows/nix.yml`) builds the flake with upstream Nix, after fast drift
 checks (the vendored Firebase and Temporal shims with their `vendor/*-shim.LICENSES.txt`
-notices, the Firebase shim's `npm run check`, `package-defs.lock`) and a `nix fmt` no-op
-check. The build itself runs the unit tests, a dev-profile type-check and the bundle smoke
-test. Rebuilding a shim and what to commit afterwards is described in
-`extjs/firebase/shim/README.md`; the Temporal shim follows the same steps.
+notices, the Firebase shim's `npm run check`) and a `nix fmt` no-op check; the lock check
+above runs after the build, which provides the dune it needs. The build itself runs the
+unit tests, a dev-profile type-check and the bundle smoke test. Rebuilding a shim and what
+to commit afterwards is described in `extjs/firebase/shim/README.md`; the Temporal shim
+follows the same steps.
 
 Notes on the flake:
 
-- opam-nix is the `georgyo/opam-nix` fork (branch `dev`, pinned by rev in `flake.lock`).
-  It adds what this build needs over upstream: batched opam2json conversion (a much
-  faster re-materialization), a `resolveArgs.solver-timeout` knob, and the
-  `opam-nix-pin-git-refs` script, which pins any git source naming a
-  branch instead of a commit — pure evaluation cannot fetch those. Nothing needs it today,
-  so it runs as a guard: an opam repo bump that reintroduces such a source is caught by
-  CI's `--check` rather than breaking the build. It also records which repositories a
-  resolution was materialized against, but that check is disabled: opam-nix compares
-  store paths, and Determinate Nix and upstream Nix produce different ones for identical
-  content. (That broke CI when it still installed Determinate Nix. CI installs upstream
-  Nix now, but anyone evaluating with Determinate Nix would still trip the check.) So
-  `package-defs.lock` remains the staleness guard.
 - The nix devShell intentionally does **not** include `ocamlformat` or `ocaml-lsp`: they
-  would require re-materializing the resolution with OxCaml-patched versions. Use the
-  opam switch for those tools.
+  are not among the project's dependencies, and adding them to `depends` would pull their
+  OxCaml-patched versions into every build. Use the opam switch for those tools.
 - `aarch64-linux` is declared in the flake but not built in CI: the workflow only has an
   x86_64 runner, so nothing verifies that system or populates the binary cache for it.
   Add an arm runner job to `.github/workflows/nix.yml` if needed.
