@@ -41,9 +41,10 @@ trap 'rm -rf "$work"' EXIT
 # One line per licence file of every OCaml package in the closure:
 #   <sha256 of the file> TAB <package-version, plus the file name if it is unusual> TAB <path>
 while IFS= read -r path; do
-  # An OCaml package: nix/dune-lock installs libraries straight under lib/<package>,
-  # with findlib's META; the compiler's own tree is lib/ocaml.
-  if [ ! -d "$path/lib/ocaml" ]; then
+  # An OCaml package: the `doc` output of a package nix/dune-lock built carries this
+  # marker; a single-output one has its libraries under lib/<package> (findlib's META),
+  # or lib/ocaml for the compiler.
+  if [ ! -f "$path/nix-support/dune-lock-package" ] && [ ! -d "$path/lib/ocaml" ]; then
     metas=("$path"/lib/*/META)
     [ -f "${metas[0]}" ] || continue
   fi

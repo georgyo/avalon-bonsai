@@ -27,10 +27,10 @@
     drv:
     drv.overrideAttrs (old: {
       preInstall = (old.preInstall or "") + ''
-        sed -i "s|^OCAML_CORE_STDLIB=.*|OCAML_CORE_STDLIB=$out/lib/toplevel|" Makefile.config
+        sed -i "s|^OCAML_CORE_STDLIB=.*|OCAML_CORE_STDLIB=''${!outputDev}/lib/toplevel|" Makefile.config
       '';
       postInstall = (old.postInstall or "") + ''
-        dl_env_line += OCAMLTOP_INCLUDE_PATH "$out/lib/toplevel"
+        dl_env_line += OCAMLTOP_INCLUDE_PATH "''${!outputDev}/lib/toplevel"
       '';
     });
 }

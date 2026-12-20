@@ -56,15 +56,18 @@ dl_env_line() {
       echo "dune-lock: exported_env: unknown operator $1" >&2
       return 1
       ;;
-  esac >> "$out/nix-support/dune-lock-env.sh"
+  esac >> "${!outputDev}/nix-support/dune-lock-env.sh"
 }
 
-# dl_install_file FILE — process an opam `<pkg>.install` file into $out, the way dune
-# and opam do after the build. doc: files go under share/doc/<pkg>, where
-# extjs/third-party-notices.sh collects licence files from (opam's own default would be
-# <prefix>/doc/<pkg>).
+# dl_install_file FILE — process an opam `<pkg>.install` file the way dune and opam do
+# after the build, into the package's outputs: lib:, stublibs: and toplevel: to dev,
+# man: to man, doc: to doc (share/doc/<pkg>, where extjs/third-party-notices.sh collects
+# licence files from; opam's own default would be <prefix>/doc/<pkg>), the rest (bin:,
+# share:, etc:) to out.
 dl_install_file() {
-  local name
+  local name dev=${!outputDev} man=${!outputMan} doc=${!outputDoc}
   name=$(basename "$1" .install)
-  opam-installer --prefix="$out" --libdir="$out/lib" --docdir="$out/share/doc" --name="$name" "$1"
+  opam-installer --prefix="$out" --libdir="$dev/lib" --stubsdir="$dev/lib/stublibs" \
+    --topdir="$dev/lib/toplevel" --mandir="$man/share/man" --docdir="$doc/share/doc" \
+    --name="$name" "$1"
 }

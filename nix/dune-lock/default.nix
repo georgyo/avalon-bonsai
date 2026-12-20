@@ -274,27 +274,46 @@ let
     undefined = true;
   };
 
-  # The directories of a package installed at prefix `p` (a bash expression). As in
-  # opam, the global variables (`%{lib}`) name the prefix's directories, while the
-  # package-scoped ones (`%{pkg:X:lib}`, `%{pkg-self:share}`) add the package's own
+  # The directories of an installed package, spread over its outputs the way nixpkgs
+  # lays OCaml packages out (`buildDunePackage`: `out`, `dev`, `man`, `doc`): libraries
+  # (lib/, with stublibs and the toplevel) in `dev`, binaries, etc and share in `out`,
+  # man pages in `man`, documentation in `doc`. `outs` gives the four roots as bash
+  # expressions: `$out`, `${!outputDev}`, … for the package being built (stdenv's
+  # multiple-outputs hook sets `outputDev` to `dev`, or to `out` for a package in
+  # `singleOutput`), or store paths for a dependency.
+  #
+  # As in opam, the global variables (`%{lib}`) name the directories themselves, while
+  # the package-scoped ones (`%{pkg:X:lib}`, `%{pkg-self:share}`) add the package's own
   # subdirectory for lib, share, doc and etc (`pkg` is its name, or null for global).
-  prefixVar = p: var: prefixVarOf null p var;
+  selfOuts = {
+    out = "$out";
+    dev = "\${!outputDev}";
+    man = "\${!outputMan}";
+    doc = "\${!outputDoc}";
+  };
+  depOuts = d: {
+    out = "${d}";
+    dev = "${lib.getDev d}";
+    man = "${lib.getOutput "man" d}";
+    doc = "${lib.getOutput "doc" d}";
+  };
+  prefixVar = outs: var: prefixVarOf null outs var;
   prefixVarOf =
-    pkg: p: var:
+    pkg: outs: var:
     let
-      sub = d: if pkg == null then "${p}/${d}" else "${p}/${d}/${pkg}";
+      sub = root: d: if pkg == null then "${root}/${d}" else "${root}/${d}/${pkg}";
     in
     {
-      prefix = p;
-      lib = sub "lib";
-      bin = "${p}/bin";
-      sbin = "${p}/sbin";
-      share = sub "share";
-      doc = if pkg == null then "${p}/doc" else "${p}/share/doc/${pkg}";
-      etc = sub "etc";
-      man = "${p}/man";
-      toplevel = "${p}/lib/toplevel";
-      stublibs = "${p}/lib/stublibs";
+      prefix = outs.out;
+      lib = sub outs.dev "lib";
+      bin = "${outs.out}/bin";
+      sbin = "${outs.out}/sbin";
+      share = sub outs.out "share";
+      doc = if pkg == null then "${outs.doc}/share/doc" else "${outs.doc}/share/doc/${pkg}";
+      etc = sub outs.out "etc";
+      man = "${outs.man}/share/man";
+      toplevel = "${outs.dev}/lib/toplevel";
+      stublibs = "${outs.dev}/lib/stublibs";
     }
     .${var} or null;
 
@@ -317,11 +336,11 @@ let
           static "enable"
         else if var == "build" then
           bash "$dl_build"
-        else if prefixVarOf ctx.name "$out" var != null then
-          bash (prefixVarOf ctx.name "$out" var)
+        else if prefixVarOf ctx.name selfOuts var != null then
+          bash (prefixVarOf ctx.name selfOuts var)
         else
           # The package's own `.config` variable (exported_env's `%{_:stubsdir}%`).
-          bash ''$(dl_var "$out" ${ctx.name} ${var})'';
+          bash ''$(dl_var "${selfOuts.dev}" ${ctx.name} ${var})'';
       pkgVar =
         p: var:
         if p == ctx.name then
@@ -340,10 +359,10 @@ let
             static "enable"
           else if var == "dev" || var == "pinned" then
             static "false"
-          else if prefixVarOf p "${d}" var != null then
-            static (prefixVarOf p "${d}" var)
+          else if prefixVarOf p (depOuts d) var != null then
+            static (prefixVarOf p (depOuts d) var)
           else
-            bash ''$(dl_var "${d}" ${p} ${var})''
+            bash ''$(dl_var "${lib.getDev d}" ${p} ${var})''
         else if var == "installed" then
           static "false"
         else if var == "enable" then
@@ -365,8 +384,8 @@ let
           undefined
         else if name == "dev" || name == "with-test" || name == "with-doc" || name == "with-dev-setup" then
           static "false"
-        else if prefixVar "$out" name != null then
-          bash (prefixVar "$out" name)
+        else if prefixVar selfOuts name != null then
+          bash (prefixVar selfOuts name)
         else
           throw "dune-lock: ${ctx.name}: unknown variable %{${name}}"
       )
@@ -698,6 +717,25 @@ let
   # ---------------------------------------------------------------------------
   # Derivations
 
+  # Packages kept in one output. Everything else gets out/dev/man/doc; a package whose
+  # files would have to refer to each other across outputs in both directions (Nix
+  # rejects such cycles), or whose build bakes a single prefix into what it installs,
+  # goes here, with its reason.
+  singleOutput = {
+    # `./configure --prefix=%{prefix}` is compiled into ocamlc/ocamlopt and ocamlfind's
+    # findlib.conf alike: the standard library (lib/ocaml) has to sit beside bin/.
+    oxcaml-compiler = true;
+    # Split, Nix finds a reference cycle between its outputs: the ocamlfind binary has
+    # the path of findlib.conf (lib/) compiled in, and what findlib installs under lib/
+    # (findlib.conf, topfind, its Makefile.config) names the install prefix with
+    # bin/ocamlfind in it.
+    ocamlfind = true;
+    # The same cycle: the ocamlbuild binary has its library directory compiled in, and
+    # the installed lib/ocamlbuild/ocamlbuild_config.ml and Makefile.config record the
+    # bin directory.
+    ocamlbuild = true;
+  };
+
   mkPackage =
     info:
     let
@@ -755,6 +793,17 @@ let
         ''
       ) (if extraSources == null then [ ] else extraSources);
 
+      outputs =
+        if singleOutput ? ${name} then
+          [ "out" ]
+        else
+          [
+            "out"
+            "dev"
+            "man"
+            "doc"
+          ];
+
       nativeBuildInputs = [
         pkgs.opam-installer
       ]
@@ -780,9 +829,9 @@ let
         source ${./lib.sh}
         export HOME="$TMPDIR"
         export DUNE_CACHE=disabled
-        export OCAMLFIND_DESTDIR="$out/lib"
+        export OCAMLFIND_DESTDIR="''${!outputDev}/lib"
         export OCAMLFIND_LDCONF=ignore
-        mkdir -p "$out/lib" "$out/bin"
+        mkdir -p "''${!outputDev}/lib" "$out/bin"
         dl_build="$PWD"
         # Scripts in the sources (dune rule actions, configure helpers) start with
         # `#!/usr/bin/env …` or `#!/bin/bash`, neither of which exists in the sandbox.
@@ -799,11 +848,16 @@ let
           dl_install_file ${lib.escapeShellArg name}.install
         fi
         if [ -f ${lib.escapeShellArg name}.config ]; then
-          install -Dm644 ${lib.escapeShellArg name}.config "$out/nix-support/dune-lock/${name}.config"
+          install -Dm644 ${lib.escapeShellArg name}.config "''${!outputDev}/nix-support/dune-lock/${name}.config"
         fi
-        mkdir -p "$out/nix-support"
+        mkdir -p "''${!outputDev}/nix-support"
         ${envLines}
-        rmdir --ignore-fail-on-non-empty "$out/bin" "$out/lib"
+        # extjs/third-party-notices.sh recognises an OCaml package's doc output by this.
+        mkdir -p "''${!outputDoc}/nix-support"
+        echo ${lib.escapeShellArg name} > "''${!outputDoc}/nix-support/dune-lock-package"
+        rmdir --ignore-fail-on-non-empty "$out/bin" "''${!outputDev}/lib"
+        # Every output exists, even when nothing was installed into it.
+        mkdir -p "$out" "''${!outputDev}" "''${!outputMan}" "''${!outputDoc}"
         runHook postInstall
       '';
 
@@ -824,6 +878,12 @@ let
     pname = "dune";
     version = duneConfigurator.storeVersion;
     src = fetchSpec "dune: source" (head (field "source" duneConfigurator.forms));
+    outputs = [
+      "out"
+      "dev"
+      "man"
+      "doc"
+    ];
     propagatedBuildInputs = [ packages.ocaml ];
     setupHook = ./setup-hook.sh;
     dontConfigure = true;
@@ -837,7 +897,10 @@ let
     '';
     installPhase = ''
       runHook preInstall
-      ./_boot/dune.exe install --prefix "$out" --libdir "$out/lib" --mandir "$out/man" dune
+      ./_boot/dune.exe install --prefix "$out" --libdir "$dev/lib" --mandir "$man/share/man" \
+        --docdir "$doc/share/doc" dune
+      mkdir -p "$doc/nix-support"
+      echo dune > "$doc/nix-support/dune-lock-package"
       runHook postInstall
     '';
     passthru.duneLock = {
@@ -881,6 +944,7 @@ in
     platform
     compilerPackage
     projectDepends
+    singleOutput
     ;
 
   # What a build of the project needs on its PATH/OCAMLPATH: dune plus the direct
@@ -892,8 +956,46 @@ in
     n: packages.${n} or (throw "dune-lock: dune-project depends on ${n}, which is not in the lock")
   ) projectDepends;
 
-  # Every locked package in one buildable tree (nix build …#dune-lock-deps).
+  # Every package the project build transitively depends on, by following the lock's
+  # `depends`. The `doc` outputs are not propagated (only `out` is, as in nixpkgs), so
+  # whoever wants the closure's licence files has to walk this.
+  projectClosure =
+    let
+      walk =
+        seen: todo:
+        if todo == [ ] then
+          seen
+        else
+          let
+            n = head todo;
+            rest = tail todo;
+          in
+          if lib.elem n seen then
+            walk seen rest
+          else
+            walk (seen ++ [ n ]) (
+              rest
+              ++ (
+                let
+                  dn = packages.${n}.duneLock.depNames or null;
+                in
+                if dn == null then [ ] else dn
+              )
+            );
+    in
+    map (n: packages.${n}) (walk [ ] ([ "dune" ] ++ projectDepends));
+
+  # Every output of every locked package in one buildable tree (nix build …#deps):
+  # <name>/<output>.
   all = pkgs.linkFarm "dune-lock-deps" (
-    lib.mapAttrsToList (name: path: { inherit name path; }) packages
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: d:
+        map (o: {
+          name = "${name}/${o}";
+          path = d.${o};
+        }) (d.outputs or [ "out" ])
+      ) packages
+    )
   );
 }

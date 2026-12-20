@@ -82,9 +82,13 @@
         # ppxlib, …) ends up on OCAMLPATH.
         deps = duneLock.projectDeps;
 
-        # Every store path the build depends on, so that the install can collect the
-        # licence files those packages ship (see extjs/third-party-notices.sh).
-        licenseClosure = pkgs.closureInfo { rootPaths = deps; };
+        # Every output of every package the build depends on, so that the install can
+        # collect the licence files those packages ship (see extjs/third-party-notices.sh).
+        # Their `doc` outputs are not in the build closure (dev propagates out only), so
+        # this walks the lock's dependency graph rather than the store's references.
+        licenseClosure = pkgs.closureInfo {
+          rootPaths = lib.concatMap (d: map (o: d.${o}) (d.outputs or [ "out" ])) duneLock.projectClosure;
+        };
 
         avalon-bonsai = pkgs.stdenv.mkDerivation {
           pname = "avalon-bonsai";
