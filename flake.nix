@@ -124,6 +124,10 @@
             # Must stay `@check`: a bare `dune build` here would overwrite
             # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
             dune build @check
+            # The (package …) stanza in dune-project exists only for its `depends`; a bare
+            # `dune build` also builds its install file, which nothing above does, and
+            # which fails if the stanza loses its (allow_empty).
+            dune build avalon-bonsai.install
             runHook postCheck
           '';
 
