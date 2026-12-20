@@ -5,9 +5,9 @@
 # truth for everything else.
 { pkgs }:
 {
-  # Same two fixes as the opam-nix overlay in flake.nix: the OxCaml Makefiles hardcode
-  # `SHELL = /usr/bin/env bash` (no /usr/bin/env in the sandbox), and `make install`
-  # shells out to rsync (which conf-rsync's depext does bring; the sed is the real fix).
+  # The OxCaml Makefiles hardcode `SHELL = /usr/bin/env bash` (no /usr/bin/env in the
+  # sandbox), and `make install` shells out to rsync (which conf-rsync's depext does
+  # bring; the sed is the real fix).
   oxcaml-compiler =
     drv:
     drv.overrideAttrs (old: {

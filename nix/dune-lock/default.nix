@@ -786,7 +786,7 @@ let
         dl_build="$PWD"
         # Scripts in the sources (dune rule actions, configure helpers) start with
         # `#!/usr/bin/env …` or `#!/bin/bash`, neither of which exists in the sandbox.
-        # opam-nix does the same; it is repeated after each lock patch.
+        # Repeated after each lock patch, for scripts a patch adds.
         patchShebangs --build . > /dev/null
         ${if buildAction == null then "" else actionToBash ctx buildAction}
         runHook postBuild

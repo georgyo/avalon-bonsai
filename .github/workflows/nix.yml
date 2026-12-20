@@ -93,28 +93,15 @@ jobs:
         with:
           server-url: https://niks3.fu.io
 
-      - name: Verify package-defs.lock matches flake.lock (materialized resolution not stale)
-        # package-defs.json is the materialized opam resolution; package-defs.lock records
-        # the opam repo input revs it was generated against. If flake.lock moved those revs
-        # without a re-materialization (`nix run .#update-package-defs`), fail. This lives
-        # here rather than in drift-checks because it is a flake app now and needs Nix; it
-        # still runs before anything expensive is built.
-        run: |
-          nix run .#update-package-defs-lock
-          git diff --exit-code package-defs.lock
-
-      - name: Verify every git source in package-defs.json is pinned to a commit
-        # A git source without an explicit sha1 cannot be fetched in pure evaluation mode.
-        # --check names the offending package instead of leaving it to surface as an
-        # evaluation error from inside the build below. It does not touch the file.
-        run: nix run .#opam-nix-pin-git-refs -- --check package-defs.json
-
       - name: Check Nix formatting (nix fmt must be a no-op)
         run: |
           nix fmt
           git diff --exit-code
 
       - name: Build the flake (client bundle, unit tests, dev-profile check, bundle smoke test)
+        # The toolchain is built from dune-pkg.lock/ (nix/dune-lock, one derivation per
+        # locked package, the OxCaml compiler included) and comes from the binary cache
+        # once a run has pushed it.
         # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
         # `dune build @check`, so this builds, tests, and holds the JS layers to the
         # warnings-as-errors a plain `dune build` applies (the release build makes only
@@ -123,6 +110,22 @@ jobs:
         # Node (tests/smoke/bundle.cjs), so a bundle that does not parse, or whose embedded
         # shims did not survive js_of_ocaml, fails here and never reaches deploy-pages.
         run: nix build --print-build-logs .#default
+
+      - name: Verify dune-pkg.lock is up to date
+        # Re-solves the lock the way `nix run .#update-dune-lock` does (the repositories in
+        # dune-workspace.pkg pinned to flake.lock's revs, then `dune pkg lock` with the
+        # locked dune, which the build above just made or fetched) and fails on any diff:
+        # a `nix flake update` of the opam repo inputs, or an edit to `depends` in
+        # dune-project, without a re-lock. Needs the network, for dune's clone of the two
+        # repositories.
+        run: |
+          nix run .#update-dune-lock
+          # Modified or deleted files, and (porcelain) files the re-solve added.
+          git diff --exit-code dune-workspace.pkg dune-pkg.lock
+          if [ -n "$(git status --porcelain dune-pkg.lock)" ]; then
+            git status --short dune-pkg.lock
+            exit 1
+          fi
 
       - name: Stage the client bundle
         # Recursive, like the flake's installPhase (`cp -r web/. $out/`): a plain
