@@ -50,6 +50,7 @@ while IFS= read -r path; do
   fi
   name=${path##*/}
   name=${name#*-} # drop the store hash
+  name=${name%-doc} # a split package's licences are in its doc output
   for file in "$path"/share/doc/*/LICEN[CS]E* "$path"/share/doc/*/COPYING* "$path"/share/doc/*/NOTICE*; do
     [ -f "$file" ] || continue
     base=${file##*/}
