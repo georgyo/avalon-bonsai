@@ -381,6 +381,32 @@
           '';
         };
 
+        # The second toolchain: the same dependencies, resolved by `dune pkg lock` into
+        # dune-pkg.lock/ and built from that lock by nix/dune-lock, one derivation per
+        # package (the compiler included). It shares nothing with the opam-nix scope
+        # above; `nix build .#default` is unaffected. See docs/dune-lock-nix.md.
+        duneLock = import ./nix/dune-lock {
+          inherit pkgs lib system;
+          lockDir = ./dune-pkg.lock;
+          duneProject = ./dune-project;
+          inherit opamRepos;
+          overrides = import ./nix/dune-lock/overrides.nix { inherit pkgs; };
+        };
+
+        # The client bundle built against the dune-lock toolchain: the same derivation
+        # as avalon-bonsai with its inputs swapped, so the two builds stay comparable.
+        avalon-bonsai-dune-lock =
+          let
+            closure = pkgs.closureInfo { rootPaths = duneLock.projectDeps; };
+          in
+          avalon-bonsai.overrideAttrs (_: {
+            pname = "avalon-bonsai-dune-lock";
+            buildInputs = duneLock.projectDeps;
+            postInstall = ''
+              bash extjs/third-party-notices.sh ${closure}/store-paths $out
+            '';
+          });
+
         # The scene harness (harness/): the real UI mounted on fabricated models, which
         # tests/e2e/fixture.cjs walks through. A test tool, never part of the deployed site.
         harness = pkgs.stdenv.mkDerivation {
@@ -448,6 +474,12 @@
           avalon-bonsai = avalon-bonsai;
           inherit harness;
 
+          # The dune-lock toolchain (nix/dune-lock, docs/dune-lock-nix.md): the bundle
+          # built against it, and every locked package in one tree. Single packages are
+          # under legacyPackages: `nix build .#dune-lock-pkgs.zarith`.
+          dune-lock = avalon-bonsai-dune-lock;
+          dune-lock-deps = duneLock.all;
+
           # A git source whose fragment is a branch rather than an explicit sha1 cannot be
           # fetched in pure evaluation mode, which would defeat materialization. This
           # script rewrites any such source in package-defs.json to the commit it resolves
@@ -493,9 +525,19 @@
           inherit e2e;
         };
 
-        devShells.default = pkgs.mkShell {
-          inputsFrom = [ avalon-bonsai ];
+        devShells = {
+          default = pkgs.mkShell {
+            inputsFrom = [ avalon-bonsai ];
+          };
+          # The same shell on the dune-lock toolchain.
+          dune-lock = pkgs.mkShell {
+            inputsFrom = [ avalon-bonsai-dune-lock ];
+          };
         };
+
+        # The dune-lock packages one by one (`nix build .#dune-lock-pkgs.<name>`), plus
+        # the dune they are built with.
+        legacyPackages.dune-lock-pkgs = duneLock.packages;
 
         formatter = pkgs.nixfmt-tree;
 

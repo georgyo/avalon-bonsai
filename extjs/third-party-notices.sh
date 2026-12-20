@@ -41,7 +41,12 @@ trap 'rm -rf "$work"' EXIT
 # One line per licence file of every OCaml package in the closure:
 #   <sha256 of the file> TAB <package-version, plus the file name if it is unusual> TAB <path>
 while IFS= read -r path; do
-  [ -d "$path/lib/ocaml" ] || continue
+  # An OCaml package: opam-nix installs under lib/ocaml/<version>/site-lib, the
+  # dune-lock build (nix/dune-lock) straight under lib/<package>, with findlib's META.
+  if [ ! -d "$path/lib/ocaml" ]; then
+    metas=("$path"/lib/*/META)
+    [ -f "${metas[0]}" ] || continue
+  fi
   name=${path##*/}
   name=${name#*-} # drop the store hash
   for file in "$path"/share/doc/*/LICEN[CS]E* "$path"/share/doc/*/COPYING* "$path"/share/doc/*/NOTICE*; do
