@@ -1,0 +1,33 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   abstract_algebra
+   async_rpc_kernel
+   base
+   bonsai_concrete
+   core
+   core_kernel
+   incr_map
+   incremental
+   ocaml-embed-file
+   ppx_here
+   ppx_jane
+   ppx_let
+   ppx_pattern_bind
+   ppxlib_jane
+   virtual_dom
+   dune
+   js_of_ocaml-ppx
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bonsai/archive/4fb0fab29b46c7e96fc4cd628e339475f961aae9.tar.gz)
+  (checksum
+   sha256=5bdc095f75b283a08b3ab006a00ad44a98abf2ae96f6580d5c203756f435d489)))

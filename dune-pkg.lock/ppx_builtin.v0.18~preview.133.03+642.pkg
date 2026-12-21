@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml ppxlib_jane dune ocaml-compiler-libs ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_builtin/archive/07e3874c90515a6686b4915cabdc55f7c3d27c7a.tar.gz)
+  (checksum
+   sha256=10c1e27d147b1cad4d18efa7c8091ce76f192a7b601f534be9d02e02ac5c61e6)))

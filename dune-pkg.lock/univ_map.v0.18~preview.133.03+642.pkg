@@ -1,0 +1,22 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   ppx_base
+   ppx_here
+   ppx_inline_test
+   ppx_sexp_message
+   ppx_sexp_value
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/univ_map/archive/c8e3f1b141f1fbaa5aaf80e70db63f4a080904b7.tar.gz)
+  (checksum
+   sha256=6c0e97b2cbe8bcbe1215583acbd968d59656a3e709fe8ebfd60fa9eafdbe650e)))

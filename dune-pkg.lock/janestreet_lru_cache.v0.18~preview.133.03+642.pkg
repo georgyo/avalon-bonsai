@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/janestreet_lru_cache/archive/42375d457f79cd4d65745c7a91dc3a5f32ad3097.tar.gz)
+  (checksum
+   sha256=102c4fb320de351dc642c4c5fec2d505fd4b78875ba72f7f736916a31275a679)))

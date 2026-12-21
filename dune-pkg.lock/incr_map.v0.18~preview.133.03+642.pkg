@@ -1,0 +1,26 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   abstract_algebra
+   bignum
+   core
+   incremental
+   legacy_diffable
+   ppx_diff
+   ppx_jane
+   ppx_pattern_bind
+   ppx_stable_witness
+   streamable
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/incr_map/archive/3735ae14020483468aea457381e7b22b25d27b39.tar.gz)
+  (checksum
+   sha256=e0f640b145f48ed6f940eaa6f68d381c188718d9abb0ae0b6df6f789848b9c8e)))

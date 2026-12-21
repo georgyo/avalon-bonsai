@@ -1,0 +1,23 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async_kernel
+   async_rpc_kernel
+   babel
+   core
+   core_kernel
+   ppx_diff
+   ppx_jane
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/polling_state_rpc/archive/0918932e24d15645fc42f4cb2d7adaeccba48ede.tar.gz)
+  (checksum
+   sha256=ecec7783048b53a8894cee958ff0aad7e8d69ef4575a34e3dfb594f701ffaaeb)))

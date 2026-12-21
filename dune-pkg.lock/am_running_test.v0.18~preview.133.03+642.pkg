@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/am_running_test/archive/2ebd88491772728a1f3015821946dc802fcc6988.tar.gz)
+  (checksum
+   sha256=7f1cd5bd52bf72644f5596fef06423c7f8ed9072a175b77586e66769d656174a)))

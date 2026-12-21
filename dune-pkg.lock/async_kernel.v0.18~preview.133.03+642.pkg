@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core core_kernel core_unix parsexp ppx_jane sexplib unique dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/async_kernel/archive/8c0c62a6440000206640609d133220ecf494238d.tar.gz)
+  (checksum
+   sha256=87293a9c06be28ba21f00324264755c37748c735220d5216ce6f32d400470e1f)))

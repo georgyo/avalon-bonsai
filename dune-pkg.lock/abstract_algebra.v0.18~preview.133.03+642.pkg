@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/abstract_algebra/archive/c4494f49e9c21b81aa1a85e020ccd74054d29b57.tar.gz)
+  (checksum
+   sha256=6c30ff2304165631c93774f797d24be9c7e9446d455ed03dde3dabb6d3f6d323)))

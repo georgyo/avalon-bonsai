@@ -1,0 +1,53 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_how_js
+   async_durable
+   async_js
+   async_kernel
+   async_rpc_kernel
+   babel
+   base
+   bonsai
+   bonsai_concrete
+   bonsai_test
+   bonsai_web
+   core
+   expect_test_helpers_base
+   expect_test_helpers_core
+   expectable
+   incr_map
+   incremental
+   legacy_diffable
+   ocaml-embed-file
+   patdiff
+   polling_state_rpc
+   ppx_css
+   ppx_diff
+   ppx_expect
+   ppx_html
+   ppx_jane
+   ppx_pattern_bind
+   streamable
+   textutils
+   toplayer
+   versioned_polling_state_rpc
+   virtual_dom
+   dune
+   js_of_ocaml
+   js_of_ocaml-ppx
+   lambdasoup
+   re
+   uri)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bonsai_web_test/archive/14891b6e211fcc31df6919b0b6f584930f4c2f2c.tar.gz)
+  (checksum
+   sha256=1eb5484dfff09ed8dec0ac3e9f843d3f823d9e7611442e0ac9a8bad477cee0e1)))

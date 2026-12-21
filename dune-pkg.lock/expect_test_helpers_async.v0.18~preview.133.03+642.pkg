@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml async core core_unix expect_test_helpers_core ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/expect_test_helpers_async/archive/8182d50e5e43eb65ba824c30803b24a510894d92.tar.gz)
+  (checksum
+   sha256=d9a82b4995fa7c0f861d03567515ca59d8b7f508989fd2f1e32c8b8de65e63ac)))

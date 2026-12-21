@@ -1,0 +1,34 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_how_js
+   async
+   async_kernel
+   base
+   browser
+   core
+   core_kernel
+   css_values
+   ppx_jane
+   sexplib
+   stdio
+   base64
+   dune
+   gen_js_api
+   js_of_ocaml
+   js_of_ocaml-ppx
+   lambdasoup
+   tyxml
+   uri)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/virtual_dom/archive/b9e97ccc3f6d2031f30190417dd64afbaab100a0.tar.gz)
+  (checksum
+   sha256=d42147064d5d304de2bee9c395ff0ab9a2f37b31fa93347f26650735b42db9db)))

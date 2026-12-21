@@ -1,0 +1,27 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   core
+   core_extended
+   core_kernel
+   core_unix
+   expect_test_helpers_base
+   patience_diff
+   ppx_jane
+   angstrom
+   dune
+   re
+   uucp)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/patdiff/archive/9dad06d6b10d21fb75f43ce962a5ae4fa4153d57.tar.gz)
+  (checksum
+   sha256=2af4b5e22e49adea2475a80263c48bb86e1e29f69131452149b1a4a08b3f20ef)))

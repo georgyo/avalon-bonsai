@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base portable ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/portable_intrusive_stack/archive/bc9fdd5bc988c95f0628499c40526cb867e32ef2.tar.gz)
+  (checksum
+   sha256=bfcaad1c270a49f1295bd91d08e1c1049a18d8497f163c9662c7f00bebe7c5d6)))

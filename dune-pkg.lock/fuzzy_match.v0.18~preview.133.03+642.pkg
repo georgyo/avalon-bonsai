@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/fuzzy_match/archive/40ca81294d6910d245ee640c5a4f780dd20038c2.tar.gz)
+  (checksum
+   sha256=69802766f8c6d2a687b5de0e304e101315f134ec00b8ea2c834a9b1d4c5ad9fd)))

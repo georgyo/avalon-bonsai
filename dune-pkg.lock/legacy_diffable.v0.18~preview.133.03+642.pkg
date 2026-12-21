@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core ppx_jane stored_reversed streamable dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/legacy_diffable/archive/e13041edb1596dd70178cf711e6ed2997e209ede.tar.gz)
+  (checksum
+   sha256=3e83c5a3120603b34c95d6fd9d7c871e6a1fddc1976233077851d0ffe2543f90)))

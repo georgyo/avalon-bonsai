@@ -1,0 +1,24 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   core
+   core_kernel
+   incr_map
+   incr_select
+   incremental
+   ppx_jane
+   time_now
+   virtual_dom
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bonsai_concrete/archive/6e9d3d1dca094bc0b34aa5861c088e6012aae3ee.tar.gz)
+  (checksum
+   sha256=7111ed417e08ecdd718263306230ff1bb8e51a9eda4438f37d1c7432ca5bd832)))

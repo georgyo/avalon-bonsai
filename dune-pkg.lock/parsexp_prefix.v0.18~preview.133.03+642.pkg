@@ -1,0 +1,26 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   parsexp
+   parsexp_symbolic_automaton
+   ppx_compare
+   ppx_enumerate
+   ppx_hash
+   ppx_js_style
+   ppx_sexp_conv
+   ppx_template
+   ppx_variants_conv
+   sexplib0
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/parsexp_prefix/archive/ee7b228eb605db138883f0145c1b79a14187f3bc.tar.gz)
+  (checksum
+   sha256=d254e73ab84a7f6783dc0dc8905ef64da9af99f65206da9ed409bffaa82ebf30)))

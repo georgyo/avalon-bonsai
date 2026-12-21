@@ -1,0 +1,48 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_test
+   base
+   base_bigstring
+   base_quickcheck
+   basement
+   bin_prot
+   capsule
+   fieldslib
+   jane-street-headers
+   jst-config
+   parsexp
+   portable
+   ppx_assert
+   ppx_base
+   ppx_diff
+   ppx_expect
+   ppx_hash
+   ppx_inline_test
+   ppx_jane
+   ppx_optcomp
+   ppx_sexp_conv
+   ppx_sexp_message
+   ppx_stable_witness
+   sexplib
+   small_numbers_shim
+   splittable_random
+   stdio
+   string_dict
+   time_now
+   typerep
+   univ_map
+   variantslib
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/core/archive/9918bf7fca27de89eb5fd2b7e03f12a126000caa.tar.gz)
+  (checksum
+   sha256=a880b2657382202a733272dbb540cd71a76d25e4f57f163c1b1e54a025b54b01)))

@@ -1,0 +1,55 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   am_running_how_js
+   async_kernel
+   base
+   bin_prot
+   bonsai
+   bonsai_concrete
+   bonsai_web
+   bonsai_web_test
+   browser
+   core
+   core_extended
+   core_kernel
+   expect_test_helpers_base
+   fuzzy_match
+   incr_map
+   ocaml-embed-file
+   ordinal_abbreviation
+   patdiff
+   ppx_bench
+   ppx_css
+   ppx_expect
+   ppx_html
+   ppx_jane
+   ppx_module_timer
+   ppx_pattern_bind
+   ppx_typed_fields
+   profunctor
+   record_builder
+   sexp_grammar
+   sexplib0
+   textutils
+   toplayer
+   uri_parsing
+   virtual_dom
+   dune
+   gen_js_api
+   js_of_ocaml
+   js_of_ocaml-ppx
+   re
+   uri)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bonsai_web_components/archive/64bc980972d6e5701f57dcf32f527a47cbbf60e9.tar.gz)
+  (checksum
+   sha256=463ce0729d847fc784b5aac61a9cd532b0be012198b453c37e1e62ab33d947c4)))

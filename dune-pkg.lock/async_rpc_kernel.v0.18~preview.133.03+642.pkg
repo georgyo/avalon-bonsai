@@ -1,0 +1,27 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async_kernel
+   bin_prot
+   core
+   core_extended
+   core_kernel
+   flexible_sexp
+   pipe_with_writer_error
+   ppx_jane
+   ppx_stable_witness
+   protocol_version_header
+   sexplib
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/async_rpc_kernel/archive/004d5288de2cbd2e6b3b137f7419423ecfbfa1aa.tar.gz)
+  (checksum
+   sha256=d0f9ea9cce6e0c4c414f633dccf9f9af8a760a55870a1872cfced5d75d89ef8d)))

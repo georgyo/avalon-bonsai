@@ -1,0 +1,35 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   async
+   async_kernel
+   base
+   base_quickcheck
+   core
+   expect_test_helpers_async
+   expect_test_helpers_base
+   nonempty_list_type
+   ppx_expect
+   ppx_helpers
+   ppx_here
+   ppx_inline_test
+   ppx_jane
+   ppx_sexp_conv
+   ppx_sexp_message
+   ppxlib_jane
+   stdio
+   dune
+   ocaml-compiler-libs
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_quick_test/archive/f351cc106a12f10097a1e41535eab127d28bc1f0.tar.gz)
+  (checksum
+   sha256=bfaaebe4bec64633bd2f978072e9b6066267f34bb2d39d2e279e7313adf43acf)))

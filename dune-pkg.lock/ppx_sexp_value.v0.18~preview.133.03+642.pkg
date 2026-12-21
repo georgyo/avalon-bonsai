@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml ppx_helpers ppx_here ppx_sexp_conv dune ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_sexp_value/archive/8cb1388f46a81fa0b769659867c0bb982a06e080.tar.gz)
+  (checksum
+   sha256=c45a519856ef280525e78c8d795065014fb618243eb7803609c06361365895b2)))

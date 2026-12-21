@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml basement parsexp sexplib0 dune num)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/sexplib/archive/e4dc4231b213fa71ab3034581a992a215a6899a4.tar.gz)
+  (checksum
+   sha256=ba1359935821e5aa1d0d9cfd54270804d030bbce61b20137e86732a39fd71c05)))

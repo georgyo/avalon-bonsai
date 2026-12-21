@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base sexplib0 dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/stdio/archive/79b9129e9bf8b4c66e955d8589e4d2feefcb3303.tar.gz)
+  (checksum
+   sha256=39893082f4104ba8416bedababb727616879c9dfe0093276625366453363bb82)))

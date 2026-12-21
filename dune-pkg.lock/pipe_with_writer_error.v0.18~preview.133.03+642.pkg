@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml async_kernel core ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/pipe_with_writer_error/archive/3011b34bf24ed0bd9bdd90459d0f7469d239601f.tar.gz)
+  (checksum
+   sha256=94c736c5c7b96857805eb48eb53695de8874e56a552d922fcd1a6747e879bd3a)))

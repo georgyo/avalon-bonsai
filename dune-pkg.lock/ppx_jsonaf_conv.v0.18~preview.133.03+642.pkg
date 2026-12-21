@@ -1,0 +1,23 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   basement
+   capitalization
+   jsonaf
+   ppx_helpers
+   ppx_template
+   ppxlib_jane
+   dune
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_jsonaf_conv/archive/35d70d33ff85d954674bc890e4025716988edcae.tar.gz)
+  (checksum
+   sha256=66cf0f7cb11e77ea7962e4e4d52d758898bb8bcedeab50c37470426f124e413d)))

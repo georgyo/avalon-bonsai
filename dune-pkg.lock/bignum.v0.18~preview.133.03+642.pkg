@@ -1,0 +1,24 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   core
+   ppx_jane
+   ppx_stable_witness
+   sexplib
+   typerep
+   zarith_stubs_js
+   dune
+   num
+   zarith)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/bignum/archive/4aeef43d3dba99a15d01b3cb275c58361c4d23d1.tar.gz)
+  (checksum
+   sha256=ef45b8a39b542880651b98501a3ac305b6bfd32e1073df698a76523d32b0f12e)))

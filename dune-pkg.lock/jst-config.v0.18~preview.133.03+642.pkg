@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base ppx_assert dune dune-configurator)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/jst-config/archive/71056c2cb4726c8489952b92bbf756bf805068d7.tar.gz)
+  (checksum
+   sha256=e0443e6aeb1d198265ed08cbe0f0ec2d878b481910fa9130076040483785429e)))

@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml basement dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ocaml_intrinsics_kernel/archive/0eec8a41158e7f1a8efe07cc95286e1ada1fb96d.tar.gz)
+  (checksum
+   sha256=f3630b286f099a7cc4ecc5e38e905838ac91cc8827f67231b14d94f790ad89fa)))

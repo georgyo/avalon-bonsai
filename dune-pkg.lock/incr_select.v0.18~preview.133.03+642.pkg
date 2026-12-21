@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml core incremental ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/incr_select/archive/d62c3a527fdf2fd6f9c534435af4412cc3213479.tar.gz)
+  (checksum
+   sha256=c6cd551a75d9ab4a10d6b715fdd4c5b062eb0004d585d319d2d2608aeb128c4e)))

@@ -1,0 +1,24 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   base_quickcheck
+   basement
+   capsule
+   ppx_compare
+   ppx_sexp_conv
+   ppx_shorthand
+   ppx_template
+   dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/portable/archive/ef057cde58d3a28525fcd92f956d2c834aeecc77.tar.gz)
+  (checksum
+   sha256=d4b8e3abf7b21d940f8af23c3c6c2c58f175c78b26a80254c113a954e97481ee)))

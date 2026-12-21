@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base core ppx_jane dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/patience_diff/archive/1132250684f2846501d3c38e4613085b50d02fe6.tar.gz)
+  (checksum
+   sha256=33fc73e92db506b2be3cc8f2c14ae3195f913146ed0bb9a7f967d2b66ae4d42e)))

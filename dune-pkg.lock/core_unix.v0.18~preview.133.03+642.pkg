@@ -1,0 +1,36 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base
+   basement
+   core
+   core_kernel
+   expect_test_helpers_core
+   jane-street-headers
+   jst-config
+   portable_intrusive_stack
+   ppx_builtin
+   ppx_diff
+   ppx_jane
+   ppx_optcomp
+   ppx_stable_witness
+   sexplib
+   base-threads
+   dune
+   spawn)))
+
+(depexts
+ ((linux-headers)
+  (= %{os_family} alpine)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/core_unix/archive/8bb84c35f20eff20ef897500a64aedd311486df1.tar.gz)
+  (checksum
+   sha256=02289ac411cb776bb8e377326efbd82d35f0c5b92b25590d8454749669d6f516)))

@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/small_numbers_shim/archive/633b35c01ae35e0bbd56a71cfe624daf145f34c4.tar.gz)
+  (checksum
+   sha256=ba384e1538f8a623044d652e483a8ec63c52a1f1220bf788b6581d0a59ea285b)))

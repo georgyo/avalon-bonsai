@@ -1,0 +1,23 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   base_internalhash_types
+   basement
+   ppx_compare
+   ppx_helpers
+   ppx_sexp_conv
+   ppxlib_jane
+   dune
+   ppxlib)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/ppx_hash/archive/62c3e802a5e04c76972d25492c2330762339f552.tar.gz)
+  (checksum
+   sha256=a9227f1d109b814f6ed88a489bf2e640a6bb5c76ec317c368067a5394081bd04)))

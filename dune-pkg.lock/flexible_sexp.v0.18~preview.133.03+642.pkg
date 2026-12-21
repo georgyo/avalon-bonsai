@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml basement core ppx_jane string_dict dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/flexible_sexp/archive/baceee0f8c1764bbae26f89c348f98d3f0193019.tar.gz)
+  (checksum
+   sha256=739937ee1940f3535e1df5d8be4bf44eaaa44273957fde56153bcba01a827212)))

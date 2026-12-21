@@ -1,0 +1,15 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml base core ppx_jane textutils dune)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/expectable/archive/36cafe381df2dcbf5142f82dd7939ba2873f9090.tar.gz)
+  (checksum
+   sha256=537346fe21ae29848aa84a686f7f8060701794146b2e26d3e9697a2d5282bc1b)))

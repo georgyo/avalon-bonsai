@@ -1,0 +1,27 @@
+(version v0.18~preview.133.03+642)
+
+(build
+ (all_platforms ((action (run dune build -p %{pkg-self:name} -j %{jobs})))))
+
+(depends
+ (all_platforms
+  (ocaml
+   capitalization
+   core
+   ppx_helpers
+   ppx_jane
+   ppx_typed_fields
+   ppxlib_jane
+   textutils
+   base64
+   dune
+   ppxlib
+   re
+   uri)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/uri_parsing/archive/70e48070fd1b4949a43ee49d9a3b98359911d8bb.tar.gz)
+  (checksum
+   sha256=02c983ea996e1fa4271b68c1a9d30d1a39b1358a99b5b06deea19558047fd34c)))

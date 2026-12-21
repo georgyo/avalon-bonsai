@@ -1,0 +1,21 @@
+(version v0.17.0+ox)
+
+(build
+ (all_platforms
+  ((action
+    (progn
+     (patch spawn+src+spawn.ml.patch)
+     (patch spawn+src+spawn.mli.patch)
+     (when %{pkg-self:dev} (run dune subst))
+     (run dune build -p %{pkg-self:name} -j %{jobs} @install))))))
+
+(depends
+ (all_platforms
+  (dune ocaml)))
+
+(source
+ (fetch
+  (url
+   https://github.com/janestreet/spawn/archive/085ea6d333be59451c5fde6b50d9e4e1264fbb9c.tar.gz)
+  (checksum
+   sha256=a3f008c9244a9574cf0fc4d1c7a46a650bd99a6aadf72c1dcbd09fd3c399fb86)))
