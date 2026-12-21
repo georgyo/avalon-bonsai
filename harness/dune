@@ -32,3 +32,13 @@
  (deps ../web/index.html)
  (action
   (copy %{deps} %{target})))
+
+; Installed by the harness's own package, into its share directory (share/<package>):
+; not share_root like the site in bin/dune, where the same two file names would clash
+; with the site's whenever both packages are built (a bare `dune build`). The Nix build
+; moves them to the root of its output.
+
+(install
+ (section share)
+ (package avalon-bonsai-harness)
+ (files main.bc.js index.html))

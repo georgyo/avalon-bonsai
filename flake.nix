@@ -67,8 +67,9 @@
         ];
 
         # Every locked package as a derivation, plus the dune they are built with
-        # (`duneLock.dune`) and the project's direct dependencies (`duneLock.projectDeps`,
-        # read from dune-project). See docs/dune-lock-nix.md.
+        # (`duneLock.dune`), the project's direct dependencies (`duneLock.projectDeps`,
+        # read from dune-project) and the builder of the project's own packages
+        # (`duneLock.buildDuneProject`). See docs/dune-lock-nix.md.
         duneLock = import ./nix/dune-lock {
           inherit pkgs lib system;
           lockDir = ./dune-pkg.lock;
@@ -76,11 +77,6 @@
           inherit opamRepos;
           overrides = import ./nix/dune-lock/overrides.nix { inherit pkgs; };
         };
-
-        # Direct build inputs: dune and the packages dune-project depends on. Each
-        # package propagates its dependencies, so the whole closure (bonsai, incremental,
-        # ppxlib, …) ends up on OCAMLPATH.
-        deps = duneLock.projectDeps;
 
         # Every output of every package the build depends on, so that the install can
         # collect the licence files those packages ship (see extjs/third-party-notices.sh).
@@ -90,78 +86,70 @@
           rootPaths = lib.concatMap (d: map (o: d.${o}) (d.outputs or [ "out" ])) duneLock.projectClosure;
         };
 
-        avalon-bonsai = pkgs.stdenv.mkDerivation {
+        # The three packages of dune-project, each built by buildDuneProject
+        # (nix/dune-lock/project.nix): `dune build -p`, `dune runtest -p` when doCheck,
+        # `dune install`, against dune and the project's locked dependencies. What a
+        # package installs is in its dune files (bin/dune, harness/dune, helloworld/dune);
+        # what is left here is what only applies to that package. The libraries, META and
+        # README dune installs with every package go to the dev and doc outputs, so `out`
+        # holds the package's own files and nothing else.
+
+        # The product is the static client bundle: main.bc.js plus web/'s index.html and
+        # favicon.ico, which bin/dune installs into dune's share_root section, here the
+        # root of $out (a new web/ asset must be added to the copy rule and the install
+        # stanza in bin/dune, or it is neither served by tests/e2e/serve.cjs nor shipped).
+        avalon-bonsai = duneLock.buildDuneProject {
           pname = "avalon-bonsai";
           version = "0.1.0";
           src = self;
-          buildInputs = deps;
+          duneInstallDirs.datadir = "$out";
 
-          buildPhase = ''
-            runHook preBuild
-            export HOME=$TMPDIR
-            export DUNE_CACHE=disabled
-            dune build --profile release bin/main.bc.js bin/index.html
-            # bin/dune links in js_of_ocaml's default direct style (no --effects), which
-            # compiles every effect primitive to a stub that raises this Failure at
-            # runtime. Whole-program dead-code elimination drops the stub's message from
-            # the release bundle unless some linked code can reach it, so its presence
-            # means a dependency started using OCaml effect handlers. Only valid on the
-            # release bundle (the dev bundle always carries the string), and it keys on
-            # a jsoo runtime message: if jsoo rewords it, this passes silently.
+          # bin/dune links in js_of_ocaml's default direct style (no --effects), which
+          # compiles every effect primitive to a stub that raises this Failure at
+          # runtime. Whole-program dead-code elimination drops the stub's message from the
+          # release bundle unless some linked code can reach it, so its presence means a
+          # dependency started using OCaml effect handlers. Only valid on the release
+          # bundle (`-p` builds in the release profile; the dev bundle always carries the
+          # string), and it keys on a jsoo runtime message: if jsoo rewords it, this passes
+          # silently.
+          postBuild = ''
             if grep -qF 'Effect handlers are not supported' _build/default/bin/main.bc.js; then
               echo 'main.bc.js can reach an OCaml effect handler, which the direct-style' >&2
               echo 'build does not support: add --effects cps to the jsoo flags in bin/dune.' >&2
               exit 1
             fi
-            runHook postBuild
           '';
 
+          # `dune runtest -p avalon-bonsai` runs the unit tests (test/, which enables inline
+          # tests in the release profile for that), then:
           doCheck = true;
-          checkPhase = ''
-            runHook preCheck
-            dune runtest test
-            # Dev-profile type-check of every library and executable. The release build
-            # above leaves ordinary warnings (non-exhaustive matches, …; the dune files
-            # make only 70 and the unused-code set fatal in every profile) non-fatal,
-            # while the plain `dune build` developers run makes them errors, so
-            # without this a warning can land on master and break everyone's dev build.
-            # Must stay `@check`: a bare `dune build` here would overwrite
-            # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
+          # Dev-profile type-check of every library and executable. The release build
+          # leaves ordinary warnings (non-exhaustive matches, …; the dune files make only
+          # 70 and the unused-code set fatal in every profile) non-fatal, while the plain
+          # `dune build` developers run makes them errors, so without this a warning can
+          # land on master and break everyone's dev build. Must stay `@check`: a bare
+          # `dune build`, or building avalon-bonsai.install, here would overwrite
+          # _build/default/bin/main.bc.js with the dev bundle that installPhase ships.
+          # (The install file itself is what the `-p` build above builds.)
+          postCheck = ''
             dune build @check
-            # The (package …) stanza in dune-project exists only for its `depends`; a bare
-            # `dune build` also builds its install file, which nothing above does, and
-            # which fails if the stanza loses its (allow_empty).
-            dune build avalon-bonsai.install
-            runHook postCheck
           '';
 
-          # The product is the static client bundle: the JS plus everything in web/
-          # (index.html and favicon.ico, which the rule in bin/dune also copies into
-          # _build/default/bin; a new web/ asset must be added to that rule too, or it
-          # ships on Pages but 404s under tests/e2e/serve.cjs).
-          installPhase = ''
-            runHook preInstall
-            # The dev-profile commands in checkPhase share _build with the release build.
-            # They do not rebuild the bundle today; refuse to ship it if that ever changes
+          postInstall = ''
+            # The dev-profile command in checkPhase shares _build with the release build.
+            # It does not rebuild the bundle today; refuse to ship it if that ever changes
             # (release is ~2 MB, dev is over 50 MB).
-            size=$(stat -c %s _build/default/bin/main.bc.js)
+            size=$(stat -c %s $out/main.bc.js)
             if [ "$size" -ge 10000000 ]; then
               echo "main.bc.js is $size bytes: that is not the release bundle" >&2
               exit 1
             fi
-            mkdir -p $out
-            cp _build/default/bin/main.bc.js $out/main.bc.js
-            cp -r web/. $out/
-            runHook postInstall
-          '';
-
-          # main.bc.js contains a lot of third-party code and none of its licence notices
-          # (js_of_ocaml strips comments). Ship them beside it: this writes
-          # $out/THIRD_PARTY_NOTICES.txt from the committed notices of the vendored JS
-          # bundles and every licence file the OCaml dependency closure installs, and
-          # prepends a one-line pointer to main.bc.js. It fails the build if a notice it
-          # expects is missing.
-          postInstall = ''
+            # main.bc.js contains a lot of third-party code and none of its licence
+            # notices (js_of_ocaml strips comments). Ship them beside it: this writes
+            # $out/THIRD_PARTY_NOTICES.txt from the committed notices of the vendored JS
+            # bundles and every licence file the OCaml dependency closure installs, and
+            # prepends a one-line pointer to main.bc.js. It fails the build if a notice it
+            # expects is missing.
             bash extjs/third-party-notices.sh ${licenseClosure}/store-paths $out
           '';
 
@@ -180,49 +168,35 @@
           '';
         };
 
-        # helloworld/: a native executable on Core, built and installed as
-        # bin/helloworld.exe. It shows the dune-lock toolchain links native code.
-        helloworld = pkgs.stdenv.mkDerivation {
+        # helloworld/: a native executable on Core, installed as bin/helloworld. It shows
+        # the dune-lock toolchain links native code. Checked by running the installed
+        # binary: `dune runtest -p helloworld` would run test/'s unit tests instead, which
+        # belong to no package and so are part of every `-p` build.
+        helloworld = duneLock.buildDuneProject {
           pname = "avalon-bonsai-helloworld";
-          inherit (avalon-bonsai) version src buildInputs;
-          buildPhase = ''
-            runHook preBuild
-            export HOME=$TMPDIR
-            export DUNE_CACHE=disabled
-            dune build --profile release helloworld/helloworld.exe
-            runHook postBuild
+          inherit (avalon-bonsai) version src;
+          duneProjectPackages = [ "helloworld" ];
+          doInstallCheck = true;
+          installCheckPhase = ''
+            runHook preInstallCheck
+            $out/bin/helloworld | grep -F 'Hello, world!'
+            runHook postInstallCheck
           '';
-          doCheck = true;
-          checkPhase = ''
-            runHook preCheck
-            ./_build/default/helloworld/helloworld.exe | grep -F 'Hello, world!'
-            runHook postCheck
-          '';
-          installPhase = ''
-            runHook preInstall
-            install -Dm755 _build/default/helloworld/helloworld.exe $out/bin/helloworld.exe
-            runHook postInstall
-          '';
-          meta.mainProgram = "helloworld.exe";
+          meta.mainProgram = "helloworld";
         };
 
         # The scene harness (harness/): the real UI mounted on fabricated models, which
         # tests/e2e/fixture.cjs walks through. A test tool, never part of the deployed site.
-        harness = pkgs.stdenv.mkDerivation {
+        # harness/dune installs main.bc.js and index.html into the package's own share
+        # directory: the site has share_root's main.bc.js and index.html, and two packages
+        # of one project cannot install the same path (a bare `dune build` fails). This
+        # lifts them to the root of $out, where the site has its own.
+        harness = duneLock.buildDuneProject {
           pname = "avalon-bonsai-harness";
-          inherit (avalon-bonsai) version src buildInputs;
-          buildPhase = ''
-            runHook preBuild
-            export HOME=$TMPDIR
-            export DUNE_CACHE=disabled
-            dune build --profile release harness/main.bc.js harness/index.html
-            runHook postBuild
-          '';
-          installPhase = ''
-            runHook preInstall
-            mkdir -p $out
-            cp _build/default/harness/main.bc.js _build/default/harness/index.html $out/
-            runHook postInstall
+          inherit (avalon-bonsai) version src;
+          postInstall = ''
+            mv $out/share/avalon-bonsai-harness/* $out/
+            rmdir $out/share/avalon-bonsai-harness $out/share
           '';
         };
 

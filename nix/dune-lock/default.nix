@@ -5,7 +5,8 @@
 # module reads that directory in pure Nix — no import-from-derivation — and turns every
 # package into an stdenv derivation that installs into its own prefix, with its
 # dependencies wired in through OCAMLPATH, PATH and CAML_LD_LIBRARY_PATH (see
-# setup-hook.sh). The compiler is one of these packages like any other.
+# setup-hook.sh). The compiler is one of these packages like any other. The project's own
+# packages are built against them by `buildDuneProject` (project.nix).
 #
 # Everything dune emits that this module does not understand is an evaluation error,
 # never a silent skip: unknown stanzas, actions, variables, source kinds, a `(choice …)`
@@ -21,7 +22,8 @@
   # interpolated individually, so that editing one package's patch rebuilds that package
   # and its dependents and not the whole closure.
   lockDir,
-  # The dune-project whose `(package … (depends …))` names the direct dependencies.
+  # The dune-project whose `(package …)` stanzas name the project's packages and, in their
+  # `(depends …)`, its direct dependencies.
   duneProject,
   # The opam repositories the lock was solved against, in the same order as
   # `(repositories (used …))` in lock.dune: `{ name; src; }` with `src` a flake input.
@@ -924,28 +926,33 @@ let
     };
 
   # ---------------------------------------------------------------------------
-  # The project's direct dependencies, from dune-project.
+  # The project's packages and direct dependencies, from dune-project.
 
+  # Every `(package …)` stanza, as its body.
+  projectPackageForms = map tail (
+    builtins.filter (f: isList f && f != [ ] && head f == "package") (sexp.parse (readFile duneProject))
+  );
+  projectPackages = map (p: head (field "name" p)) projectPackageForms;
+
+  # The union of the packages' `depends`, as `dune pkg lock` solves it, less the
+  # project's own packages (a package may depend on another one of the project).
   projectDepends =
     let
-      forms = sexp.parse (readFile duneProject);
-      pkg = field "package" forms;
-      deps = field "depends" pkg;
+      all = lib.concatMap (
+        p:
+        let
+          deps = field "depends" p;
+        in
+        if deps == null then [ ] else map (d: if isString d then d else head d) deps
+      ) projectPackageForms;
+      external = builtins.filter (d: !(lib.elem d projectPackages)) (lib.unique all);
     in
-    if pkg == null || deps == null then
-      throw "dune-lock: ${toString duneProject} has no (package … (depends …))"
+    if projectPackageForms == [ ] then
+      throw "dune-lock: ${toString duneProject} has no (package …) stanza"
+    else if external == [ ] then
+      throw "dune-lock: no (package …) in ${toString duneProject} has any (depends …)"
     else
-      map (d: if isString d then d else head d) deps;
-in
-{
-  inherit
-    packages
-    dune
-    platform
-    compilerPackage
-    projectDepends
-    singleOutput
-    ;
+      external;
 
   # What a build of the project needs on its PATH/OCAMLPATH: dune plus the direct
   # dependencies (their closures come along through propagation).
@@ -955,6 +962,25 @@ in
   ++ map (
     n: packages.${n} or (throw "dune-lock: dune-project depends on ${n}, which is not in the lock")
   ) projectDepends;
+in
+{
+  inherit
+    packages
+    dune
+    platform
+    compilerPackage
+    projectPackages
+    projectDepends
+    projectDeps
+    singleOutput
+    ;
+
+  # Build packages of the project with dune against these: `dune build -p`, `dune
+  # runtest -p`, `dune install`, like nixpkgs' buildDunePackage. See project.nix.
+  buildDuneProject = import ./project.nix {
+    inherit lib projectPackages projectDeps;
+    inherit (pkgs) stdenv;
+  };
 
   # Every package the project build transitively depends on, by following the lock's
   # `depends`. The `doc` outputs are not propagated (only `out` is, as in nixpkgs), so
