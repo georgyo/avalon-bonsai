@@ -1,0 +1,9 @@
+; The site's static files: all of web/ is installed with the avalon-bonsai package, next to
+; bin/main.bc.js (see bin/dune), as share/avalon-bonsai/. flake.nix makes that directory
+; the root of its output, which is what gets deployed.
+
+(install
+ (section share)
+ (package avalon-bonsai)
+ (source_trees
+  (web as .)))

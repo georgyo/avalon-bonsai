@@ -926,16 +926,24 @@ let
   # ---------------------------------------------------------------------------
   # The project's direct dependencies, from dune-project.
 
+  # The union of every `(package … (depends …))`, which is what `dune pkg lock` solves; a
+  # package may declare none.
   projectDepends =
     let
       forms = sexp.parse (readFile duneProject);
-      pkg = field "package" forms;
-      deps = field "depends" pkg;
+      stanzas = builtins.filter (f: isList f && f != [ ] && head f == "package") forms;
+      deps = lib.concatMap (
+        s:
+        let
+          d = field "depends" (tail s);
+        in
+        if d == null then [ ] else d
+      ) stanzas;
     in
-    if pkg == null || deps == null then
+    if deps == [ ] then
       throw "dune-lock: ${toString duneProject} has no (package … (depends …))"
     else
-      map (d: if isString d then d else head d) deps;
+      lib.unique (map (d: if isString d then d else head d) deps);
 in
 {
   inherit
