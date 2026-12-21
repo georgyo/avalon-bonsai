@@ -4,8 +4,10 @@ How the flake builds this project's toolchain hermetically. It takes the resolut
 `dune pkg lock` produced (`dune-pkg.lock/`, see
 [dune-package-management.md](dune-package-management.md)) and turns each locked package
 into a Nix derivation of its own, in pure Nix, without import-from-derivation. The
-compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those derivations. The app is then built
-against them with the ambient-toolchain `dune build` that an opam switch also uses.
+compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those derivations. The project's own
+packages (the site, the scene harness and `helloworld`) are then built against them with
+nixpkgs' `buildDunePackage`, fed the lock's compiler, ocamlfind and dune instead of
+nixpkgs' OCaml (see [buildDunePackage](#the-projects-packages-builddunepackage) below).
 
 ```sh
 nix build .#default                       # the client bundle (main.bc.js, index.html, notices)
@@ -81,10 +83,10 @@ opam repository flake inputs and a platform; `flake.nix` calls it once per syste
    3.25.0): `ocaml boot/bootstrap.ml`, then `dune build dune.install --release --profile
    dune-bootstrap`, then `dune install`.
 
-The project's direct dependencies are the names in `dune-project`'s `(package (depends
-…))`; `dune` plus those (and their closures, through propagation) are the build inputs of
-`packages.default` (the `avalon-bonsai` derivation in `flake.nix`), of the scene harness,
-and of the dev shell.
+The project's direct dependencies are the names in `dune-project`'s `(package … (depends
+…))` stanzas (their union, which is what `dune pkg lock` solves; only `avalon-bonsai`
+declares any); `dune` plus those (and their closures, through propagation) are the
+`buildInputs` of the three project derivations in `flake.nix` and of the dev shell.
 
 ## Things the lock does not say
 
@@ -160,6 +162,106 @@ on x86_64-linux:
 | `dune.out` | 33 MiB | 4,466 MiB |
 | `.#deps` (every output) | | 10.7 GiB (unchanged) |
 
+## The project's packages: buildDunePackage
+
+`flake.nix` builds `avalon-bonsai` (`packages.default`), `harness` and `helloworld` with
+nixpkgs' own `buildDunePackage` (`pkgs/build-support/ocaml/dune.nix`), unpatched.
+`nix/dune-lock/build-dune-package.nix` makes the lock's toolchain its toolchain:
+
+```nix
+pkgs.ocamlPackages.buildDunePackage.override {
+  ocaml = packages.ocaml-variants;   # + meta.platforms, see below
+  findlib = packages.ocamlfind;
+  dune_3 = duneLock.dune;
+  dune_2 = throw "…";
+}
+```
+
+wrapped with `lib.extendMkDerivation` to add the two shims that are not toolchain
+arguments (the setup-hook adapter and the postHook below). `dune.nix` takes only `lib`,
+`stdenv`, `ocaml`, `findlib`, `dune_2` and `dune_3`, so overriding that one function is
+enough; no `ocaml-ng.mkOcamlPackages` set or `overrideScope` is needed, and nothing else
+of nixpkgs' OCaml is evaluated. Each derivation then gets buildDunePackage's defaults:
+`dune build -p <pname>` (the release profile), `dune runtest -p <pname>`, `dune install
+<pname>` into the outputs `out`/`dev`/`man`/`doc`, and `strictDeps`. Its `buildInputs` are
+`duneLock.projectDeps`, as before.
+
+### Shims
+
+| What | Why |
+| --- | --- |
+| `ocaml` is the lock's `ocaml-variants` (`(ocaml ocaml-variants)` in `lock.dune`), with `meta.platforms` set to the four platforms the lock is solved for | buildDunePackage uses `ocaml.version` and `ocaml.meta.platforms` (its default for the package's `meta.platforms`). The lock's derivations have no `meta.platforms`, so evaluation fails without it. `meta` does not enter the derivation, so this is the lock's store path unchanged. `ocaml-variants` has no files of its own; it propagates `oxcaml-compiler`, which puts `ocamlc`/`ocamlopt` on PATH from `nativeBuildInputs`. |
+| `findlib` is the lock's `ocamlfind` | Its setup hook is the lock's `setup-hook.sh`. nixpkgs' findlib hook (`addOCamlPath` over `lib/ocaml/<version>/site-lib`, `OCAMLFIND_DESTDIR=$out/…`, `createFindlibDestdir`, `detectOcamlConflicts`) is never in the build, so there is no conflict between the two to resolve. |
+| `dune_3` is the lock's dune (3.25.0); `dune_2` throws | `duneVersion` defaults to `"3"`. `Dune.version` drives `dune install`'s flags (`--docdir`/`--mandir`/`--etcdir` from 2.9, `--bindir`/`--datadir` from 3.0), and 3.25.0 gets them all. |
+| `host-env-hook.sh` in `nativeBuildInputs`: `addEnvHooks "$targetOffset" dlAddPackageToEnv` when `strictDeps` is set | `setup-hook.sh` registers its env hook only once (each of the ~200 packages would otherwise add every input N times), at the host offset of the first dune-lock package stdenv sources. Under `strictDeps` stdenv sources the build-time inputs first (the compiler, dune, ocamlfind: offset -1), so the hook would only see `nativeBuildInputs`, and no library in `buildInputs` would reach `OCAMLPATH`. The adapter registers it for the host-side inputs too, which is what nixpkgs' findlib hook does from `nativeBuildInputs`. Without `strictDeps` (the dev shell via `inputsFrom`) every env hook already runs on every input, so it does nothing. |
+| `postHook`: `OCAMLFIND_DESTDIR=${!outputDev}/lib` | buildDunePackage sets `<dev>/lib/ocaml/<ocaml.version>/site-lib/` (i.e. `…/5.4.0+ox/site-lib`), where nixpkgs' findlib hook would look. The lock's packages and its setup hook use `<dev>/lib`, so a library built this way is found the same way as a locked one. It runs after buildDunePackage's own postHook. (Ours install no library: only dune's `META`/`dune-package` go there.) |
+| `postHook`: `DUNE_CACHE=disabled` | As in the lock's builds. Without it every dune command prints that it cannot create `/homeless-shelter/.cache/dune` and disables the cache. That is harmless, but it is noise. `HOME` needs no shim. |
+
+What needed nothing: `ocaml.version` being `5.4.0+ox` (`lib.versionOlder` splits it into
+`5 4 0 +ox`: `minimalOCamlVersion = "5.4"` passes and `"5.5"` throws, as it should; the
+derivation names become `ocaml5.4.0+ox-<pname>-0.1.0`, a valid store name). No lock
+package changes: `.#deps` has the same derivation as before.
+
+### Per-package parts (flake.nix)
+
+- **All three**: `buildInputs = duneLock.projectDeps`.
+- **Site and harness**: `nativeBuildInputs = [ js_of_ocaml-compiler ]`. Under `strictDeps`
+  only `nativeBuildInputs` are on PATH, and dune runs the `js_of_ocaml` binary. Their
+  install stanzas put the files under `share/<package>/` (`dune install` has no section
+  for the prefix root), so `postInstall` moves that directory's contents to the root of
+  `$out` (`flattenShare`), which keeps the deployed layout.
+- **Site**: `postBuild` greps for the effect-handler stub; `checkPhase` is replaced by
+  `dune runtest test` (see below); `postCheck` is the dev-profile `dune build @check`;
+  `preInstall` is the release-size guard; `postInstall` writes `THIRD_PARTY_NOTICES.txt`
+  (after the flattening, since it prepends a line to `$out/main.bc.js`); `installCheckPhase`
+  runs `node --check` and `tests/smoke/bundle.cjs`. All as before, as hooks.
+- **helloworld**: `postCheck` runs the executable (`dune runtest -p helloworld` runs
+  nothing; there are no tests); `meta.mainProgram = "helloworld.exe"`.
+
+### dune-project and the dune files
+
+`dune-project` declares `avalon-bonsai` (with the `depends` the lock is solved from,
+unchanged), `avalon-bonsai-harness` and `helloworld` (no `depends` of their own: same tree,
+same lock; `nix run .#update-dune-lock` gives no diff, `dependency_hash` included).
+`avalon-bonsai` no longer needs `(allow_empty)`. Install stanzas: `bin/dune` installs
+`main.bc.js`, the new root `dune` installs all of `web/` (`(source_trees (web as .))`),
+both in `share` of `avalon-bonsai`. `harness/dune` installs `main.bc.js` and `index.html`.
+`helloworld/dune` has `(public_name helloworld.exe)`, which keeps the installed name
+`bin/helloworld.exe`.
+
+`nix/dune-lock/default.nix` changed in one place: `projectDepends` now takes the union of
+every `(package … (depends …))` stanza (the sexp `field` helper rejects a repeated field,
+so a second `package` stanza failed evaluation). This is evaluation-only; no package
+derivation changes.
+
+### What buildDunePackage's defaults do not cover
+
+- **The unit tests are not run by `dune runtest -p avalon-bonsai`.** `-p` means the
+  release profile, and there ppx_inline_test drops every test body: with a failing test
+  in `test/`, `dune runtest -p avalon-bonsai` exits 0. (`--profile dev` after `-p` would
+  run them.) Tagging the test library `(package avalon-bonsai)` would not help either: a
+  private library attached to a package may only depend on libraries of that package, so
+  `avalon_core` would have to be attached too, and `--only-packages` then hides it from
+  `dune build -p avalon-bonsai-harness` ("Library "avalon_core" not found"). So the test
+  library stays untagged and the site's `checkPhase` is `dune runtest test`, as before:
+  dev profile, and a failing test fails `nix build .#default` (`FAILED 1 / 6 tests`).
+- **The `avalon-bonsai.install` check** is now the build itself: `dune build -p
+  avalon-bonsai` builds the `@install` alias, which is `avalon-bonsai.install`. It was a
+  dev-profile build that guarded against the stanza losing `(allow_empty)`, which is gone.
+  A dev-profile build of it in `checkPhase` would now link the dev bundle into
+  `_build/default/bin/main.bc.js`, which `dune install` would then ship (the size guard
+  stops that).
+
+### Outputs
+
+`out` of each derivation has the same files as before, with the same modes, and every file
+is byte-identical (main.bc.js, THIRD_PARTY_NOTICES.txt, index.html, favicon.ico; the
+harness's two files; `bin/helloworld.exe`). The other outputs are new: `dev` holds dune's
+`lib/<package>/{META,dune-package}` and `nix-support/propagated-build-inputs`, `doc` holds
+`share/doc/<package>/README.md` (dune installs the root README with every package), and
+`man` is empty. `nix build` links `result-man` beside `result` (stdenv's default
+`outputsToInstall`). The store names gain the `ocaml5.4.0+ox-` prefix.
+
 ## Incrementality
 
 Each package is its own fixed derivation whose inputs are its source, its own `.files`
@@ -207,6 +309,15 @@ build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
   (`deps`, the app's closure-info). The other 200 packages, the compiler
   among them, stay cached. The 16 match the reverse-dependency closure computed from
   the lock's `depends` exactly.
+- With buildDunePackage (2026-12-21): `nix flake check` (exit 0; both browser engines
+  print "all views passed" and "all scenarios passed"), `nix build .#default .#harness
+  .#helloworld .#checks.x86_64-linux.e2e`, `nix run .#helloworld`, and a bare `dune build`
+  plus `dune runtest test` in `nix develop` (OCAMLPATH holds the same 209 packages as
+  before, no duplicates). Against the previous stdenv.mkDerivation build, every `out` has the
+  same file list and modes, and every file is byte-identical, `main.bc.js` (2,133,666
+  bytes) and `THIRD_PARTY_NOTICES.txt` included. `.#deps` has the same derivation (no lock
+  package changed), `nix run .#update-dune-lock` leaves no diff, and a failing inline test
+  fails `nix build .#default`.
 
 ## Limits
 

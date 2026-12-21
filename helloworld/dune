@@ -4,6 +4,10 @@
 
 (executable
  (name helloworld)
+ ; installed as bin/helloworld.exe by `dune install helloworld`, the name it had before
+ ; it was a package (meta.mainProgram in flake.nix)
+ (public_name helloworld.exe)
+ (package helloworld)
  (libraries core)
  (preprocess
   (pps ppx_jane))

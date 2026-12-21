@@ -32,3 +32,10 @@
  (deps ../web/index.html)
  (action
   (copy %{deps} %{target})))
+
+; Installed as share/avalon-bonsai-harness/, which flake.nix makes the root of its output.
+
+(install
+ (section share)
+ (package avalon-bonsai-harness)
+ (files main.bc.js index.html))

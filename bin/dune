@@ -34,3 +34,12 @@
   (progn
    (copy ../web/index.html index.html)
    (copy ../web/favicon.ico favicon.ico))))
+
+; The bundle, installed with the avalon-bonsai package beside web/ (see ../dune):
+; share/avalon-bonsai/ is the site. `dune build -p avalon-bonsai` builds it in the
+; release profile.
+
+(install
+ (section share)
+ (package avalon-bonsai)
+ (files main.bc.js))
