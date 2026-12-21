@@ -34,3 +34,13 @@
   (progn
    (copy ../web/index.html index.html)
    (copy ../web/favicon.ico favicon.ico))))
+
+; The site is what the avalon-bonsai package installs: the bundle and the static files
+; above, at the root of the data directory (share_root). The Nix build installs with
+; --datadir $out, so the store path is the site, as served. A new web/ asset goes into
+; the rule above and into this list.
+
+(install
+ (section share_root)
+ (package avalon-bonsai)
+ (files main.bc.js index.html favicon.ico))

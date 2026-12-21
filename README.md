@@ -112,8 +112,11 @@ nix build .#dune-lock-pkgs.zarith   # a single package
 repositories named in `dune-workspace.pkg`, and writes `dune-pkg.lock/` (one
 `<name>.<version>.pkg` file per package, 216 of them, plus the patches they carry).
 `nix/dune-lock/` reads that directory in pure Nix and turns each package into a
-derivation that installs into its own prefix, the compiler included; the app is then
-built against them with a plain `dune build`. How that works and what it does not cover
+derivation that installs into its own prefix, the compiler included. The project's three
+dune packages (`avalon-bonsai`, the site; `avalon-bonsai-harness`; `helloworld`) are then
+built against them by `buildDuneProject` (`dune build -p`, `dune runtest -p`, `dune
+install`), and each ships what the `install` and `public_name` stanzas of its dune files
+name. How that works and what it does not cover
 is in [docs/dune-lock-nix.md](docs/dune-lock-nix.md); the status of dune's package
 management for this project in
 [docs/dune-package-management.md](docs/dune-package-management.md).

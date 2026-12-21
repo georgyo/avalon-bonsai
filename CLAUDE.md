@@ -51,7 +51,11 @@ for those.
 
 Hermetic Nix build: `nix build .#default`. The toolchain comes from dune's lock:
 `dune-workspace.pkg` + `dune-pkg.lock/` (solved by `dune pkg lock`), which `nix/dune-lock/`
-turns into one derivation per package (docs/dune-lock-nix.md). After `nix flake update`
+turns into one derivation per package (docs/dune-lock-nix.md). `dune-project` declares
+three packages (`avalon-bonsai`, `avalon-bonsai-harness`, `helloworld`); the flake builds
+each with `buildDuneProject` (`dune build -p`, `dune runtest -p`, `dune install`), so what
+the site ships is exactly what the `install` stanza in `bin/dune` lists: a new `web/`
+asset goes into that stanza and into the copy rule there. After `nix flake update`
 (the `oxcaml-opam`/`opam-repository` inputs) or a change to `depends` in `dune-project`,
 re-solve with `nix run .#update-dune-lock` and commit the result; CI runs the same and
 fails on drift, and the build refuses to evaluate if the lock's repository revs differ

@@ -1,9 +1,12 @@
 ; A minimal native executable on Core: proof that the dune-lock toolchain builds and
 ; links native code, not only the js_of_ocaml bundle. Built by `nix build .#helloworld`
-; and run by `nix flake check`. Not part of the deployed site.
+; and run by `nix flake check`. Not part of the deployed site. Installed by the
+; helloworld package as bin/helloworld (`nix run .#helloworld`).
 
 (executable
  (name helloworld)
+ (public_name helloworld)
+ (package helloworld)
  (libraries core)
  (preprocess
   (pps ppx_jane))

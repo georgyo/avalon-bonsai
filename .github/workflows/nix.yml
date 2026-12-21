@@ -102,10 +102,10 @@ jobs:
         # The toolchain is built from dune-pkg.lock/ (nix/dune-lock, one derivation per
         # locked package, the OxCaml compiler included) and comes from the binary cache
         # once a run has pushed it.
-        # doCheck = true in the derivation runs `dune runtest test` and then a dev-profile
-        # `dune build @check`, so this builds, tests, and holds the JS layers to the
-        # warnings-as-errors a plain `dune build` applies (the release build makes only
-        # warning 70 and the unused-code set fatal).
+        # doCheck = true in the derivation runs the unit tests (`dune runtest -p
+        # avalon-bonsai`) and then a dev-profile `dune build @check`, so this builds,
+        # tests, and holds the JS layers to the warnings-as-errors a plain `dune build`
+        # applies (the release build makes only warning 70 and the unused-code set fatal).
         # doInstallCheck = true then syntax-checks the installed main.bc.js and loads it in
         # Node (tests/smoke/bundle.cjs), so a bundle that does not parse, or whose embedded
         # shims did not survive js_of_ocaml, fails here and never reaches deploy-pages.
@@ -128,8 +128,8 @@ jobs:
           fi
 
       - name: Stage the client bundle
-        # Recursive, like the flake's installPhase (`cp -r web/. $out/`): a plain
-        # `cp result/*` fails on the first subdirectory added under web/. The store tree
+        # Recursive: a plain `cp result/*` fails on the first subdirectory the site's
+        # install stanza (bin/dune) ever puts in the output. The store tree
         # is read-only, so make the copy writable. Dotfiles are copied too, but both
         # uploads below skip hidden files unless given `include-hidden-files: true`.
         run: |

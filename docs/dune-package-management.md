@@ -27,7 +27,7 @@ that ask for it see it:
 | --------------------- | ------------------------------------------------------------------------------- |
 | `dune-workspace.pkg`  | the workspace: `(pkg enabled)`, the two repositories pinned to flake.lock's revs, `(lock_dir (path dune-pkg.lock) …)` |
 | `dune-pkg.lock/`      | the lock directory: `lock.dune` plus one `<name>.<version>.pkg` per package and a `<name>.<version>.files/` directory for the ones that carry patches |
-| `dune-project`        | the `(package avalon-bonsai …)` stanza whose `depends` is what gets solved |
+| `dune-project`        | the `(package …)` stanzas, whose `depends` (all on `avalon-bonsai`) are what gets solved |
 
 Without `--workspace dune-workspace.pkg`, dune sees no workspace file and no `dune.lock/`,
 so it uses the ambient toolchain exactly as before (verified: `dune build bin/index.html`
