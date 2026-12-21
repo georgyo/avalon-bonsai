@@ -309,6 +309,15 @@ build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
   (`deps`, the app's closure-info). The other 200 packages, the compiler
   among them, stay cached. The 16 match the reverse-dependency closure computed from
   the lock's `depends` exactly.
+- With buildDunePackage (2026-12-21): `nix flake check` (exit 0; both browser engines
+  print "all views passed" and "all scenarios passed"), `nix build .#default .#harness
+  .#helloworld .#checks.x86_64-linux.e2e`, `nix run .#helloworld`, and a bare `dune build`
+  plus `dune runtest test` in `nix develop` (OCAMLPATH holds the same 209 packages as
+  before, no duplicates). Against the previous stdenv.mkDerivation build, every `out` has the
+  same file list and modes, and every file is byte-identical, `main.bc.js` (2,133,666
+  bytes) and `THIRD_PARTY_NOTICES.txt` included. `.#deps` has the same derivation (no lock
+  package changed), `nix run .#update-dune-lock` leaves no diff, and a failing inline test
+  fails `nix build .#default`.
 
 ## Limits
 
