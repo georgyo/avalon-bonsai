@@ -6,7 +6,7 @@
 # <site directory> is the directory being published (it holds main.bc.js). This writes
 # THIRD_PARTY_NOTICES.txt into it and prepends a one-line pointer to main.bc.js.
 # <store-paths file> lists the Nix store paths of everything the build depends on, one per
-# line (pkgs.closureInfo's store-paths); flake.nix runs this from its installPhase.
+# line (pkgs.closureInfo's store-paths); flake.nix runs this from the site's postInstall.
 #
 # Why: main.bc.js is one file holding this project's code plus a lot of other people's
 # (the Firebase SDK, a Temporal polyfill, Jane Street's libraries, virtual-dom,

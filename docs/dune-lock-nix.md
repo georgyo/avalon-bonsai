@@ -4,11 +4,14 @@ How the flake builds this project's toolchain hermetically. It takes the resolut
 `dune pkg lock` produced (`dune-pkg.lock/`, see
 [dune-package-management.md](dune-package-management.md)) and turns each locked package
 into a Nix derivation of its own, in pure Nix, without import-from-derivation. The
-compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those derivations. The app is then built
-against them with the ambient-toolchain `dune build` that an opam switch also uses.
+compiler (`oxcaml-compiler` 5.4.0-ox9) is one of those derivations. The project's own
+packages are then built against them by `buildDuneProject` (see "Building the project"
+below): `dune build -p`, `dune runtest -p` and `dune install`, with the same
+ambient-toolchain dune an opam switch uses.
 
 ```sh
 nix build .#default                       # the client bundle (main.bc.js, index.html, notices)
+nix build .#harness .#helloworld          # the project's other two packages
 nix build .#deps                          # every locked package, one tree of symlinks
 nix build .#dune-lock-pkgs.zarith         # one package (legacyPackages)
 nix build .#dune-lock-pkgs.oxcaml-compiler
@@ -81,10 +84,90 @@ opam repository flake inputs and a platform; `flake.nix` calls it once per syste
    3.25.0): `ocaml boot/bootstrap.ml`, then `dune build dune.install --release --profile
    dune-bootstrap`, then `dune install`.
 
-The project's direct dependencies are the names in `dune-project`'s `(package (depends
-…))`; `dune` plus those (and their closures, through propagation) are the build inputs of
-`packages.default` (the `avalon-bonsai` derivation in `flake.nix`), of the scene harness,
-and of the dev shell.
+The project's direct dependencies are the names in the `(depends …)` of `dune-project`'s
+`(package …)` stanzas (their union, less the project's own packages; today they are all
+declared on `avalon-bonsai`). `dune` plus those (and their closures, through propagation)
+are `projectDeps`: the build inputs of every `buildDuneProject` derivation and, through
+the site's, of the dev shell.
+
+## Building the project: `buildDuneProject`
+
+`nix/dune-lock/project.nix`, exported as `duneLock.buildDuneProject`, is this module's
+counterpart of nixpkgs' `buildDunePackage` (`pkgs/build-support/ocaml/dune.nix`) for the
+packages `dune-project` declares. `flake.nix` makes one call per package:
+
+| Flake output | dune package | Installs (dune file) |
+| --- | --- | --- |
+| `packages.default` | `avalon-bonsai` | `main.bc.js`, `index.html`, `favicon.ico` into `share_root` (`bin/dune`) |
+| `packages.harness` | `avalon-bonsai-harness` | `main.bc.js`, `index.html` into `share` (`harness/dune`) |
+| `packages.helloworld` | `helloworld` | `bin/helloworld` (`public_name` in `helloworld/dune`) |
+
+```nix
+duneLock.buildDuneProject {
+  pname = "avalon-bonsai";
+  version = "0.1.0";
+  src = self;
+  # duneProjectPackages ? [ pname ]   the dune packages to build, test and install
+  # duneInstallDirs ? { }             replace a `dune install` directory (below)
+  # …and any stdenv.mkDerivation argument: hooks, doCheck, outputs, phases, meta
+}
+```
+
+| Phase | Default |
+| --- | --- |
+| build | `export HOME=$TMPDIR`; `dune build -p PKGS -j $NIX_BUILD_CORES` |
+| check (`doCheck`, off by default) | `dune runtest -p PKGS -j $NIX_BUILD_CORES` |
+| install | `dune install --prefix $out --bindir ${!outputBin}/bin --sbindir ${!outputBin}/sbin --libdir ${!outputDev}/lib --libexecdir ${!outputDev}/lib --datadir $out/share --etcdir $out/etc --mandir ${!outputMan}/share/man --docdir ${!outputDoc}/share/doc PKGS`, then every output is created |
+
+`DUNE_CACHE=disabled` is set for every phase. The build inputs are `projectDeps` plus any
+`buildInputs` given. Each name in `duneProjectPackages` must be a package of
+`dune-project` (evaluation fails otherwise), and it is read through `finalAttrs`, so
+`overrideAttrs` can change it. `duneInstallDirs` (`{ datadir = "$out"; }`) replaces one or
+more of the directories above; it is not a derivation attribute, so it is set in the call
+rather than with `overrideAttrs`.
+
+`-p PKGS` is `--release --only-packages PKGS`: the release profile, the default target
+`@install` of those packages, and every stanza that belongs to another package hidden.
+Stanzas that belong to no package (the libraries, `bin/`'s and `harness/`'s
+executables, `test/`) stay visible to all of them. Inline tests are off by default in the
+release profile; `test/dune` turns them on in every profile so that `dune runtest -p
+avalon-bonsai` runs the unit tests. That library is not attached to a package: a private
+library with `(package …)` is installed (as `<package>.__private__.<name>`), and dune
+then requires its project-private dependencies (`avalon_core`) to be attached as well, which
+hides them from the other packages' `-p` builds. So every package's `dune runtest -p` would
+run those tests, and helloworld is checked by running the installed binary
+(`installCheckPhase`) rather than with `doCheck`.
+
+**Outputs.** `out`, `dev`, `man`, `doc`, as for the lock packages (see "Outputs" below),
+for a reason besides libraries: dune installs `lib/<pkg>/META`, `lib/<pkg>/dune-package`
+and `doc/<pkg>/README.md` for every package, an executable- or data-only one included.
+With a single output those would land in `out`, and the site would deploy a `lib/` and a
+README. Split, `out` holds exactly what the package's stanzas install (the file lists
+the hand-written derivations had, except that helloworld's binary is now
+`bin/helloworld`, dune's name for a `public_name`), `dev` and `doc` hold dune's
+metadata, and `man` is empty. (`dune install --sections` could keep a single output by installing only
+the sections listed, but it would drop silently whatever a stanza later installs anywhere
+else.) As with any split derivation, `nix build` also links `result-man`.
+
+**Layout.** The site installs into dune's `share_root` section, which is `--datadir`
+itself, and its call sets `duneInstallDirs.datadir = "$out"`, so `$out` is the site as
+served. The harness cannot do the same: two packages of one project that install the same
+path into the same section clash (`Multiple rules generated for
+_build/install/default/share/main.bc.js`) whenever both are built, as in a bare `dune
+build`, so it installs into its own `share/avalon-bonsai-harness/`, and its call moves
+that to the root of `$out` in `postInstall`.
+
+What stays in `flake.nix` is what applies to one package only:
+
+- the site: the effect-handler grep (`postBuild`), the dev-profile `dune build @check`
+  (`postCheck`), the release-size guard and `THIRD_PARTY_NOTICES.txt` (`postInstall`),
+  `node --check` and `tests/smoke/bundle.cjs` (`installCheckPhase`). Building
+  `avalon-bonsai.install` used to be a separate check (the package was empty then and
+  needed `(allow_empty)`); it is now the `-p` build itself. Building it in the dev
+  profile would replace the release bundle in `_build` with the dev one.
+- helloworld: its package name (`duneProjectPackages`), the installed binary's output
+  (`installCheckPhase`) and `meta.mainProgram`.
+- the harness: the `postInstall` move above.
 
 ## Things the lock does not say
 
@@ -185,7 +268,7 @@ build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
 
 - All 216 locked packages and the bundle build: `nix build .#deps .#default`. The
   compiler takes about 10 minutes from source on this machine.
-- `nix build .#default` runs: release build, `dune runtest test`, the dev-profile `dune
+- `nix build .#default` runs: release build, the unit tests, the dev-profile `dune
   build @check`, then `node --check` and `tests/smoke/bundle.cjs` on the installed
   bundle; `nix flake check` adds the hermetic browser suites (`e2e`). All pass.
 - Against the bundle the earlier opam-nix toolchain produced (same source tree):
@@ -208,10 +291,23 @@ build, commit `flake.lock`, `dune-workspace.pkg` and `dune-pkg.lock/` together.
   among them, stay cached. The 16 match the reverse-dependency closure computed from
   the lock's `depends` exactly.
 
+- `buildDuneProject` (2026-12-21), against the hand-written derivations it replaced
+  (aaf8c5d): `nix flake check` (all four browser suites pass), `nix build .#default
+  .#harness .#helloworld .#checks.x86_64-linux.e2e`. Every file of the site's and the
+  harness's `out` is byte-identical (`main.bc.js`, `THIRD_PARTY_NOTICES.txt`,
+  `index.html`, `favicon.ico`), with the same file list and modes; helloworld's binary
+  is byte-identical under its new name. A failing inline test fails `nix build
+  .#default` (the release-profile `dune runtest -p` runs the test bodies). `nix run
+  .#helloworld`, a bare `dune build` and `dune runtest test` in `nix develop`, and `nix
+  run .#update-dune-lock` (no diff) all pass.
+
 ## Limits
 
 - No `(source (copy …))` or git sources (none in this lock; evaluation fails on them).
 - No md5 checksums.
+- `buildDuneProject` installs no setup hook and propagates nothing: a library a project
+  package installs (into `dev`) is not put on `OCAMLPATH` for another derivation. None of
+  this project's packages has one.
 - `(substitute …)` handles the variable forms gen_ocaml_config.ml.in uses and refuses
   the rest.
 - `catch_undefined_var` catches evaluation-time undefinedness only; a `.config`
