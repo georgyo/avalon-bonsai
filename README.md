@@ -45,6 +45,7 @@ tests/e2e/       Playwright tests: against the live backend, and two hermetic su
                  scene harness, the bundle on a mocked network); a static file server
 bin/
   main.ml          entry point
+helloworld/      native executable on Core (`nix run .#helloworld`): checks native builds
 harness/         offline scene harness: the real UI on fabricated models (test-only)
 web/
   index.html       loads the Roboto and FontAwesome fonts, the global CSS, and the bundle

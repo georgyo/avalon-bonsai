@@ -180,6 +180,32 @@
           '';
         };
 
+        # helloworld/: a native executable on Core, built and installed as
+        # bin/helloworld.exe. It shows the dune-lock toolchain links native code.
+        helloworld = pkgs.stdenv.mkDerivation {
+          pname = "avalon-bonsai-helloworld";
+          inherit (avalon-bonsai) version src buildInputs;
+          buildPhase = ''
+            runHook preBuild
+            export HOME=$TMPDIR
+            export DUNE_CACHE=disabled
+            dune build --profile release helloworld/helloworld.exe
+            runHook postBuild
+          '';
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            ./_build/default/helloworld/helloworld.exe | grep -F 'Hello, world!'
+            runHook postCheck
+          '';
+          installPhase = ''
+            runHook preInstall
+            install -Dm755 _build/default/helloworld/helloworld.exe $out/bin/helloworld.exe
+            runHook postInstall
+          '';
+          meta.mainProgram = "helloworld.exe";
+        };
+
         # The scene harness (harness/): the real UI mounted on fabricated models, which
         # tests/e2e/fixture.cjs walks through. A test tool, never part of the deployed site.
         harness = pkgs.stdenv.mkDerivation {
@@ -288,7 +314,7 @@
         packages = {
           default = avalon-bonsai;
           avalon-bonsai = avalon-bonsai;
-          inherit harness;
+          inherit harness helloworld;
           # Every locked package, one tree of symlinks: builds (and caches) the whole
           # toolchain in one go.
           deps = duneLock.all;
@@ -305,7 +331,7 @@
         # (default); then runs the hermetic browser suites against it (e2e).
         checks = {
           default = avalon-bonsai;
-          inherit e2e;
+          inherit e2e helloworld;
         };
 
         devShells.default = pkgs.mkShell {
